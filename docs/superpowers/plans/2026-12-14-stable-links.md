@@ -20,7 +20,7 @@
 ## Progress checklist
 
 - [x] Review the product brief, implementation plan and imported application.
-- [ ] Establish clean backend and frontend baselines.
+- [x] Establish clean backend and frontend baselines. Backend 23 passing, frontend 19 passing after restoring two missing optional peer dependencies in the lockfile.
 - [ ] Task 1 — Protect the private library API.
 - [ ] Task 2 — Load library recordings through authenticated requests.
 - [ ] Task 3 — Encode listening copies and publish versions atomically.
