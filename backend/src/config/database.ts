@@ -1,15 +1,24 @@
 import mongoose from "mongoose";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 
-export async function ensureVersionIndex(): Promise<void> {
-    const duplicates = await DemoVersionModel.aggregate([
-        { $group: { _id: { demoId: "$demoId", versionNumber: "$versionNumber" }, count: { $sum: 1 } } },
-        { $match: { count: { $gt: 1 } } },
-        { $limit: 10 }
-    ]).allowDiskUse(true);
+interface DuplicateVersion {
+    _id: { demoId: mongoose.Types.ObjectId; versionNumber: number };
+    count: number;
+}
 
-    if (duplicates.length) {
-        console.error("Duplicate demo version numbers. Resolve these pairs before restarting:", duplicates);
+export async function ensureVersionIndex(): Promise<void> {
+    const duplicates = DemoVersionModel.aggregate<DuplicateVersion>([
+        { $group: { _id: { demoId: "$demoId", versionNumber: "$versionNumber" }, count: { $sum: 1 } } },
+        { $match: { count: { $gt: 1 } } }
+    ]).allowDiskUse(true).cursor({ batchSize: 100 });
+
+    let foundDuplicates = false;
+    for await (const { _id, count } of duplicates) {
+        foundDuplicates = true;
+        console.error("Duplicate demo version number", { ..._id, count });
+    }
+
+    if (foundDuplicates) {
         throw new Error("Cannot install the unique demo version index");
     }
 

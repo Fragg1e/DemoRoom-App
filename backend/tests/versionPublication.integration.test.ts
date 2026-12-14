@@ -56,13 +56,21 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         await DemoVersionModel.collection.dropIndex("unique_demo_version_number");
         expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_"]);
         const demoId = new mongoose.Types.ObjectId();
-        await DemoVersionModel.collection.insertMany([
-            { demoId, versionNumber: 1, audioPath: "recordings/sample.mp3", changeNote: "First" },
-            { demoId, versionNumber: 1, audioPath: "recordings/sample.mp3", changeNote: "Duplicate" }
-        ]);
+        const versionNumbers = Array.from({ length: 11 }, (_, i) => i + 1);
+        await DemoVersionModel.collection.insertMany(versionNumbers.flatMap(versionNumber =>
+            ["First", "Duplicate"].map(changeNote => ({
+                demoId, versionNumber, audioPath: "recordings/sample.mp3", changeNote
+            }))
+        ));
         const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
         try {
             await expect(ensureVersionIndex()).rejects.toThrow("Cannot install the unique demo version index");
+            for (const versionNumber of versionNumbers) {
+                expect(log).toHaveBeenCalledWith(
+                    "Duplicate demo version number",
+                    { demoId, versionNumber, count: 2 }
+                );
+            }
             expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_"]);
         } finally {
             log.mockRestore();
@@ -127,10 +135,11 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
 
     it("publishes the new demo and its first version together", async () => {
         const result = await service.createDemoWithVersion({
-            title: "First upload", description: "Test", userId: userId.toString(), bandId: bandId.toString()
+            title: "First upload", description: "Test", userId: userId.toString(), bandId: bandId.toString(), key: "  "
         }, "recordings/sample.mp3");
         const stored = await DemoModel.findById(result.demo.id);
         expect(stored?.currentVersionId).toEqual(result.firstVersion._id);
+        expect(stored?.key).toBeUndefined();
         expect(result.firstVersion.versionNumber).toBe(1);
         expect(await copies()).toContain(`${result.firstVersion.id}.mp3`);
     }, 20_000);

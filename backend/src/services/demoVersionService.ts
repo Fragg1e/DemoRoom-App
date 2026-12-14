@@ -25,7 +25,7 @@ export class DemoVersionService {
     }
 
     async createDemoWithVersion(details: NewDemoDetails, audioPath: string) {
-        const demo = new DemoModel(details);
+        const demo = new DemoModel({ ...details, key: details.key?.trim() || undefined });
         return this.publishVersion(demo.id, audioPath, "Initial version", demo);
     }
 
