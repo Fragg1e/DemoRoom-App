@@ -23,6 +23,7 @@
 - [x] Establish clean backend and frontend baselines. Backend 23 passing, frontend 19 passing after restoring two missing optional peer dependencies in the lockfile.
 - [x] Task 1 — Protect the private library API. Commits `0390624`, `f3c4032`. Eleven regression assertions failed before the fix. All 32 backend tests, the build and both reviews passed.
 - [x] Task 2 — Load library recordings through authenticated requests. Commits `7f6e542`, `f28a77a`. Twelve regression cases failed before their fixes. All 30 frontend tests, the production build and both reviews passed.
+- [x] Apply compatible dependency fixes surfaced by npm audit. Commits `ef942fc`, `cd28290`. Clean installs, both suites and both builds passed. npm reported zero remaining advisories in the checked dependency sets.
 - [ ] Task 3 — Encode listening copies and publish versions atomically.
 - [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
 - [ ] Task 5 — Authorize and serve shared metadata and listening copies.
