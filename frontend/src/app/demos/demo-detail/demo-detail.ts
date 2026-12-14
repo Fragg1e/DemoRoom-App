@@ -1,10 +1,9 @@
-import { Component, computed } from '@angular/core';
-import { RouterLink, Router }from '@angular/router'
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map, Subscription } from 'rxjs';
 import { DemoService } from '../../services/demo';
-import { ActivatedRoute } from '@angular/router';
-import { inject } from '@angular/core';
 import { Demo } from '../../models/demo';
-import { signal } from '@angular/core';
 import { AuthService } from '../../services/auth';
 import { DemoVersions } from '../demo-versions/demo-versions';
 
@@ -24,7 +23,9 @@ export class DemoDetail {
 
   demo = signal<Demo | null>(null);
   private readonly auth = inject(AuthService);
-  
+  private readonly destroyRef = inject(DestroyRef);
+  private requests = new Subscription();
+
   protected readonly canEditDemo = computed(() => {
     const account = this.auth.currentUser();
     return account !== null && account.id === this.demo()?.userId;
@@ -38,41 +39,34 @@ export class DemoDetail {
   saveMessage = signal<string | null>(null);
 
   saveDemo() {
-    if (this.saving()) {
-      return; // Prevent multiple submissions
-    }
+    const demo = this.demo();
+    if (!demo || this.saving()) return;
 
     if (this.editForm.invalid) {
       this.editForm.markAllAsTouched();
       return;
     }
-    this.saving.set(true);
 
-    this.saveMessage.set("Saving...");
-    
+    this.saving.set(true);
+    this.saveMessage.set('Saving...');
     const changes = this.editForm.getRawValue();
 
-    //updates demo with new data
-    this.demoService.updateDemo(this.demo()?._id || '', changes).subscribe({
-        next: (updatedDemo) => {
-          this.saving.set(false);
-          this.saveMessage.set('Demo updated successfully.');
-          console.log('Demo updated successfully:', updatedDemo);
-          this.demo.set(updatedDemo);
-        },
-        error: (error: Error) => {
-          this.saving.set(false);
-          this.saveMessage.set('Error updating demo.');
-          console.error('Error updating demo:', error);
-          
-        }
-      });
+    this.requests.add(this.demoService.updateDemo(demo._id, changes).subscribe({
+      next: (updatedDemo) => {
+        this.saving.set(false);
+        this.saveMessage.set('Demo updated successfully.');
+        this.demo.set(updatedDemo);
+      },
+      error: (error: Error) => {
+        this.saving.set(false);
+        this.saveMessage.set('Error updating demo.');
+        console.error('Error updating demo:', error);
+      },
+    }));
   }
 
   deleteDemo() {
-    if (this.saving()) {
-      return; // Prevent multiple submissions
-    }
+    if (this.saving()) return;
 
     const demo = this.demo();
     if (!demo?._id) {
@@ -87,22 +81,20 @@ export class DemoDetail {
 
     this.saving.set(true);
     this.saveMessage.set('Deleting...');
-    this.demoService.deleteDemo(demo._id).subscribe({
+    this.requests.add(this.demoService.deleteDemo(demo._id).subscribe({
       next: () => {
         this.saving.set(false);
         this.saveMessage.set('Demo deleted successfully.');
-        console.log('Demo deleted successfully');
-        //moves back to demo screen after deletion
         this.demo.set(null);
         this.editForm.reset();
-        this.router.navigate(['/']); 
+        this.router.navigate(['/']);
       },
       error: (error: Error) => {
         this.saving.set(false);
         this.saveMessage.set('Error deleting demo.');
         console.error('Error deleting demo:', error);
-      }
-    });
+      },
+    }));
   }
 
   editForm = new FormGroup({
@@ -118,11 +110,29 @@ export class DemoDetail {
   });
 
   ngOnInit() {
-    const demoId = this.route.snapshot.paramMap.get('id');
-    if (demoId) {
-      this.demoService.getDemo(demoId).subscribe({
+    this.destroyRef.onDestroy(() => this.requests.unsubscribe());
+    this.route.paramMap.pipe(
+      map((params) => params.get('id')),
+      distinctUntilChanged(),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((demoId) => {
+      this.requests.unsubscribe();
+      this.requests = new Subscription();
+      this.demo.set(null);
+      this.editForm.reset();
+      this.saving.set(false);
+      this.saveMessage.set(null);
+      this.errorMessage.set(null);
+      this.loading.set(true);
+
+      if (!demoId) {
+        this.errorMessage.set('No demo ID provided in route.');
+        this.loading.set(false);
+        return;
+      }
+
+      this.requests.add(this.demoService.getDemo(demoId).subscribe({
         next: (data) => {
-          console.log('Demo data:', data);
           this.demo.set(data);
           this.loading.set(false);
           this.editForm.patchValue({ title: data.title, description: data.description });
@@ -131,13 +141,8 @@ export class DemoDetail {
           console.error('Error fetching demo:', error);
           this.errorMessage.set('Error fetching demo.');
           this.loading.set(false);
-        }
-      });
-    } else {
-      console.error('No demo ID provided in route.');
-      this.errorMessage.set('No demo ID provided in route.');
-      this.loading.set(false);
-    }
+        },
+      }));
+    });
   }
-
 }
