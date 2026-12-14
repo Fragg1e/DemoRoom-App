@@ -274,7 +274,7 @@ expect(host.textContent).toContain('Demo unavailable')
 ```
 
 - [ ] Run `npm test -- --watch=false` and confirm failure on build the mobile listening page.
-- [ ] Preserve only a validated local /s/ path with a 43-character base64url token through login, registration and session expiry. Reject external return URLs. On 403 show Request access or Pending and no player. POST only on user action. Clear loaded audio on logout or access denial.
+- [ ] Preserve only a validated local /s/ path with a 43-character base64url token through login, registration and session expiry. Reject external return URLs. On 403 show Request access or Pending and no player. POST only on user action. Give the signed-in requester their own account ID so they can privately confirm it with the creator. Clear loaded audio on logout or access denial. Keep return paths out of login and registration URLs by carrying them in browser navigation state.
 - [ ] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the authenticated object URL pattern from task 2. Show Demo unavailable on 404 and Retry on network failure.
 - [ ] Offer Play new version on change while playing. Switch only on acceptance or a fresh visit. Add a generic title and no-referrer meta tag.
 - [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
@@ -474,7 +474,7 @@ assert.equal(afterRestart.versionNumber,2)
 
 - [ ] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
 - [ ] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
-- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore.
+- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Preexisting band rosters can be managed by the deployment operator until the planned member invitations feature.
 - [ ] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
 - [ ] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
 - [ ] Commit in Root.
