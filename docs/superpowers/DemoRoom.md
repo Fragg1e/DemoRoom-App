@@ -11,6 +11,16 @@
 3. **Listen** opens `/s/<token>`. Return to that link after registration and sign-in. Until approved, show only Request access or Pending. Once authorised, show title, version, date and native player. Keep other demos, old mixes, private comments and change notes off this page. Use a generic link preview. Display a neutral unavailable message for a disabled link.
 4. **Upload new version** goes on the existing demo. Keep the old recording available until the new upload succeeds. Reopening or refreshing the original link now plays the new take. A listener halfway through v1 finishes uninterrupted. Recheck on tab focus and offer “Play new version” without replacing playing audio automatically.
 
+### Listener feedback
+
+Approved listeners, band members and the creator can comment and react on the shared page. Show “Everyone with approved access can see your name and comment” above the composer. Existing band notes remain private. Show the creator the same listener thread in the library for each version.
+
+**Comments follow the mix.** A note about the drums on v1 stays on v1. If v2 arrives while someone is typing, keep their draft and ask them to review the new mix before posting. Never silently move a comment.
+
+**Reactions follow the song.** Offer ❤️ Like, 🔥 Fire, 👏 Applause and 🤯 Mind blown below the player. One reaction per account per demo. Tap again to remove or choose another to switch. Show totals and highlight your own choice. Other listeners see counts only. Reactions survive version changes.
+
+Pilot check — Have one friend post a comment and like v1. Verify another approved listener sees both but no private notes. Upload v2. The like remains, the new thread is empty and the creator can find the v1 comment. Remove a listener and verify all feedback endpoints deny them.
+
 ### Shared constraints
 
 Keep Angular, Express, MongoDB and MP3 uploads. Preserve existing version numbers and old comments.
@@ -36,6 +46,6 @@ Send one link to two friends on different phones. Have them open it signed out, 
 ## After the first release
 
 - If people share whole sessions, add folders with inherited read-only links and a playlist player. Explain exactly which future uploads become visible.
-- If feedback gets lost in chats, add opt-in timestamped comments bound to the version heard. Keep listener access separate from commenting rights.
+- Let listeners attach the current playback time to a comment and jump back to that moment.
 - If bands exchange files both ways, add named editor invitations and owner-controlled removal. Add A/B comparison and restore-as-new-version for mix decisions.
 - If mobile playback or storage costs become limiting, migrate bytes to private object storage behind the same URL contract. Keep permanent links independent of expiring media URLs.

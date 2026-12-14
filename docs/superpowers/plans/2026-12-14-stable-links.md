@@ -344,6 +344,66 @@ git add src/app/services/band.ts src/app/models/demo.ts src/app/demos/demo-creat
 git commit -m "Make solo uploads the default"
 ```
 
+### Task 9a · Keep listener comments separate from private notes
+
+**API files** — Edit src/models/commentModel.ts, src/services/commentService.ts, src/controllers/shared.ts, src/routes/sharedRoutes.ts, tests/api.test.ts and openapi.json.
+
+**Contract** — GET and POST /api/shared/:token/versions/:versionNumber/comments return a list or one item with id, authorName, text and createdAt. POST accepts only text. Apply task 5 authorisation on every call.
+
+- [ ] In tests/api.test.ts cover legacy notes, a stale draft, denied reads and writes, and author identity from the session.
+
+```ts
+expect(shared.body.map((c: {text:string}) => c.text)).toEqual(['Great chorus'])
+expect(stale.status).toBe(409)
+expect(removed.status).toBe(403)
+expect(created.body.authorName).toBe('Ben')
+```
+
+- [ ] Run npm test in backend and confirm missing routes fail.
+- [ ] Add audience enum band or listeners. Default missing values and all ordinary comment writes to band. Filter ordinary reads to band or missing. Reject client-supplied audience and author. Use existing trimmed 1–5000 character validation.
+- [ ] Resolve the current version under the authorised demo. Return 409 on mismatch. Store audience listeners and authenticated user ID. Project username only from user records. Add member-only GET /api/demos/:id/versions/:versionId/listener-comments in src/routes/versionRoutes.ts for historical listener threads. Use the existing version-number lookup scoped to demo.
+- [ ] Run npm test and npm run build. Confirm both pass and commit as “Separate listener feedback from private band notes”.
+
+### Task 9b · Record one reaction per account and song
+
+**API files** — Create src/models/reactionModel.ts. Edit src/controllers/shared.ts, src/routes/sharedRoutes.ts, src/services/demoService.ts, tests/api.test.ts and openapi.json.
+
+**Contract** — GET, PUT and DELETE /api/shared/:token/reaction return {counts:{like,fire,applause,mindBlown},mine}. PUT accepts {kind} using one of those keys. mine is a key or null.
+
+- [ ] Test retry, switch, remove, v2 continuity, invalid kinds and revoked access.
+
+```ts
+expect(repeated.body.counts.like).toBe(1)
+expect(switched.body.counts).toEqual({like:0,fire:1,applause:0,mindBlown:0})
+expect(afterUpload.body.mine).toBe('fire')
+expect(cleared.body.mine).toBeNull()
+expect(invalid.status).toBe(400)
+expect(revoked.status).toBe(403)
+```
+
+- [ ] Confirm npm test fails before adding the routes.
+- [ ] Reuse task 5 access checks. Upsert by demoId and session userId with a unique compound index. DELETE removes only the caller’s row. Aggregate counts without exposing other identities. Clean up rows on demo deletion.
+- [ ] Run npm test and npm run build. Confirm both pass and commit as “Store one changeable song reaction per listener”.
+
+### Task 9c · Put feedback below the player
+
+**UI files** — Create src/app/shared/feedback.ts, feedback.html and feedback.spec.ts in the same folder. Edit src/app/shared/listen.ts and listen.html, plus src/app/demos/demo-versions/demo-versions.ts and demo-versions.html.
+
+**Contract** — Use tasks 9a and 9b on the shared page. In the library show only the member-visible listener thread alongside the separate band discussion.
+
+- [ ] Test accessible reaction selection, draft preservation on conflict and removal of private UI after access loss.
+
+```ts
+expect(like.getAttribute('aria-pressed')).toBe('true')
+expect(textarea.value).toBe('Great chorus')
+expect(denied.querySelector('textarea')).toBeNull()
+```
+
+- [ ] Confirm npm test -- --watch=false fails in frontend.
+- [ ] Render the four labelled buttons from the spec. Send DELETE for a second tap on the active choice, otherwise PUT. Disable during requests and use returned counts. Keep previous state on network failure.
+- [ ] Label the thread with the playing version and display the audience notice. Preserve drafts on errors. On 409 prompt the user to listen again and explicitly confirm reuse of their draft. Clear feedback on denial and ignore late responses after navigation.
+- [ ] Run npm test -- --watch=false and npm run build. Verify the two-listener pilot in the spec. Commit as “Add listener comments and song reactions”.
+
 ### Task 10 · Package a persistent single-host deployment
 
 **Files** — Root row 10 above.
@@ -372,4 +432,3 @@ assert.equal(afterRestart.versionNumber,2)
 git add frontend/proxy.conf.json frontend/src/app/services/*.spec.ts frontend/src/app/demos/*/*.spec.ts Dockerfile .dockerignore docs/hosting.md scripts/smoke.mjs backend/src/app.ts backend/src/server.ts frontend/angular.json frontend/src/app/services/api-credentials.ts frontend/src/app/services/auth.ts frontend/src/app/services/demo.ts frontend/src/app/services/version.ts frontend/src/app/services/comment.ts frontend/src/app/services/band.ts frontend/src/app/services/api-credentials.spec.ts
 git commit -m "Package a persistent single-host deployment"
 ```
-
