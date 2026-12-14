@@ -17,6 +17,28 @@
 - Demos start private. Only the creator can enable or revoke sharing. Every listener must sign in. Only the creator, current band members and approved listener accounts can play the shared demo.
 - A link belongs to a demo. Resolve currentVersionId on every fresh visit. A failed upload must leave the previous version playable.
 
+## Progress checklist
+
+- [x] Review the product brief, implementation plan and imported application.
+- [ ] Establish clean backend and frontend baselines.
+- [ ] Task 1 — Protect the private library API.
+- [ ] Task 2 — Load library recordings through authenticated requests.
+- [ ] Task 3 — Encode listening copies and publish versions atomically.
+- [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
+- [ ] Task 5 — Authorize and serve shared metadata and listening copies.
+- [ ] Task 6 — Build the listening page and preserve the sign-in return path.
+- [ ] Task 7 — Add owner sharing controls.
+- [ ] Task 8 — Create personal workspaces.
+- [ ] Task 9 — Default uploads to the personal workspace.
+- [ ] Task 9a — Store version-specific listener comments.
+- [ ] Task 9b — Store song-level reactions.
+- [ ] Task 9c — Add feedback to the player and library.
+- [ ] Task 9d — Expose explicit original downloads in the band library.
+- [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
+- [ ] Review the full branch, run both suites and builds, and record pilot verification.
+
+Mark each task complete after implementation, spec review and code-quality review. Record the commit and verification notes as work proceeds. Run the human pilot with consenting listeners and sample recordings when a reachable environment is available. Hosting and any paid services require separate approval.
+
 ## Review Focus
 
 - A forwarded URL alone grants no playback or metadata.
@@ -38,7 +60,7 @@ API means backend/. UI means frontend/. Root means the monorepo root. Run npm ci
 `src/app/app.routes.ts`, `src/app/services/version.ts`, `src/app/services/version.spec.ts`, `src/app/demos/demo-versions/demo-versions.ts`, `src/app/demos/demo-versions/demo-versions.html`, `src/app/demos/demo-versions/demo-versions.spec.ts`
 
 **API · Publish completed versions atomically**  
-`src/services/demoVersionService.ts`, `src/models/demoVersionModel.ts`, `src/controllers/version.ts`, `tests/services.test.ts`, `README.md`
+`src/services/demoVersionService.ts`, `src/models/demoVersionModel.ts`, `src/controllers/version.ts`, `tests/services.test.ts`, `README.md`, `src/config/database.ts`, `src/controllers/demo.ts`, `src/services/demoService.ts`, `+src/services/listeningCopy.ts`, `+scripts/backfill-listening-copies.mjs`
 
 **API · Issue and revoke one link per demo**  
 `src/models/demoModel.ts`, `src/routes/demoRoutes.ts`, `+src/controllers/sharing.ts`, `tests/api.test.ts`, `openapi.json`
@@ -149,12 +171,14 @@ expect(current.versionNumber).toBe(Math.max(...numbers))
 - [ ] Run `npm test` and confirm failure on publish completed versions atomically.
 - [ ] Audit duplicate (demoId,versionNumber) pairs before creating a unique compound index. Stop migration if duplicates exist.
 - [ ] On a replica set, save version and update the pointer in one Mongo session transaction. Retry write conflicts with a fresh latest lookup. Return 409 on duplicate key and clean up losing uploads only after confirmed abort. Document replica set setup in backend/README.md.
+- [ ] Generate a separate full-length 128 kbps MP3 with FFmpeg using fixed arguments and stripped metadata before publishing a version. Store privately under listening-copies/<versionObjectId>.mp3. On failure retain the previous current pointer. Remove abandoned and deleted copies. Backfill existing recordings before enabling links. Serve only the matching copy in task 5.
+- [ ] Apply upload failure handling to both initial and subsequent versions. Preserve files and database state if the transaction commit outcome is unknown. A failed response or post-commit read must not undo a successful publish.
 - [ ] Exercise concurrency against a disposable replica set in addition to the mocked tests.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
 
 ```sh
-git add src/services/demoVersionService.ts src/models/demoVersionModel.ts src/controllers/version.ts tests/services.test.ts README.md
+git add src/services/demoVersionService.ts src/models/demoVersionModel.ts src/controllers/version.ts tests/services.test.ts README.md src/config/database.ts src/controllers/demo.ts src/services/demoService.ts src/services/listeningCopy.ts scripts/backfill-listening-copies.mjs
 git commit -m "Publish completed versions atomically"
 ```
 
@@ -181,7 +205,7 @@ expect(list.body[0]).not.toHaveProperty('shareToken')
 - [ ] Run `npm test` and confirm failure on issue and revoke one link per demo.
 - [ ] Add optional shareToken with select:false and a sparse unique index. Generate 32 random bytes with node:crypto in base64url. Set only if absent via conditional update. Read the stored winner on concurrent enables.
 - [ ] Implement getShare, enableShare and revokeShare as Express RequestHandlers. Return /s/<token> and use $unset on revoke. Apply all three guards and document routes.
-- [ ] Store pendingIds and listenerIds as private ObjectId arrays on Demo. Add creator-only GET /api/demos/:id/share/listeners returning {id,username,status}[] and PUT or DELETE /api/demos/:id/share/listeners/:userId for approval or removal. Require a pending request for approval. Clear both arrays on link revocation. Test that removing one listener preserves the other and re-enabling restores no grants. Keep all arrays out of ordinary responses.
+- [ ] Store pendingIds and listenerIds as private ObjectId arrays on Demo. Add creator-only GET /api/demos/:id/share/listeners returning {id,username,status}[] and PUT or DELETE /api/demos/:id/share/listeners/:userId for approval or removal. Require a pending request for approval. Clear both arrays on link revocation. Include the active token in conditional request and approval writes so a concurrent revoke or re-enable cannot restore a grant. Test that removing one listener preserves the other and re-enabling restores no grants. Keep all arrays out of ordinary responses.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
 
@@ -218,7 +242,7 @@ expect(denied.status).toBe(404)
 - [ ] Run `npm test` and confirm failure on stream the current mix to approved accounts.
 - [ ] Require authenticateJWT for all shared routes. POST /api/shared/:token/request adds the caller once to pendingIds for an active link, returns 202 and reveals no demo details. Rate limit and deduplicate requests. Test repeat submissions and invalidated links.
 - [ ] Implement resolveShared(token:string,userId:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Check creator, live band membership or listenerIds on each request. Return 403 with only pending:boolean for other accounts. Never grant library access from listenerIds. Use identical 404 responses for missing or revoked access.
-- [ ] Use authenticated HttpClient playback of the separately encoded listening copy from task 9d for the current version only. Never serve original bytes through the shared route. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
+- [ ] Use authenticated HttpClient playback of the separately encoded listening copy from task 3 for the current version only. Never serve original bytes through the shared route. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
 - [ ] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
@@ -348,7 +372,7 @@ git commit -m "Make solo uploads the default"
 
 **API files** — Edit src/models/commentModel.ts, src/services/commentService.ts, src/controllers/shared.ts, src/routes/sharedRoutes.ts, tests/api.test.ts and openapi.json.
 
-**Contract** — GET and POST /api/shared/:token/versions/:versionNumber/comments return a list or one item with id, authorName, text and createdAt. POST accepts only text. Apply task 5 authorisation on every call.
+**Contract** — GET and POST /api/shared/:token/versions/:versionNumber/comments return a list or one item with id, authorName, text and createdAt. POST accepts only text. Apply task 5 authorisation on every call. Serialize comment publication against updates to the current version so a draft cannot be accepted for a stale version.
 
 - [ ] In tests/api.test.ts cover legacy notes, a stale draft, denied reads and writes, and author identity from the session.
 
@@ -378,7 +402,7 @@ expect(switched.body.counts).toEqual({like:0,fire:1,applause:0,mindBlown:0})
 expect(afterUpload.body.mine).toBe('fire')
 expect(cleared.body.mine).toBeNull()
 expect(invalid.status).toBe(400)
-expect(revoked.status).toBe(403)
+expect(revoked.status).toBe(404)
 ```
 
 - [ ] Confirm npm test fails before adding the routes.
@@ -427,7 +451,7 @@ expect(missingCopy.status).toBe(503)
 
 - [ ] Confirm failures with npm test in backend and npm test -- --watch=false in frontend.
 - [ ] Apply authenticateJWT, parameter validation and requireBandMember before both original routes. Resolve the recording by demo ID and version together. Reuse relativeAudioPath, send private no-store headers and name the attachment demo-v<number>.mp3. Never expose storage directories through static hosting.
-- [ ] Generate a separate full-length 128 kbps MP3 with FFmpeg using fixed arguments and stripped metadata before publishing a version. Store privately under listening-copies/<versionObjectId>.mp3. On failure retain the previous current pointer. Remove abandoned and deleted copies. Backfill existing recordings before enabling links. Serve only the matching copy on the task 5 route. Never fall back to the original.
+- [ ] Verify that shared playback continues to use the task 3 listening copy and returns 503 when it is missing, without serving the original.
 - [ ] Add VersionService.downloadOriginal(demoId:string, versionNumber:number):Observable<Blob>. Use an authenticated request on each click, save through a temporary object URL and revoke it. Disable duplicate clicks and handle denial. Suppress native download controls where supported. Treat this as presentation only.
 - [ ] Run both suites and builds. Verify membership removal with an already open tab. Commit as “Restrict original downloads to the owning band”.
 
