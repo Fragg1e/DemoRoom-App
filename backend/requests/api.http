@@ -1,0 +1,202 @@
+# DemoRoom Part 3 REST Client requests
+# Run requests from top to bottom. Named login responses supply the Bearer tokens.
+# Copy requests/.env.example to requests/.env for the two test accounts.
+# The upload requests use the included sample.mp3. If a token expires, rerun its login.
+
+@baseUrl = http://localhost:3000
+@missingId = 000000000000000000000000
+@ownerToken = {{loginOwner.response.body.$.token}}
+@otherToken = {{loginOther.response.body.$.token}}
+@bandId = {{createBand.response.body.$._id}}
+@demoId = {{createDemo.response.body.$.demo._id}}
+
+### Protected route without a token (401)
+GET {{baseUrl}}/api/bands
+
+### Set up owner account if needed (201 on first run, 409 if it already exists)
+POST {{baseUrl}}/api/users/register
+Content-Type: application/json
+
+{"username":"Submission Owner","email":"{{$dotenv HTTP_OWNER_EMAIL}}","password":"{{$dotenv HTTP_OWNER_PASSWORD}}"}
+
+### Set up second account if needed (201 on first run, 409 if it already exists)
+POST {{baseUrl}}/api/users/register
+Content-Type: application/json
+
+{"username":"Submission Reviewer","email":"{{$dotenv HTTP_OTHER_EMAIL}}","password":"{{$dotenv HTTP_OTHER_PASSWORD}}"}
+
+### Duplicate registration after the owner account exists (409)
+POST {{baseUrl}}/api/users/register
+Content-Type: application/json
+
+{"username":"Duplicate Owner","email":"{{$dotenv HTTP_OWNER_EMAIL}}","password":"{{$dotenv HTTP_OWNER_PASSWORD}}"}
+
+### Login as the owner (200)
+# @name loginOwner
+POST {{baseUrl}}/api/users/login
+Content-Type: application/json
+
+{"email":"{{$dotenv HTTP_OWNER_EMAIL}}","password":"{{$dotenv HTTP_OWNER_PASSWORD}}"}
+
+### Login as the second user (200)
+# @name loginOther
+POST {{baseUrl}}/api/users/login
+Content-Type: application/json
+
+{"email":"{{$dotenv HTTP_OTHER_EMAIL}}","password":"{{$dotenv HTTP_OTHER_PASSWORD}}"}
+
+### Protected route with the owner's valid token (200)
+GET {{baseUrl}}/api/bands
+Authorization: Bearer {{ownerToken}}
+
+### Check the owner account from its token (200)
+GET {{baseUrl}}/api/users/me
+Authorization: Bearer {{ownerToken}}
+
+### Create a band for the owner (201)
+# @name createBand
+POST {{baseUrl}}/api/bands
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"name":"Example Band"}
+
+### POST request with correct data (201)
+# @name createDemo
+POST {{baseUrl}}/api/demos
+Authorization: Bearer {{ownerToken}}
+Content-Type: multipart/form-data; boundary=DemoRoomBoundary
+
+--DemoRoomBoundary
+Content-Disposition: form-data; name="title"
+
+Submission Demo
+--DemoRoomBoundary
+Content-Disposition: form-data; name="description"
+
+Description of the demo
+--DemoRoomBoundary
+Content-Disposition: form-data; name="bandId"
+
+{{bandId}}
+--DemoRoomBoundary
+Content-Disposition: form-data; name="tempo"
+
+120
+--DemoRoomBoundary
+Content-Disposition: form-data; name="key"
+
+Am
+--DemoRoomBoundary
+Content-Disposition: form-data; name="audio"; filename="sample.mp3"
+Content-Type: audio/mpeg
+
+< ../recordings/sample.mp3
+--DemoRoomBoundary--
+
+### POST request which fails validation. (400: blank title)
+POST {{baseUrl}}/api/demos
+Authorization: Bearer {{ownerToken}}
+Content-Type: multipart/form-data; boundary=DemoRoomBoundary
+
+--DemoRoomBoundary
+Content-Disposition: form-data; name="title"
+
+--DemoRoomBoundary
+Content-Disposition: form-data; name="description"
+
+Invalid title test
+--DemoRoomBoundary
+Content-Disposition: form-data; name="bandId"
+
+{{bandId}}
+--DemoRoomBoundary
+Content-Disposition: form-data; name="audio"; filename="sample.mp3"
+Content-Type: audio/mpeg
+
+< ../recordings/sample.mp3
+--DemoRoomBoundary--
+
+### GET request on the set of resources. (200)
+GET {{baseUrl}}/api/demos
+
+### GET request on an individual resource with succeeds. (200)
+GET {{baseUrl}}/api/demos/{{demoId}}
+
+### GET request on an individual resource which fails. (404)
+GET {{baseUrl}}/api/demos/{{missingId}}
+
+### PUT request on an individual resource which succeeds. (200)
+PUT {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"title":"Updated Submission Demo","description":"Updated draft","tempo":125,"key":"Am"}
+
+### PUT request on an individual resource which fails as the resource cannot be found. (404)
+PUT {{baseUrl}}/api/demos/{{missingId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"title":"Missing demo","description":"Valid details"}
+
+### PUT request on an individual resource which fails as the data is not valid. (400)
+PUT {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"title":"","description":"Invalid tempo test","tempo":0}
+
+### Extra: upload version 2 (201)
+POST {{baseUrl}}/api/demos/{{demoId}}/versions
+Authorization: Bearer {{ownerToken}}
+Content-Type: multipart/form-data; boundary=DemoRoomBoundary
+
+--DemoRoomBoundary
+Content-Disposition: form-data; name="changeNote"
+
+Added a chorus
+--DemoRoomBoundary
+Content-Disposition: form-data; name="audio"; filename="revision.mp3"
+Content-Type: audio/mpeg
+
+< ../recordings/sample.mp3
+--DemoRoomBoundary--
+
+### Extra: listen to original recording (200 audio)
+GET {{baseUrl}}/api/demos/{{demoId}}/versions/1/audio
+
+### Extra: comment on original recording (201)
+POST {{baseUrl}}/api/demos/{{demoId}}/versions/1/comments
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"text":"I like this original guitar part"}
+
+### Extra: original recording's comments (200)
+GET {{baseUrl}}/api/demos/{{demoId}}/versions/1/comments
+
+### Extra: revision's comments are separate (200)
+GET {{baseUrl}}/api/demos/{{demoId}}/versions/2/comments
+
+### Another user cannot edit the owner's demo (403)
+PATCH {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{otherToken}}
+Content-Type: application/json
+
+{"title":"Attempted edit by another user"}
+
+### Owner can update one field (200)
+PATCH {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{"title":"Owner's updated title"}
+
+### Cleanup: DELETE existing demo (204). Run after the other demo requests.
+DELETE {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
+
+### DELETE the same demo again (404)
+DELETE {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
