@@ -1,0 +1,9 @@
+.comments {
+  margin-block: 1rem;
+}
+
+.comment {
+  margin-block: 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

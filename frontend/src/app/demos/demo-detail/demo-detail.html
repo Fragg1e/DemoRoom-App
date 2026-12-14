@@ -1,0 +1,35 @@
+<main>
+  <a routerLink="/" class="back-link">← Back to demos</a>
+
+  @if (loading()) {
+    <p role="status">Loading demo…</p>
+  } @else if (errorMessage()) {
+    <p role="alert">{{ errorMessage() }}</p>
+  } @else if (demo(); as selectedDemo) {
+    <header class="demo-header">
+      <h1>{{ selectedDemo.title }}</h1>
+      <p class="muted">{{ selectedDemo.description }}</p>
+    </header>
+
+    <app-demo-versions [demoId]="selectedDemo._id">
+      @if (canEditDemo()) {
+        <details class="edit-panel">
+          <summary>Edit demo details</summary>
+          <form [formGroup]="editForm" (ngSubmit)="saveDemo()">
+            <label for="demo-title">Title</label>
+            <input id="demo-title" type="text" formControlName="title" />
+            <label for="demo-description">Description</label>
+            <textarea id="demo-description" formControlName="description"></textarea>
+            <div class="edit-actions">
+              <button type="submit" [disabled]="saving()">Save changes</button>
+              <button class="delete-button" type="button" (click)="deleteDemo()" [disabled]="saving()">
+                Delete demo
+              </button>
+            </div>
+            <p role="status">{{ saveMessage() }}</p>
+          </form>
+        </details>
+      }
+    </app-demo-versions>
+  }
+</main>
