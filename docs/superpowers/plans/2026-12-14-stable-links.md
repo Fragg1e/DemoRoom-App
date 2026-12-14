@@ -22,7 +22,7 @@
 - [x] Review the product brief, implementation plan and imported application.
 - [x] Establish clean backend and frontend baselines. Backend 23 passing, frontend 19 passing after restoring two missing optional peer dependencies in the lockfile.
 - [x] Task 1 — Protect the private library API. Commits `0390624`, `f3c4032`. Eleven regression assertions failed before the fix. All 32 backend tests, the build and both reviews passed.
-- [ ] Task 2 — Load library recordings through authenticated requests.
+- [x] Task 2 — Load library recordings through authenticated requests. Commits `7f6e542`, `f28a77a`. Twelve regression cases failed before their fixes. All 30 frontend tests, the production build and both reviews passed.
 - [ ] Task 3 — Encode listening copies and publish versions atomically.
 - [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
 - [ ] Task 5 — Authorize and serve shared metadata and listening copies.
@@ -125,7 +125,7 @@ git commit -m "Restrict demo access to current members"
 
 **Produces** — VersionService.getAudio(demoId:string, versionNumber:number): Observable<Blob> and DemoVersions.loadAudio(n:number):void
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // no eager downloads
@@ -138,12 +138,12 @@ expect(revoke).toHaveBeenCalledWith('blob:mix2')
 expect(button.disabled).toBe(false)
 ```
 
-- [ ] Run `npm test -- --watch=false` and confirm failure on load private recordings on demand.
-- [ ] Guard home and demo detail with authGuard. Use HttpClient.get with responseType blob for getAudio.
-- [ ] Replace direct src with a per-version object URL signal map. Keep each audio element mounted. Add Load recording, disable while pending, show retry on failure and leave play under native controls.
-- [ ] Cancel pending subscriptions on teardown and revoke URLs on replacement, sign-out or destruction. Test with stubbed URL methods.
-- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in UI.
+- [x] Run `npm test -- --watch=false` and confirm failure on load private recordings on demand.
+- [x] Guard home and demo detail with authGuard. Use HttpClient.get with responseType blob for getAudio.
+- [x] Replace direct src with a per-version object URL signal map. Keep each audio element mounted. Add Load recording, disable while pending, show retry on failure and leave play under native controls.
+- [x] Cancel pending subscriptions on teardown and revoke URLs on replacement, sign-out or destruction. Test with stubbed URL methods.
+- [x] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in UI.
 
 ```sh
 git add src/app/app.routes.ts src/app/services/version.ts src/app/services/version.spec.ts src/app/demos/demo-versions/demo-versions.ts src/app/demos/demo-versions/demo-versions.html src/app/demos/demo-versions/demo-versions.spec.ts
