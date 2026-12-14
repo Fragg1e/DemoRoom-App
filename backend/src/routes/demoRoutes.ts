@@ -4,22 +4,24 @@ import { audioUpload } from "../middleware/audioUpload.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { demoParamsSchema, updateDemoSchema, demoPatchSchema } from "../models/demoModel.js";
 import { DemoController } from "../controllers/demo.js";
+import { VersionController } from "../controllers/version.js";
 
 const demoController = new DemoController();
+const { requireBandMember } = new VersionController();
 const router = Router({ mergeParams: true });
 
 // base route is "/api/demos"
 
-router.get("/", demoController.getAllDemos);
+router.get("/", authenticateJWT, demoController.getAllDemos);
 
 router.post("/", authenticateJWT, audioUpload.single("audio"), demoController.createDemo);
 
-router.get<{id: string}>("/:id", validate(demoParamsSchema, "Invalid demo ID"), demoController.getDemoById);
+router.get<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, demoController.getDemoById);
 
-router.put<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), demoController.requireDemoCreator, validate(updateDemoSchema, "Invalid demo details"), demoController.updateDemo);
+router.put<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, demoController.requireDemoCreator, validate(updateDemoSchema, "Invalid demo details"), demoController.updateDemo);
 
-router.patch<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(demoPatchSchema, "Invalid demo changes") , demoController.requireDemoCreator, demoController.patchDemo);
+router.patch<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, validate(demoPatchSchema, "Invalid demo changes"), demoController.requireDemoCreator, demoController.patchDemo);
 
-router.delete<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), demoController.requireDemoCreator, demoController.deleteDemo);
+router.delete<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, demoController.requireDemoCreator, demoController.deleteDemo);
 
 export default router;

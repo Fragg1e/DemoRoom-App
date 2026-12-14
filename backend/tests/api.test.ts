@@ -19,8 +19,12 @@ const services = vi.hoisted(() => ({
     deleteDemo: vi.fn(),
     removeUpload: vi.fn(),
     createDemoVersion: vi.fn(),
+    getVersionsByDemoId: vi.fn(),
     getVersionById: vi.fn(),
-    getBandById: vi.fn()
+    getBandById: vi.fn(),
+    getBandsByUserId: vi.fn(),
+    getCommentsByVersionId: vi.fn(),
+    createComment: vi.fn()
 }));
 
 vi.mock("../src/services/demoService.js", () => ({
@@ -36,6 +40,7 @@ vi.mock("../src/services/demoService.js", () => ({
 vi.mock("../src/services/demoVersionService.js", () => ({
     DemoVersionService: class {
         createDemoVersion = services.createDemoVersion;
+        getVersionsByDemoId = services.getVersionsByDemoId;
         getVersionById = services.getVersionById;
     }
 }));
@@ -43,6 +48,14 @@ vi.mock("../src/services/demoVersionService.js", () => ({
 vi.mock("../src/services/bandService.js", () => ({
     BandService: class {
         findBandById = services.getBandById;
+        getBandsByUserId = services.getBandsByUserId;
+    }
+}));
+
+vi.mock("../src/services/commentService.js", () => ({
+    CommentService: class {
+        getCommentsByVersionId = services.getCommentsByVersionId;
+        createComment = services.createComment;
     }
 }));
 
@@ -53,11 +66,16 @@ process.chdir(testDirectory);
 
 const demoRoutes = (await import("../src/routes/demoRoutes.js")).default;
 const versionRoutes = (await import("../src/routes/versionRoutes.js")).default;
+const commentRoutes = (await import("../src/routes/commentRoutes.js")).default;
 
 const demoId = "507f1f77bcf86cd799439011";
 const bandId = "507f1f77bcf86cd799439012";
 const userId = "507f1f77bcf86cd799439013";
 const missingId = "507f1f77bcf86cd799439099";
+const otherUserId = "507f1f77bcf86cd799439015";
+const otherBandId = "507f1f77bcf86cd799439016";
+const versionId = "507f1f77bcf86cd799439014";
+const audioUrl = `/api/demos/${demoId}/versions/1/audio`;
 
 const app = express();
 app.use(express.json());
@@ -67,6 +85,7 @@ const token = authService.createToken({ sub: userId, email: "owner@example.test"
 
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
+app.use("/api/demos/:id/versions/:versionId/comments", commentRoutes);
 app.use(errorHandler);
 
 let demo: any;
@@ -84,12 +103,17 @@ beforeEach(() => {
         set: vi.fn()
     };
 
-    services.getAllDemos.mockResolvedValue([demo]);
+    services.getAllDemos.mockImplementation((bandIds?: string[]) => {
+        const demos = [demo, { ...demo, _id: missingId, bandId: otherBandId }];
+        return Promise.resolve(bandIds ? demos.filter(item => bandIds.includes(item.bandId)) : demos);
+    });
     services.getDemoById.mockResolvedValue(demo);
     services.createDemo.mockResolvedValue(demo);
     services.deleteDemo.mockResolvedValue(true);
     services.createDemoVersion.mockResolvedValue({ versionNumber: 1 });
+    services.getVersionsByDemoId.mockResolvedValue([{ _id: versionId }]);
     services.getBandById.mockResolvedValue({ memberIds: [userId] });
+    services.getBandsByUserId.mockResolvedValue([{ _id: bandId }]);
 });
 
 afterAll(() => {
@@ -123,17 +147,56 @@ describe("Bearer authentication", () => {
     });
 
     it("rejects an edit from a signed-in user who does not own the demo", async () => {
+        services.getBandById.mockResolvedValue({ memberIds: [userId, otherUserId] });
         const otherToken = authService.createToken({
-            sub: "507f1f77bcf86cd799439015",
+            sub: otherUserId,
             email: "other@example.test"
         });
 
         await request(app).patch(`/api/demos/${demoId}`)
             .set("Authorization", `Bearer ${otherToken}`)
             .send({ title: "New title" })
-            .expect(403);
+            .expect(403, { message: "Only the demo creator can edit or delete it" });
 
         expect(demo.save).not.toHaveBeenCalled();
+    });
+});
+
+describe("Current band membership", () => {
+    it("rejects anonymous playback from a copied audio URL", async () => {
+        writeFileSync("uploads/take.mp3", "ID3 fixture");
+        services.getVersionById.mockResolvedValue({ audioPath: "uploads/take.mp3" });
+
+        await request(app).get(audioUrl).expect(401);
+        expect(services.getVersionById).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["get", ""],
+        ["get", "/versions"],
+        ["get", "/versions/1"],
+        ["get", "/versions/1/audio"],
+        ["get", "/versions/1/comments"],
+        ["post", "/versions/1/comments"]
+    ] as const)("rejects %s /api/demos/{id}%s after membership is removed", async (method, suffix) => {
+        services.getBandById.mockResolvedValue({ memberIds: [] });
+        writeFileSync("uploads/take.mp3", "ID3 fixture");
+        services.getVersionById.mockResolvedValue({ _id: versionId, audioPath: "uploads/take.mp3" });
+        services.getCommentsByVersionId.mockResolvedValue([]);
+        services.createComment.mockResolvedValue({ text: "My comment" });
+
+        await request(app)[method](`/api/demos/${demoId}${suffix}`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({ text: "My comment" })
+            .expect(403);
+    });
+
+    it("returns no demos when the caller belongs to no bands", async () => {
+        services.getBandsByUserId.mockResolvedValue([]);
+
+        await request(app).get("/api/demos")
+            .set("Authorization", `Bearer ${token}`)
+            .expect(200, []);
     });
 });
 
@@ -160,15 +223,18 @@ describe("Demo CRUD", () => {
         expect(services.createDemo).not.toHaveBeenCalled();
     });
 
-    it("gets all demos", async () => {
-        const response = await request(app).get("/api/demos");
+    it("lists demos from the user's current bands", async () => {
+        const response = await request(app).get("/api/demos").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toHaveLength(1);
+        expect(response.body[0]._id).toBe(demoId);
+        expect(services.getBandsByUserId).toHaveBeenCalledWith(userId);
+        expect(services.getAllDemos).toHaveBeenCalledWith([bandId]);
     });
 
     it("gets one demo", async () => {
-        const response = await request(app).get(`/api/demos/${demoId}`);
+        const response = await request(app).get(`/api/demos/${demoId}`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body.title).toBe("Guitar idea");
@@ -223,29 +289,32 @@ describe("Demo CRUD", () => {
 });
 
 describe("Recording playback", () => {
-    const url = `/api/demos/${demoId}/versions/1/audio`;
-
     it("streams a bundled recording for a legacy Windows upload", async () => {
         mkdirSync("recordings", { recursive: true });
         writeFileSync("recordings/ratchet-crew.mp3", "ID3 fixture");
         services.getVersionById.mockResolvedValue({
             audioPath: "C:\\old\\uploads\\4bb38d80-2612-4b6b-9a78-c245a424c42a.mp3"
         });
-        const response = await request(app).get(url).set("Range", "bytes=0-2");
+        const response = await request(app).get(audioUrl)
+            .set("Authorization", `Bearer ${token}`)
+            .set("Range", "bytes=0-2");
         expect(response.status).toBe(206);
         expect(response.body.toString()).toBe("ID3");
     });
 
-    it("serves a relative upload", async () => {
+    it("serves a relative upload to a member with private cache controls", async () => {
         writeFileSync("uploads/take.mp3", "ID3 fixture");
         services.getVersionById.mockResolvedValue({ audioPath: "uploads/take.mp3" });
-        await request(app).get(url).expect(200);
+        await request(app).get(audioUrl)
+            .set("Authorization", `Bearer ${token}`)
+            .expect(200)
+            .expect("Cache-Control", "private, no-store");
     });
 
     it("rejects paths outside the recording folders", async () => {
         writeFileSync("private.mp3", "ID3 fixture");
         services.getVersionById.mockResolvedValue({ audioPath: "uploads/../private.mp3" });
-        await request(app).get(url).expect(404);
+        await request(app).get(audioUrl).set("Authorization", `Bearer ${token}`).expect(404);
     });
 });
 

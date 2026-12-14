@@ -5,9 +5,8 @@ import { unlink } from "node:fs/promises";
 import { relativeAudioPath } from "../utils/audioPaths.js";
 
 export class DemoService {
-    //gets all demos in the database
-    async getAllDemos() {
-        return await DemoModel.find();
+    async getAllDemos(bandIds: string[]) {
+        return await DemoModel.find({ bandId: { $in: bandIds } });
     }
 
     //gets a specific demo by its ID

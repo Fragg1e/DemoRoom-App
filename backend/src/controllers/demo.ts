@@ -10,8 +10,9 @@ const demoService = new DemoService();
 const demoVersionService = new DemoVersionService();
 
 export class DemoController {
-    getAllDemos = async (_req: Request, res: Response): Promise<void> => {
-        const demos = await demoService.getAllDemos();
+    getAllDemos = async (req: Request, res: Response): Promise<void> => {
+        const bands = await bandService.getBandsByUserId(req.user!.sub);
+        const demos = await demoService.getAllDemos(bands.map(band => band._id.toString()));
         res.json(demos);
     };
 

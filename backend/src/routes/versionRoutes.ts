@@ -12,12 +12,12 @@ const router = Router({ mergeParams: true });
 
 // base route is "/api/versions"
 
-router.get<{ id: string }>("/", validate(demoParamsSchema, "Invalid demo ID"), versionController.getAllVersions);
+router.get<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), versionController.requireBandMember, versionController.getAllVersions);
 
 router.post<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), versionController.requireBandMember, audioUpload.single("audio"), versionController.createVersion);
 
-router.get<{ id: string, versionId: string }>("/:versionId", validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionById);
+router.get<{ id: string, versionId: string }>("/:versionId", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionById);
 
-router.get<{ id: string, versionId: string }>("/:versionId/audio", validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionAudio);
+router.get<{ id: string, versionId: string }>("/:versionId/audio", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionAudio);
 
 export default router;

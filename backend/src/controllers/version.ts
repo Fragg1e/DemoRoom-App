@@ -107,7 +107,10 @@ export class VersionController {
 
         const audioPath = relativeAudioPath(version.audioPath);
         if (!audioPath) throw new NotFoundError("Audio file not found");
-        res.sendFile(audioPath, { root: process.cwd() });
+        res.sendFile(audioPath, {
+            root: process.cwd(),
+            headers: { "Cache-Control": "private, no-store" }
+        });
     };
 
 

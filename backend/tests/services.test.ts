@@ -11,7 +11,7 @@ const demoService = new DemoService();
 
 // Models and file deletion are mocked so the tests leave real data untouched.
 vi.mock("../src/models/demoModel.js", () => ({
-    DemoModel: { findById: vi.fn(), deleteOne: vi.fn() }
+    DemoModel: { find: vi.fn(), findById: vi.fn(), deleteOne: vi.fn() }
 }));
 
 vi.mock("../src/models/demoVersionModel.js", () => ({
@@ -55,6 +55,14 @@ beforeEach(() => {
 
 
 describe("Demo services", () => {
+    it("queries only demos with band IDs in the supplied set", async () => {
+        const bandIds = ["507f1f77bcf86cd799439012", "507f1f77bcf86cd799439016"];
+        vi.mocked(DemoModel.find).mockResolvedValue([demo]);
+
+        expect(await demoService.getAllDemos(bandIds)).toEqual([demo]);
+        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } });
+    });
+
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(
         "stores a portable path for %s", async (file) => {
             const version = await demoVersionService.createDemoVersion(demoId, file, "New take");

@@ -55,10 +55,10 @@
         "tags": [
           "Demos"
         ],
-        "summary": "List all demos",
+        "summary": "List demos from the signed-in user's bands",
         "responses": {
           "200": {
-            "description": "All demos",
+            "description": "Demos from bands where the caller is a current member",
             "content": {
               "application/json": {
                 "schema": {
@@ -66,6 +66,16 @@
                   "items": {
                     "$ref": "#/components/schemas/Demo"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -80,7 +90,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -130,7 +145,7 @@
             }
           },
           "403": {
-            "description": "Development user is not a member of this band",
+            "description": "The signed-in user is not a member of the selected band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -217,6 +232,26 @@
               }
             }
           },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Demo not found",
             "content": {
@@ -237,7 +272,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -300,7 +340,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -397,7 +437,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -477,7 +517,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -557,6 +597,26 @@
               }
             }
           },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Demo not found",
             "content": {
@@ -577,7 +637,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -738,6 +803,26 @@
               }
             }
           },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Demo or version not found",
             "content": {
@@ -758,7 +843,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/api/demos/{id}/versions/{versionId}/audio": {
@@ -810,6 +900,15 @@
                   "format": "binary"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
             }
           },
           "206": {
@@ -829,6 +928,13 @@
                   "type": "string",
                   "example": "bytes 0-1023/8192"
                 }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
               }
             }
           },
@@ -842,8 +948,28 @@
               }
             }
           },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Version not found",
+            "description": "Demo, version or audio file not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -862,7 +988,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/api/demos/{id}/versions/{versionId}/comments": {
@@ -919,8 +1050,28 @@
               }
             }
           },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Version not found",
+            "description": "Demo or version not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -939,7 +1090,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1011,8 +1167,18 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Version not found",
+            "description": "Demo or version not found",
             "content": {
               "application/json": {
                 "schema": {
