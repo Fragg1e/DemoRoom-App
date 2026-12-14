@@ -21,7 +21,7 @@
 
 - [x] Review the product brief, implementation plan and imported application.
 - [x] Establish clean backend and frontend baselines. Backend 23 passing, frontend 19 passing after restoring two missing optional peer dependencies in the lockfile.
-- [ ] Task 1 — Protect the private library API.
+- [x] Task 1 — Protect the private library API. Commits `0390624`, `f3c4032`. Eleven regression assertions failed before the fix. All 32 backend tests, the build and both reviews passed.
 - [ ] Task 2 — Load library recordings through authenticated requests.
 - [ ] Task 3 — Encode listening copies and publish versions atomically.
 - [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
@@ -91,7 +91,7 @@ API means backend/. UI means frontend/. Root means the monorepo root. Run npm ci
 
 **Produces** — DemoService.getAllDemos(bandIds: string[]): Promise<IDemo[]> using the demo model type. GET /api/demos returns only matching rows.
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // copied URL
@@ -105,12 +105,12 @@ expect(empty.body).toEqual([])
 expect(audio.status).toBe(200)
 ```
 
-- [ ] Run `npm test` and confirm failure on restrict demo access to current members.
-- [ ] Pass the caller’s band IDs from getAllDemos to DemoModel.find({bandId: {$in: bandIds}}). Update the existing service mock and list tests.
-- [ ] Apply authenticateJWT to all demo, version and comment routes. After ID validation reuse requireBandMember on every route with a demo ID. Keep creator checks and existing upload checks. Supply member fixtures to prior success cases.
-- [ ] Set Cache-Control to private, no-store on audio responses and document bearer requirements and 401/403 responses in openapi.json.
-- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in API.
+- [x] Run `npm test` and confirm failure on restrict demo access to current members.
+- [x] Pass the caller’s band IDs from getAllDemos to DemoModel.find({bandId: {$in: bandIds}}). Update the existing service mock and list tests.
+- [x] Apply authenticateJWT to all demo, version and comment routes. After ID validation reuse requireBandMember on every route with a demo ID. Keep creator checks and existing upload checks. Supply member fixtures to prior success cases.
+- [x] Set Cache-Control to private, no-store on audio responses and document bearer requirements and 401/403 responses in openapi.json.
+- [x] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in API.
 
 ```sh
 git add src/routes/demoRoutes.ts src/routes/versionRoutes.ts src/routes/commentRoutes.ts src/controllers/demo.ts src/controllers/version.ts src/services/demoService.ts openapi.json tests/api.test.ts tests/services.test.ts
