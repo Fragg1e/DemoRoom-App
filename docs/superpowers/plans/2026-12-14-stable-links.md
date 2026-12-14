@@ -40,6 +40,18 @@
 
 Mark each task complete after implementation, spec review and code-quality review. Record the commit and verification notes as work proceeds. Run the human pilot with consenting listeners and sample recordings when a reachable environment is available. Hosting and any paid services require separate approval.
 
+### Checkpoint — paused at user request
+
+Tasks 1 and 2 are implemented, reviewed and complete. Task 3 is implemented in `b68fc28` and `71cf3c9` and has passed spec review. It remains open for code-quality follow-up. Both suites and builds passed. The Task 3 backend run passed 44 tests, including eight against a disposable MongoDB replica set. A separate local HTTP smoke test passed sign-in, concurrent version publication and band-only original byte ranges.
+
+Resume Task 3 before beginning Task 4. The worktree contains an uncommitted edit to `backend/tests/versionPublication.integration.test.ts` from the interrupted implementer. Inspect it and verify its failing behavior before continuing. Finish the three review findings below, rerun the backend suite against a replica set, and obtain code-quality re-review.
+
+- Reconcile ambiguous delete commits before cleaning up media. Keep files if deletion cannot be confirmed.
+- Return a client error for known invalid MP3 input and a server error for encoder setup or storage failure. Verify the upload routes and old-pointer preservation.
+- Add a deterministic concurrent publication-versus-delete test that checks for orphan version records and media.
+
+The local MongoDB test URI was `mongodb://127.0.0.1:27147/?replicaSet=demoroomLocal`. Use the backend README to run the integration suite. No hosting was provisioned or purchased. Tasks 4 onward have not started.
+
 ## Review Focus
 
 - A forwarded URL alone grants no playback or metadata.
