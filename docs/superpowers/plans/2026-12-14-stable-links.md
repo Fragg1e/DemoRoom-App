@@ -1,0 +1,364 @@
+# Private library and stable demo links Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Share a song once and always hear its current recording on reopening.
+
+**Architecture:** Keep separate npm projects in the monorepo. Use the existing currentVersionId pointer and a revocable guest route distinct from authenticated library routes.
+
+**Tech Stack:** Angular, TypeScript, Express, Mongoose, Zod, Vitest, Supertest
+
+**Spec:** [DemoRoom pilot](../DemoRoom.md)
+
+## Global Constraints
+
+- Keep Angular, Express, MongoDB and MP3 uploads. Preserve existing version numbers and old comments.
+- Use sample recordings until access checks and playback pass together.
+- Demos start private. Only the creator can enable or revoke sharing. Guests can listen without signing in.
+- A link belongs to a demo. Resolve currentVersionId on every fresh visit. A failed upload must leave the previous version playable.
+
+## Review Focus
+
+- A forwarded URL gives access only to one demo.
+- Revoked tokens cannot start new requests, including range requests.
+- A failed update preserves the previous mix.
+- Playback survives publication of a newer take.
+- Direct links work after a host restart.
+
+---
+
+## File map and execution
+
+API means backend/. UI means frontend/. Root means the monorepo root. Run npm ci in each package. Use a feature branch. Assign one implementer per task, then a separate reviewer for behaviour and code quality. Record results and resolve findings before moving on. Review the full branch before merging. Run commands from the indicated root. Paths in each row include the tests. Create files marked + and edit the others.
+
+**API · Restrict demo access to current members**  
+`src/routes/demoRoutes.ts`, `src/routes/versionRoutes.ts`, `src/routes/commentRoutes.ts`, `src/controllers/demo.ts`, `src/controllers/version.ts`, `src/services/demoService.ts`, `openapi.json`, `tests/api.test.ts`, `tests/services.test.ts`
+
+**UI · Load private recordings on demand**  
+`src/app/app.routes.ts`, `src/app/services/version.ts`, `src/app/services/version.spec.ts`, `src/app/demos/demo-versions/demo-versions.ts`, `src/app/demos/demo-versions/demo-versions.html`, `src/app/demos/demo-versions/demo-versions.spec.ts`
+
+**API · Publish completed versions atomically**  
+`src/services/demoVersionService.ts`, `src/models/demoVersionModel.ts`, `src/controllers/version.ts`, `tests/services.test.ts`, `README.md`
+
+**API · Issue and revoke one link per demo**  
+`src/models/demoModel.ts`, `src/routes/demoRoutes.ts`, `+src/controllers/sharing.ts`, `tests/api.test.ts`, `openapi.json`
+
+**API · Stream the current mix to guests**  
+`src/app.ts`, `+src/routes/sharedRoutes.ts`, `+src/controllers/shared.ts`, `tests/api.test.ts`, `openapi.json`
+
+**UI · Build the mobile listening page**  
+`src/app/app.routes.ts`, `+src/app/shared/listen.ts`, `+src/app/shared/listen.html`, `+src/app/shared/listen.spec.ts`, `src/index.html`
+
+**UI · Add owner sharing controls**  
+`src/app/services/demo.ts`, `src/app/demos/demo-detail/demo-detail.ts`, `src/app/demos/demo-detail/demo-detail.html`, `src/app/demos/demo-detail/demo-detail.spec.ts`
+
+**API · Create a personal library**  
+`src/models/bandModel.ts`, `src/services/bandService.ts`, `src/routes/bandRoutes.ts`, `src/controllers/band.ts`, `src/controllers/demo.ts`, `tests/api.test.ts`
+
+**UI · Make solo uploads the default**  
+`src/app/services/band.ts`, `src/app/models/demo.ts`, `src/app/demos/demo-create/demo-create.ts`, `src/app/demos/demo-create/demo-create.html`, `src/app/demos/demo-list/demo-list.ts`, `src/app/demos/demo-list/demo-list.html`, `src/app/demos/demo-list/demo-list.spec.ts`, `src/app/demos/demo-create/demo-create.spec.ts`
+
+**Root · Package a persistent single-host deployment**  
+`+Dockerfile`, `+.dockerignore`, `+docs/hosting.md`, `+scripts/smoke.mjs`, `backend/src/app.ts`, `backend/src/server.ts`, `frontend/angular.json`, `frontend/src/app/services/api-credentials.ts`, `frontend/src/app/services/auth.ts`, `frontend/src/app/services/demo.ts`, `frontend/src/app/services/version.ts`, `frontend/src/app/services/comment.ts`, `frontend/src/app/services/band.ts`, `frontend/src/app/services/api-credentials.spec.ts`
+
+### Task 1 · Restrict demo access to current members
+
+**Files** — API row 1 above.
+
+**Consumes** — req.user!.sub, BandService.getBandsByUserId(userId), VersionController.requireBandMember
+
+**Produces** — DemoService.getAllDemos(bandIds: string[]): Promise<IDemo[]> using the demo model type. GET /api/demos returns only matching rows.
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// copied URL
+expect(anonymousAudio.status).toBe(401)
+// after removal, repeat for detail, versions, audio, comments and comment POST
+expect(removed.status).toBe(403)
+// member list and empty roster
+expect(list.body.map((d: {_id:string}) => d._id)).toEqual([ownDemoId])
+expect(empty.body).toEqual([])
+// member can listen
+expect(audio.status).toBe(200)
+```
+
+- [ ] Run `npm test` and confirm failure on restrict demo access to current members.
+- [ ] Pass the caller’s band IDs from getAllDemos to DemoModel.find({bandId: {$in: bandIds}}). Update the existing service mock and list tests.
+- [ ] Apply authenticateJWT to all demo, version and comment routes. After ID validation reuse requireBandMember on every route with a demo ID. Keep creator checks and existing upload checks. Supply member fixtures to prior success cases.
+- [ ] Set Cache-Control to private, no-store on audio responses and document bearer requirements and 401/403 responses in openapi.json.
+- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in API.
+
+```sh
+git add src/routes/demoRoutes.ts src/routes/versionRoutes.ts src/routes/commentRoutes.ts src/controllers/demo.ts src/controllers/version.ts src/services/demoService.ts openapi.json tests/api.test.ts tests/services.test.ts
+git commit -m "Restrict demo access to current members"
+```
+
+### Task 2 · Load private recordings on demand
+
+**Files** — UI row 2 above.
+
+**Consumes** — authGuard, authInterceptor, VersionService.getAudioUrl
+
+**Produces** — VersionService.getAudio(demoId:string, versionNumber:number): Observable<Blob> and DemoVersions.loadAudio(n:number):void
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// no eager downloads
+expect(getAudio).not.toHaveBeenCalled()
+// after Load recording
+expect(getAudio).toHaveBeenCalledWith(demoId,2)
+// destroy fixture
+expect(revoke).toHaveBeenCalledWith('blob:mix2')
+// failed fetch
+expect(button.disabled).toBe(false)
+```
+
+- [ ] Run `npm test -- --watch=false` and confirm failure on load private recordings on demand.
+- [ ] Guard home and demo detail with authGuard. Use HttpClient.get with responseType blob for getAudio.
+- [ ] Replace direct src with a per-version object URL signal map. Keep each audio element mounted. Add Load recording, disable while pending, show retry on failure and leave play under native controls.
+- [ ] Cancel pending subscriptions on teardown and revoke URLs on replacement, sign-out or destruction. Test with stubbed URL methods.
+- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in UI.
+
+```sh
+git add src/app/app.routes.ts src/app/services/version.ts src/app/services/version.spec.ts src/app/demos/demo-versions/demo-versions.ts src/app/demos/demo-versions/demo-versions.html src/app/demos/demo-versions/demo-versions.spec.ts
+git commit -m "Load private recordings on demand"
+```
+
+### Task 3 · Publish completed versions atomically
+
+**Files** — API row 3 above.
+
+**Consumes** — createDemoVersion(demoId,audioPath,changeNote) and demo.currentVersionId
+
+**Produces** — Same signature. A completed upload advances the pointer once.
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// failed save
+expect(reloaded.currentVersionId).toEqual(v1._id)
+// simultaneous uploads
+expect(new Set(numbers).size).toBe(numbers.length)
+expect(current.versionNumber).toBe(Math.max(...numbers))
+```
+
+- [ ] Run `npm test` and confirm failure on publish completed versions atomically.
+- [ ] Audit duplicate (demoId,versionNumber) pairs before creating a unique compound index. Stop migration if duplicates exist.
+- [ ] On a replica set, save version and update the pointer in one Mongo session transaction. Retry write conflicts with a fresh latest lookup. Return 409 on duplicate key and clean up losing uploads only after confirmed abort. Document replica set setup in backend/README.md.
+- [ ] Exercise concurrency against a disposable replica set in addition to the mocked tests.
+- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in API.
+
+```sh
+git add src/services/demoVersionService.ts src/models/demoVersionModel.ts src/controllers/version.ts tests/services.test.ts README.md
+git commit -m "Publish completed versions atomically"
+```
+
+### Task 4 · Issue and revoke one link per demo
+
+**Files** — API row 4 above.
+
+**Consumes** — authenticateJWT, requireBandMember and requireDemoCreator
+
+**Produces** — PUT /api/demos/:id/share returns {path:string}. DELETE on the same route returns 204. GET returns {path:string|null} for creator only.
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// repeated enable
+expect(second.body.path).toBe(first.body.path)
+// member without ownership
+expect(member.status).toBe(403)
+// re-enable after revoke
+expect(fresh.body.path).not.toBe(first.body.path)
+expect(list.body[0]).not.toHaveProperty('shareToken')
+```
+
+- [ ] Run `npm test` and confirm failure on issue and revoke one link per demo.
+- [ ] Add optional shareToken with select:false and a sparse unique index. Generate 32 random bytes with node:crypto in base64url. Set only if absent via conditional update. Read the stored winner on concurrent enables.
+- [ ] Implement getShare, enableShare and revokeShare as Express RequestHandlers. Return /s/<token> and use $unset on revoke. Apply all three guards and document routes.
+- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in API.
+
+```sh
+git add src/models/demoModel.ts src/routes/demoRoutes.ts src/controllers/sharing.ts tests/api.test.ts openapi.json
+git commit -m "Issue and revoke one link per demo"
+```
+
+### Task 5 · Stream the current mix to guests
+
+**Files** — API row 5 above.
+
+**Consumes** — DemoModel.shareToken and currentVersionId. Reuse relativeAudioPath and audio delivery from version.ts.
+
+**Produces** — GET /api/shared/:token returns {title:string,versionNumber:number,createdAt:string}. GET /api/shared/:token/audio/:versionNumber streams MP3.
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// same URL after v2
+expect(reopened.body.versionNumber).toBe(2)
+expect(Object.keys(reopened.body).sort()).toEqual(['createdAt','title','versionNumber'])
+// Range bytes=0-9
+expect(slice.status).toBe(206)
+// revoked or arbitrary old version
+expect(denied.status).toBe(404)
+```
+
+- [ ] Run `npm test` and confirm failure on stream the current mix to guests.
+- [ ] Implement resolveShared(token:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Use identical 404 responses for missing or revoked access.
+- [ ] For audio, authorise only the current version on a new stream. Issue a short-lived HttpOnly playback cookie scoped to the token and version on first play for subsequent range requests during an active listen. Verify its signature, expiry, version and still-active share on each range. Test continued v1 seeking after v2 and immediate denial after revocation.
+- [ ] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
+- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in API.
+
+```sh
+git add src/app.ts src/routes/sharedRoutes.ts src/controllers/shared.ts tests/api.test.ts openapi.json
+git commit -m "Stream the current mix to guests"
+```
+
+### Task 6 · Build the mobile listening page
+
+**Files** — UI row 6 above.
+
+**Consumes** — Public metadata and audio paths from task 5
+
+**Produces** — Listen component at /s/:token outside authGuard with refresh():void
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// refresh during playback
+expect(player.src).toBe(originalSrc)
+expect(host.textContent).toContain('Play new version')
+// revoked
+expect(host.textContent).toContain('Demo unavailable')
+```
+
+- [ ] Run `npm test -- --watch=false` and confirm failure on build the mobile listening page.
+- [ ] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the version-specific stream. Show Demo unavailable on 404 and Retry on network failure.
+- [ ] Offer Play new version on change while playing. Switch only on acceptance or a fresh visit. Add a generic title and no-referrer meta tag.
+- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in UI.
+
+```sh
+git add src/app/app.routes.ts src/app/shared/listen.ts src/app/shared/listen.html src/app/shared/listen.spec.ts src/index.html
+git commit -m "Build the mobile listening page"
+```
+
+### Task 7 · Add owner sharing controls
+
+**Files** — UI row 7 above.
+
+**Consumes** — Task 4 creator endpoints and canEditDemo()
+
+**Produces** — DemoService.share(id:string,method:'GET'|'PUT'|'DELETE'):Observable<{path:string|null}|null>
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// copy twice
+expect(writeText).toHaveBeenLastCalledWith(location.origin + path)
+// revoke
+expect(host.textContent).toContain('Private')
+```
+
+- [ ] Run `npm test -- --watch=false` and confirm failure on add owner sharing controls.
+- [ ] Render Share only for creator. Read existing state on open. Explain forwarding and saving before enabling Anyone with the link. Copy the absolute URL with selectable text fallback.
+- [ ] Confirm Stop sharing and clear displayed link only after success. Keep upload on the same demo and refresh displayed version without regenerating the link.
+- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in UI.
+
+```sh
+git add src/app/services/demo.ts src/app/demos/demo-detail/demo-detail.ts src/app/demos/demo-detail/demo-detail.html src/app/demos/demo-detail/demo-detail.spec.ts
+git commit -m "Add owner sharing controls"
+```
+
+### Task 8 · Create a personal library
+
+**Files** — API row 8 above.
+
+**Consumes** — Authenticated account ID and existing Band model
+
+**Produces** — PUT /api/bands/personal returns the caller’s private Band. Demo list adds shared:boolean and currentVersionNumber:number|null.
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// idempotent
+expect(repeat.body._id).toBe(first.body._id)
+expect(demos.body[0].shared).toBe(true)
+```
+
+- [ ] Run `npm test` and confirm failure on create a personal library.
+- [ ] Upsert My demos by ownerId and personal:true with a partial unique owner index for personal bands. Seed memberIds with owner only. Protect with authenticateJWT.
+- [ ] Project sharing state and version number with a batched currentVersionId lookup. Strip tokens before serialisation.
+- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in API.
+
+```sh
+git add src/models/bandModel.ts src/services/bandService.ts src/routes/bandRoutes.ts src/controllers/band.ts src/controllers/demo.ts tests/api.test.ts
+git commit -m "Create a personal library"
+```
+
+### Task 9 · Make solo uploads the default
+
+**Files** — UI row 9 above.
+
+**Consumes** — Task 8 fields plus updatedAt:string from Mongo timestamps and the personal band endpoint
+
+**Produces** — BandService.personal():Observable<Band> and DemoList.visibleDemos computed signal
+
+- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// no band setup
+expect(formData.get('bandId')).toBe(personalId)
+// case insensitive search
+expect(component.visibleDemos().map(d=>d.title)).toEqual(['Bass mix'])
+```
+
+- [ ] Run `npm test -- --watch=false` and confirm failure on make solo uploads the default.
+- [ ] Default upload to the personal band with an optional existing band selector. Show My demos and Upload demo when empty.
+- [ ] Filter titles case-insensitively and sort updatedAt descending. Display version, date and sharing state on every row.
+- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [ ] Commit in UI.
+
+```sh
+git add src/app/services/band.ts src/app/models/demo.ts src/app/demos/demo-create/demo-create.ts src/app/demos/demo-create/demo-create.html src/app/demos/demo-list/demo-list.ts src/app/demos/demo-list/demo-list.html src/app/demos/demo-list/demo-list.spec.ts src/app/demos/demo-create/demo-create.spec.ts
+git commit -m "Make solo uploads the default"
+```
+
+### Task 10 · Package a persistent single-host deployment
+
+**Files** — Root row 10 above.
+
+**Consumes** — Production HTTPS origin, Mongo replica set, JWT configuration and persistent uploads mount
+
+**Produces** — Single image with Angular SPA fallback excluding /api and the existing Express API
+
+- [ ] Add these smoke checks to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+
+```ts
+// node smoke script, using node:assert/strict
+assert.equal(deepLink.status,200)
+assert.equal(unknownApi.status,404)
+assert.equal(afterRestart.versionNumber,2)
+```
+
+- [ ] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
+- [ ] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
+- [ ] Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore.
+- [ ] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
+- [ ] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
+- [ ] Commit in Root.
+
+```sh
+git add frontend/proxy.conf.json frontend/src/app/services/*.spec.ts frontend/src/app/demos/*/*.spec.ts Dockerfile .dockerignore docs/hosting.md scripts/smoke.mjs backend/src/app.ts backend/src/server.ts frontend/angular.json frontend/src/app/services/api-credentials.ts frontend/src/app/services/auth.ts frontend/src/app/services/demo.ts frontend/src/app/services/version.ts frontend/src/app/services/comment.ts frontend/src/app/services/band.ts frontend/src/app/services/api-credentials.spec.ts
+git commit -m "Package a persistent single-host deployment"
+```
+
