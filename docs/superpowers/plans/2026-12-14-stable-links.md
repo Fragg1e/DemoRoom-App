@@ -430,7 +430,7 @@ expect(denied.querySelector('textarea')).toBeNull()
 
 ### Task 9d · Reserve original MP3s for current band members
 
-**API files** — Edit src/routes/versionRoutes.ts, src/controllers/version.ts, src/controllers/shared.ts, src/services/demoVersionService.ts, src/services/demoService.ts, tests/api.test.ts and openapi.json. Create src/services/listeningCopy.ts and scripts/backfill-listening-copies.mjs.
+**API files** — Edit src/routes/versionRoutes.ts, src/controllers/version.ts, src/controllers/shared.ts, tests/api.test.ts and openapi.json.
 
 **UI files** — Edit frontend/src/app/services/version.ts and frontend/src/app/demos/demo-versions/demo-versions.{ts,html,spec.ts}. Cover shared controls in frontend/src/app/shared/listen.spec.ts.
 
@@ -463,7 +463,7 @@ expect(missingCopy.status).toBe(503)
 
 **Produces** — Single image with Angular SPA fallback excluding /api and the existing Express API
 
-- [ ] Add these smoke checks to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [ ] Add these smoke checks to the local deployment script. Use generated sample recordings and disposable accounts. Each line gives the core assertion.
 
 ```ts
 // node smoke script, using node:assert/strict
