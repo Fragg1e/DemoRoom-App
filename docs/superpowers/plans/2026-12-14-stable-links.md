@@ -218,7 +218,7 @@ expect(denied.status).toBe(404)
 - [ ] Run `npm test` and confirm failure on stream the current mix to approved accounts.
 - [ ] Require authenticateJWT for all shared routes. POST /api/shared/:token/request adds the caller once to pendingIds for an active link, returns 202 and reveals no demo details. Rate limit and deduplicate requests. Test repeat submissions and invalidated links.
 - [ ] Implement resolveShared(token:string,userId:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Check creator, live band membership or listenerIds on each request. Return 403 with only pending:boolean for other accounts. Never grant library access from listenerIds. Use identical 404 responses for missing or revoked access.
-- [ ] Use authenticated HttpClient blob downloads for the current version only. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
+- [ ] Use authenticated HttpClient playback of the separately encoded listening copy from task 9d for the current version only. Never serve original bytes through the shared route. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
 - [ ] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
@@ -404,6 +404,33 @@ expect(denied.querySelector('textarea')).toBeNull()
 - [ ] Label the thread with the playing version and display the audience notice. Preserve drafts on errors. On 409 prompt the user to listen again and explicitly confirm reuse of their draft. Clear feedback on denial and ignore late responses after navigation.
 - [ ] Run npm test -- --watch=false and npm run build. Verify the two-listener pilot in the spec. Commit as “Add listener comments and song reactions”.
 
+### Task 9d · Reserve original MP3s for current band members
+
+**API files** — Edit src/routes/versionRoutes.ts, src/controllers/version.ts, src/controllers/shared.ts, src/services/demoVersionService.ts, src/services/demoService.ts, tests/api.test.ts and openapi.json. Create src/services/listeningCopy.ts and scripts/backfill-listening-copies.mjs.
+
+**UI files** — Edit frontend/src/app/services/version.ts and frontend/src/app/demos/demo-versions/demo-versions.{ts,html,spec.ts}. Cover shared controls in frontend/src/app/shared/listen.spec.ts.
+
+**Contract** — GET /api/demos/:id/versions/:versionId/download returns the selected original as an attachment. The existing versionId parameter is the version number. Only the authenticated band library exposes Download MP3. All shared pages use listening copies.
+
+- [ ] Write API tests for both original endpoints (audio and download), including byte ranges, direct URLs, a different band's member and a removed creator. Use two distinct audio fixtures for original and listening copy. Test that the shared page has no download action.
+
+```ts
+expect(signedOut.status).toBe(401)
+expect(approvedListener.status).toBe(403)
+expect(otherBand.status).toBe(403)
+expect(removedCreator.status).toBe(403)
+expect(member.headers['content-disposition']).toMatch(/^attachment/)
+expect(member.body).toEqual(originalBytes)
+expect(shared.body).toEqual(listeningCopyBytes)
+expect(missingCopy.status).toBe(503)
+```
+
+- [ ] Confirm failures with npm test in backend and npm test -- --watch=false in frontend.
+- [ ] Apply authenticateJWT, parameter validation and requireBandMember before both original routes. Resolve the recording by demo ID and version together. Reuse relativeAudioPath, send private no-store headers and name the attachment demo-v<number>.mp3. Never expose storage directories through static hosting.
+- [ ] Generate a separate full-length 128 kbps MP3 with FFmpeg using fixed arguments and stripped metadata before publishing a version. Store privately under listening-copies/<versionObjectId>.mp3. On failure retain the previous current pointer. Remove abandoned and deleted copies. Backfill existing recordings before enabling links. Serve only the matching copy on the task 5 route. Never fall back to the original.
+- [ ] Add VersionService.downloadOriginal(demoId:string, versionNumber:number):Observable<Blob>. Use an authenticated request on each click, save through a temporary object URL and revoke it. Disable duplicate clicks and handle denial. Suppress native download controls where supported. Treat this as presentation only.
+- [ ] Run both suites and builds. Verify membership removal with an already open tab. Commit as “Restrict original downloads to the owning band”.
+
 ### Task 10 · Package a persistent single-host deployment
 
 **Files** — Root row 10 above.
@@ -423,7 +450,7 @@ assert.equal(afterRestart.versionNumber,2)
 
 - [ ] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
 - [ ] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
-- [ ] Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore.
+- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore.
 - [ ] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
 - [ ] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
 - [ ] Commit in Root.

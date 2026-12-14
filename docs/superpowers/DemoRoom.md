@@ -7,9 +7,17 @@
 ## First release
 
 1. **My demos** opens after sign-in. Start with an empty state and Upload demo. Give solo musicians a personal workspace automatically using the existing band model. Never ask them to invent a band. Each row shows title, version, last update and sharing status. Search by title and sort newest first.
-2. **Share** starts off. The creator enables sharing and copies the link. Forwarding it lets someone ask for access. The creator can approve or remove one listener without changing the URL for others. Approved listeners can still save audio. Copying again returns the same URL. Stop sharing invalidates it. Re-enabling creates a fresh link.
+2. **Share** starts off. The creator enables sharing and copies the link. Forwarding it lets someone ask for access. The creator can approve or remove one listener without changing the URL for others. Approved listeners can play a listening copy. Only current band members get the original MP3 download. Copying again returns the same URL. Stop sharing invalidates it. Re-enabling creates a fresh link.
 3. **Listen** opens `/s/<token>`. Return to that link after registration and sign-in. Until approved, show only Request access or Pending. Once authorised, show title, version, date and native player. Keep other demos, old mixes, private comments and change notes off this page. Use a generic link preview. Display a neutral unavailable message for a disabled link.
 4. **Upload new version** goes on the existing demo. Keep the old recording available until the new upload succeeds. Reopening or refreshing the original link now plays the new take. A listener halfway through v1 finishes uninterrupted. Recheck on tab focus and offer “Play new version” without replacing playing audio automatically.
+
+### Downloads
+
+Only current members of the band that owns a demo can download original MP3s from its version history. Check membership on each request. Owning a demo, having a listener grant or belonging to a different band is insufficient. Personal workspace owners are members of their own workspace.
+
+The shared player uses a separately encoded listening copy. It offers no Download button. Anyone who can play audio may still capture or save that copy. Removing someone stops future original downloads but cannot recall files already saved.
+
+Pilot check — A member can download the exact v1 and v2 originals. An approved listener can play, comment and react but cannot fetch either original even with a copied URL. Remove the member while retaining listener access and repeat the check.
 
 ### Listener feedback
 
