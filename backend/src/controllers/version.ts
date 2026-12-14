@@ -4,7 +4,6 @@ import { DemoVersionService } from "../services/demoVersionService.js";
 import { NotFoundError } from "../utils/apperrors.js";
 import { BandService } from "../services/bandService.js";
 import { versionSchema } from "../models/demoVersionModel.js";
-import { unlink } from "fs/promises";
 import { relativeAudioPath } from "../utils/audioPaths.js";
 
 
@@ -31,9 +30,7 @@ export class VersionController {
         const result = versionSchema.shape.body.safeParse(req.body);
 
         if (!result.success || !req.file) {
-            if (req.file) {
-                await unlink(req.file.path);
-            }
+            await demoService.removeUpload(req.file?.path);
 
             res.status(400).json({
                 message: "Recording and change note are required",

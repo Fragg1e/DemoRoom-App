@@ -15,7 +15,7 @@ vi.mock("../src/config/env.js", () => ({
 const services = vi.hoisted(() => ({
     getAllDemos: vi.fn(),
     getDemoById: vi.fn(),
-    createDemo: vi.fn(),
+    createDemoWithVersion: vi.fn(),
     deleteDemo: vi.fn(),
     removeUpload: vi.fn(),
     createDemoVersion: vi.fn(),
@@ -31,7 +31,6 @@ vi.mock("../src/services/demoService.js", () => ({
     DemoService: class {
         getAllDemos = services.getAllDemos;
         getDemoById = services.getDemoById;
-        createDemo = services.createDemo;
         removeUpload = services.removeUpload;
         deleteDemo = services.deleteDemo;
     }
@@ -39,6 +38,7 @@ vi.mock("../src/services/demoService.js", () => ({
 
 vi.mock("../src/services/demoVersionService.js", () => ({
     DemoVersionService: class {
+        createDemoWithVersion = services.createDemoWithVersion;
         createDemoVersion = services.createDemoVersion;
         getVersionsByDemoId = services.getVersionsByDemoId;
         getVersionById = services.getVersionById;
@@ -108,7 +108,7 @@ beforeEach(() => {
         return Promise.resolve(bandIds ? demos.filter(item => bandIds.includes(item.bandId)) : demos);
     });
     services.getDemoById.mockResolvedValue(demo);
-    services.createDemo.mockResolvedValue(demo);
+    services.createDemoWithVersion.mockResolvedValue({ demo, firstVersion: { versionNumber: 1 } });
     services.deleteDemo.mockResolvedValue(true);
     services.createDemoVersion.mockResolvedValue({ versionNumber: 1 });
     services.getVersionsByDemoId.mockResolvedValue([{ _id: versionId }]);
@@ -210,6 +210,8 @@ describe("Demo CRUD", () => {
 
         expect(response.status).toBe(201);
         expect(response.body.demo._id).toBe(demoId);
+        expect(response.body.firstVersion.versionNumber).toBe(1);
+        expect(services.getDemoById).not.toHaveBeenCalled();
     });
 
     it("rejects a demo with an empty title", async () => {
@@ -220,7 +222,7 @@ describe("Demo CRUD", () => {
             .attach("audio", Buffer.from("ID3 test fixture"), "test.mp3");
 
         expect(response.status).toBe(400);
-        expect(services.createDemo).not.toHaveBeenCalled();
+        expect(services.createDemoWithVersion).not.toHaveBeenCalled();
     });
 
     it("lists demos from the user's current bands", async () => {

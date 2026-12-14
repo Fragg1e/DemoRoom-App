@@ -1,81 +1,52 @@
+import mongoose from "mongoose";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { CommentModel } from "../models/commentModel.js";
 import { unlink } from "node:fs/promises";
 import { relativeAudioPath } from "../utils/audioPaths.js";
+import { removeListeningCopy } from "./listeningCopy.js";
 
 export class DemoService {
     async getAllDemos(bandIds: string[]) {
         return await DemoModel.find({ bandId: { $in: bandIds } });
     }
 
-    //gets a specific demo by its ID
     async getDemoById(id: string) {
         return await DemoModel.findById(id);
     }
 
-    //creates a demo for the supplied user and band
-    async createDemo(title: string, description: string, userId: string, bandId: string, tempo?: number, key?: string) {
-        const demo = new DemoModel({
-            title,
-            description,
-            userId,
-            bandId
-        });
-
-        if (tempo !== undefined) {
-            demo.tempo = tempo;
-        }
-
-        if (key !== undefined && key.trim() !== "") {
-            demo.key = key.trim();
-        }
-
-        return await demo.save();
-    }
-
-    //deletes a specific demo by its ID, along with all of its versions and comments
     async deleteDemo(id: string) {
-        const demo = await DemoModel.findById(id);
+        const versions = await mongoose.connection.transaction(async session => {
+            // Take the same write conflict as publication before reading versions.
+            const demo = await DemoModel.findOneAndDelete({ _id: id }, { session });
+            if (!demo) return null;
 
-        if (!demo) {
-            return false;
-        }
+            const versions = await DemoVersionModel.find({ demoId: id }).session(session);
+            const versionIds = versions.map(version => version._id);
 
-        const versions = await DemoVersionModel.find({demoId: id});
-        const versionIds = versions.map(version => version._id);
+            await CommentModel.deleteMany({ versionId: { $in: versionIds } }, { session });
+            await DemoVersionModel.deleteMany({ demoId: id }, { session });
+            return versions;
+        }, { writeConcern: { w: "majority" } });
 
-        await CommentModel.deleteMany({versionId: {$in: versionIds}});
-        await DemoVersionModel.deleteMany({demoId: id});
-        await DemoModel.deleteOne({_id: id});
+        if (!versions) return false;
 
         for (const version of versions) {
             const audioPath = relativeAudioPath(version.audioPath);
-            if (!audioPath?.startsWith("uploads/")) continue;
-            try {
-                await unlink(audioPath);
-            } catch (error) {
-                const fileError = error as NodeJS.ErrnoException;
-
-                if (fileError.code !== "ENOENT") {
-                    console.error("Audio cleanup failed:", fileError.code);
-                }
-            }
+            if (audioPath?.startsWith("uploads/")) await this.removeUpload(audioPath);
+            await removeListeningCopy(version.id);
         }
-
         return true;
     }
 
-    // removes audio file when error occurs during a method
     async removeUpload(audioPath?: string) {
         if (!audioPath) return;
 
         try {
             await unlink(audioPath);
         } catch (error) {
-            console.error("Could not remove uploaded audio");
+            const { code } = error as NodeJS.ErrnoException;
+            if (code !== "ENOENT") console.error("Could not remove uploaded audio:", code);
         }
     }
-
-    
 }

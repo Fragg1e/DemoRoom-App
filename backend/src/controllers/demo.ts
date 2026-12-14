@@ -36,54 +36,32 @@ export class DemoController {
 
         const { title, description, bandId, tempo, key } = result.data;
         const userId = req.user!.sub;
-        let createdDemoId: string | undefined;
 
+        let band;
         try {
-            const band = await bandService.findBandById(bandId);
-
-            if (!band) {
-                await demoService.removeUpload(file.path);
-                res.status(404).json({ message: "Band not found" });
-                return;
-            }
-
-            if (!band.memberIds.some(memberId => memberId.toString() === userId)) {
-                await demoService.removeUpload(file.path);
-                res.status(403).json({ message: "You must be a member of this band" });
-                return;
-            }
-
-            const demo = await demoService.createDemo(
-                title,
-                description,
-                userId,
-                bandId,
-                tempo,
-                key
-            );
-
-            createdDemoId = demo._id.toString();
-
-            const firstVersion = await demoVersionService.createDemoVersion(
-                createdDemoId,
-                file.path,
-                "Initial version"
-            );
-            const updatedDemo = await demoService.getDemoById(createdDemoId);
-
-            res.status(201).json({ demo: updatedDemo, firstVersion });
+            band = await bandService.findBandById(bandId);
         } catch (error) {
-            if (createdDemoId) {
-                try {
-                    await demoService.deleteDemo(createdDemoId);
-                } catch {
-                    console.error("Could not clean up incomplete demo");
-                }
-            }
-
             await demoService.removeUpload(file.path);
             throw error;
         }
+
+        if (!band) {
+            await demoService.removeUpload(file.path);
+            res.status(404).json({ message: "Band not found" });
+            return;
+        }
+
+        if (!band.memberIds.some(memberId => memberId.toString() === userId)) {
+            await demoService.removeUpload(file.path);
+            res.status(403).json({ message: "You must be a member of this band" });
+            return;
+        }
+
+        const publication = await demoVersionService.createDemoWithVersion(
+            { title, description, userId, bandId, tempo, key },
+            file.path
+        );
+        res.status(201).json(publication);
     };
 
     getDemoById = async (req: Request<{ id: string }>, res: Response): Promise<void> => {

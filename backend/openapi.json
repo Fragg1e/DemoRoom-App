@@ -102,7 +102,7 @@
           "Demos"
         ],
         "summary": "Upload a new demo and version 1",
-        "description": "The signed-in user must belong to the selected band. Upload one MP3 and the demo details to create the demo and its first recording. The server assigns the uploader from the token.",
+        "description": "The signed-in user must belong to the selected band. Upload one MP3 and the demo details. The demo and its first recording are committed together after a listening copy has been produced. The server assigns the uploader from the token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -649,6 +649,7 @@
           "Versions"
         ],
         "summary": "Upload a new audio revision",
+        "description": "The recording becomes current after a listening copy has been produced and publication commits.",
         "parameters": [
           {
             "name": "id",
@@ -715,6 +716,16 @@
           },
           "404": {
             "description": "Demo not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That version number already exists",
             "content": {
               "application/json": {
                 "schema": {

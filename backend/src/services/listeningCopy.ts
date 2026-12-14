@@ -1,0 +1,47 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, unlink } from "node:fs/promises";
+import { promisify } from "node:util";
+import { relativeAudioPath } from "../utils/audioPaths.js";
+
+const runFfmpeg = promisify(execFile);
+
+export function listeningCopyPath(versionId: string): string {
+    if (!/^[\da-f]{24}$/i.test(versionId)) throw new Error("Invalid version ID");
+    return `listening-copies/${versionId}.mp3`;
+}
+
+async function removeFile(path: string) {
+    try {
+        await unlink(path);
+    } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (code !== "ENOENT") console.error("Listening copy cleanup failed:", code);
+    }
+}
+
+export async function createListeningCopy(versionId: string, audioPath: string): Promise<void> {
+    const source = relativeAudioPath(audioPath);
+    if (!source) throw new Error("Invalid recording path");
+
+    const destination = listeningCopyPath(versionId);
+    const temporary = `listening-copies/.${randomUUID()}.tmp`;
+    await mkdir("listening-copies", { recursive: true });
+
+    try {
+        await runFfmpeg("ffmpeg", [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
+            "-f", "mp3", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+            "-map_chapters", "-1", "-c:a", "libmp3lame", "-ar", "44100", "-b:a", "128k",
+            "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "-n", temporary
+        ], { windowsHide: true });
+        // Publish the completed file atomically without overwriting an existing copy.
+        await link(temporary, destination);
+    } finally {
+        await removeFile(temporary);
+    }
+}
+
+export async function removeListeningCopy(versionId: string): Promise<void> {
+    await removeFile(listeningCopyPath(versionId));
+}

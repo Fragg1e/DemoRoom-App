@@ -38,7 +38,12 @@ const demoVersionSchema = new Schema<IDemoVersion>({
         trim: true
     }
 
-}, { timestamps: true });
+}, { timestamps: true, autoIndex: false });
+
+demoVersionSchema.index(
+    { demoId: 1, versionNumber: 1 },
+    { unique: true, name: "unique_demo_version_number" }
+);
 
 export interface IDemoVersion {
     demoId: Types.ObjectId;
