@@ -41,6 +41,6 @@ A stable link for each demo would let band members return to the same URL after 
 
 ## Product direction
 
-[One song, one link](docs/superpowers/DemoRoom.md) describes the hosted library and signed-out listening experience. Follow the [implementation plan](docs/superpowers/plans/2026-12-14-stable-links.md) for the build order and release checks.
+[One song, one link](docs/superpowers/DemoRoom.md) describes the hosted library and account-only listening experience. Follow the [implementation plan](docs/superpowers/plans/2026-12-14-stable-links.md) for the build order and release checks.
 
 The imported API allows public reads. Use sample audio until the access controls are in place.

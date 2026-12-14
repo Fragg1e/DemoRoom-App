@@ -1,14 +1,14 @@
 # DemoRoom • One song, one link
 
-**The promise** — Upload a demo once, send a link to the group chat and keep using that link through every revision. Friends can press Play on a phone without an account. The musician keeps the files, history and sharing controls in a private library.
+**The promise** — Upload a demo once, send a link to the group chat and keep using that link through every revision. Friends sign in on their phones and request access once. The creator approves each listener for this demo and future revisions. The musician keeps the files, history and sharing controls in a private library.
 
 [Build plan](plans/2026-12-14-stable-links.md) · Supersedes the private-room-first roadmap. This describes the target product. The imported application still uses public read routes and local storage.
 
 ## First release
 
 1. **My demos** opens after sign-in. Start with an empty state and Upload demo. Give solo musicians a personal workspace automatically using the existing band model. Never ask them to invent a band. Each row shows title, version, last update and sharing status. Search by title and sort newest first.
-2. **Share** starts off. The creator selects Anyone with the link, then Copy link. Clearly explain that recipients can forward the link and save playable audio. Copying again returns the same URL. Stop sharing invalidates it. Re-enabling creates a fresh link.
-3. **Listen** opens /s/<token> with title, version, date and native player. Keep account prompts, other demos, old mixes, private comments and change notes off this page. Use a generic link preview. Display a neutral unavailable message for a disabled link.
+2. **Share** starts off. The creator enables sharing and copies the link. Forwarding it lets someone ask for access. The creator can approve or remove one listener without changing the URL for others. Approved listeners can still save audio. Copying again returns the same URL. Stop sharing invalidates it. Re-enabling creates a fresh link.
+3. **Listen** opens `/s/<token>`. Return to that link after registration and sign-in. Until approved, show only Request access or Pending. Once authorised, show title, version, date and native player. Keep other demos, old mixes, private comments and change notes off this page. Use a generic link preview. Display a neutral unavailable message for a disabled link.
 4. **Upload new version** goes on the existing demo. Keep the old recording available until the new upload succeeds. Reopening or refreshing the original link now plays the new take. A listener halfway through v1 finishes uninterrupted. Recheck on tab focus and offer “Play new version” without replacing playing audio automatically.
 
 ### Shared constraints
@@ -18,7 +18,7 @@ Use sample recordings until access checks and playback pass together.
 
 ### Private room contract
 
-Demos start private. Only the creator can enable or revoke sharing. Guests can listen without signing in.
+Demos start private. Only the creator can enable or revoke sharing. Every listener must sign in. Only the creator, current band members and approved listener accounts can play the shared demo.
 A link belongs to a demo. Resolve currentVersionId on every fresh visit. A failed upload must leave the previous version playable.
 
 Use a high-entropy share token unrelated to the demo ID. Keep it out of analytics, referrers, access logs and ordinary API responses. Authorised members retain history. Do not rely on obscurity of existing public endpoints. Restrict those before shipping. Revocation blocks new requests but cannot recall downloaded bytes.
@@ -31,11 +31,11 @@ Inventory existing Mongo records and local uploads separately. A Git import cann
 
 ## Prove it works
 
-Send one link to two friends on different phones. Have them open it signed out, play and scrub v1, then reopen the same message after v2. Test an interrupted v3, a service restart and revocation. Pass only if both hear v2 without a replacement URL, no unrelated file is visible and the revoked link stops working. Repeat with three musicians and ask whether they reused a link for a real revision within a week.
+Send one link to two friends on different phones. Have them open it signed out, sign in, request approval, receive approval, play and scrub v1, then reopen the same message after v2. Forward to a third account and verify no metadata or audio is available. Remove one friend and verify only that friend loses access. Test an interrupted v3, a service restart and revocation. Pass only if both hear v2 without a replacement URL, no unrelated file is visible and the revoked link stops working. Repeat with three musicians and ask whether they reused a link for a real revision within a week.
 
 ## After the first release
 
 - If people share whole sessions, add folders with inherited read-only links and a playlist player. Explain exactly which future uploads become visible.
-- If feedback gets lost in chats, add opt-in timestamped comments bound to the version heard. Keep anonymous listening separate from commenting rights.
+- If feedback gets lost in chats, add opt-in timestamped comments bound to the version heard. Keep listener access separate from commenting rights.
 - If bands exchange files both ways, add named editor invitations and owner-controlled removal. Add A/B comparison and restore-as-new-version for mix decisions.
 - If mobile playback or storage costs become limiting, migrate bytes to private object storage behind the same URL contract. Keep permanent links independent of expiring media URLs.

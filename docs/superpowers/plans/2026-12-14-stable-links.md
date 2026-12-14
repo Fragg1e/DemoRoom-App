@@ -4,7 +4,7 @@
 
 **Goal:** Share a song once and always hear its current recording on reopening.
 
-**Architecture:** Keep separate npm projects in the monorepo. Use the existing currentVersionId pointer and a revocable guest route distinct from authenticated library routes.
+**Architecture:** Keep separate npm projects in the monorepo. Use the existing currentVersionId pointer and an account-restricted listening route distinct from authenticated library routes.
 
 **Tech Stack:** Angular, TypeScript, Express, Mongoose, Zod, Vitest, Supertest
 
@@ -14,12 +14,12 @@
 
 - Keep Angular, Express, MongoDB and MP3 uploads. Preserve existing version numbers and old comments.
 - Use sample recordings until access checks and playback pass together.
-- Demos start private. Only the creator can enable or revoke sharing. Guests can listen without signing in.
+- Demos start private. Only the creator can enable or revoke sharing. Every listener must sign in. Only the creator, current band members and approved listener accounts can play the shared demo.
 - A link belongs to a demo. Resolve currentVersionId on every fresh visit. A failed upload must leave the previous version playable.
 
 ## Review Focus
 
-- A forwarded URL gives access only to one demo.
+- A forwarded URL alone grants no playback or metadata.
 - Revoked tokens cannot start new requests, including range requests.
 - A failed update preserves the previous mix.
 - Playback survives publication of a newer take.
@@ -43,11 +43,11 @@ API means backend/. UI means frontend/. Root means the monorepo root. Run npm ci
 **API · Issue and revoke one link per demo**  
 `src/models/demoModel.ts`, `src/routes/demoRoutes.ts`, `+src/controllers/sharing.ts`, `tests/api.test.ts`, `openapi.json`
 
-**API · Stream the current mix to guests**  
+**API · Stream the current mix to approved accounts**  
 `src/app.ts`, `+src/routes/sharedRoutes.ts`, `+src/controllers/shared.ts`, `tests/api.test.ts`, `openapi.json`
 
 **UI · Build the mobile listening page**  
-`src/app/app.routes.ts`, `+src/app/shared/listen.ts`, `+src/app/shared/listen.html`, `+src/app/shared/listen.spec.ts`, `src/index.html`
+`src/app/app.routes.ts`, `src/app/guards/auth.guard.ts`, `src/app/login/login.ts`, `src/app/register/register.ts`, `src/app/services/api-credentials.ts`, `src/app/login/login.spec.ts`, `+src/app/shared/listen.ts`, `+src/app/shared/listen.html`, `+src/app/shared/listen.spec.ts`, `src/index.html`
 
 **UI · Add owner sharing controls**  
 `src/app/services/demo.ts`, `src/app/demos/demo-detail/demo-detail.ts`, `src/app/demos/demo-detail/demo-detail.html`, `src/app/demos/demo-detail/demo-detail.spec.ts`
@@ -181,6 +181,7 @@ expect(list.body[0]).not.toHaveProperty('shareToken')
 - [ ] Run `npm test` and confirm failure on issue and revoke one link per demo.
 - [ ] Add optional shareToken with select:false and a sparse unique index. Generate 32 random bytes with node:crypto in base64url. Set only if absent via conditional update. Read the stored winner on concurrent enables.
 - [ ] Implement getShare, enableShare and revokeShare as Express RequestHandlers. Return /s/<token> and use $unset on revoke. Apply all three guards and document routes.
+- [ ] Store pendingIds and listenerIds as private ObjectId arrays on Demo. Add creator-only GET /api/demos/:id/share/listeners returning {id,username,status}[] and PUT or DELETE /api/demos/:id/share/listeners/:userId for approval or removal. Require a pending request for approval. Clear both arrays on link revocation. Test that removing one listener preserves the other and re-enabling restores no grants. Keep all arrays out of ordinary responses.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
 
@@ -189,7 +190,7 @@ git add src/models/demoModel.ts src/routes/demoRoutes.ts src/controllers/sharing
 git commit -m "Issue and revoke one link per demo"
 ```
 
-### Task 5 · Stream the current mix to guests
+### Task 5 · Stream the current mix to approved accounts
 
 **Files** — API row 5 above.
 
@@ -200,6 +201,11 @@ git commit -m "Issue and revoke one link per demo"
 - [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
+// repeat for metadata, audio and Range
+expect(signedOut.status).toBe(401)
+expect(unapproved.status).toBe(403)
+expect(pending.status).toBe(403)
+expect(removed.status).toBe(403)
 // same URL after v2
 expect(reopened.body.versionNumber).toBe(2)
 expect(Object.keys(reopened.body).sort()).toEqual(['createdAt','title','versionNumber'])
@@ -209,29 +215,33 @@ expect(slice.status).toBe(206)
 expect(denied.status).toBe(404)
 ```
 
-- [ ] Run `npm test` and confirm failure on stream the current mix to guests.
-- [ ] Implement resolveShared(token:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Use identical 404 responses for missing or revoked access.
-- [ ] For audio, authorise only the current version on a new stream. Issue a short-lived HttpOnly playback cookie scoped to the token and version on first play for subsequent range requests during an active listen. Verify its signature, expiry, version and still-active share on each range. Test continued v1 seeking after v2 and immediate denial after revocation.
+- [ ] Run `npm test` and confirm failure on stream the current mix to approved accounts.
+- [ ] Require authenticateJWT for all shared routes. POST /api/shared/:token/request adds the caller once to pendingIds for an active link, returns 202 and reveals no demo details. Rate limit and deduplicate requests. Test repeat submissions and invalidated links.
+- [ ] Implement resolveShared(token:string,userId:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Check creator, live band membership or listenerIds on each request. Return 403 with only pending:boolean for other accounts. Never grant library access from listenerIds. Use identical 404 responses for missing or revoked access.
+- [ ] Use authenticated HttpClient blob downloads for the current version only. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
 - [ ] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
 - [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in API.
 
 ```sh
 git add src/app.ts src/routes/sharedRoutes.ts src/controllers/shared.ts tests/api.test.ts openapi.json
-git commit -m "Stream the current mix to guests"
+git commit -m "Stream the current mix to approved accounts"
 ```
 
 ### Task 6 · Build the mobile listening page
 
 **Files** — UI row 6 above.
 
-**Consumes** — Public metadata and audio paths from task 5
+**Consumes** — Authenticated metadata and audio paths from task 5
 
-**Produces** — Listen component at /s/:token outside authGuard with refresh():void
+**Produces** — Listen component at /s/:token behind a sign-in guard with refresh():void
 
 - [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
+expect(afterLogin.url).toBe(originalSharePath)
+expect(unapproved.querySelector('audio')).toBeNull()
+expect(pending.textContent).toContain('Pending')
 // refresh during playback
 expect(player.src).toBe(originalSrc)
 expect(host.textContent).toContain('Play new version')
@@ -240,13 +250,14 @@ expect(host.textContent).toContain('Demo unavailable')
 ```
 
 - [ ] Run `npm test -- --watch=false` and confirm failure on build the mobile listening page.
-- [ ] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the version-specific stream. Show Demo unavailable on 404 and Retry on network failure.
+- [ ] Preserve only a validated local /s/ path with a 43-character base64url token through login, registration and session expiry. Reject external return URLs. On 403 show Request access or Pending and no player. POST only on user action. Clear loaded audio on logout or access denial.
+- [ ] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the authenticated object URL pattern from task 2. Show Demo unavailable on 404 and Retry on network failure.
 - [ ] Offer Play new version on change while playing. Switch only on acceptance or a fresh visit. Add a generic title and no-referrer meta tag.
 - [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in UI.
 
 ```sh
-git add src/app/app.routes.ts src/app/shared/listen.ts src/app/shared/listen.html src/app/shared/listen.spec.ts src/index.html
+git add src/app/guards/auth.guard.ts src/app/login/login.ts src/app/register/register.ts src/app/services/api-credentials.ts src/app/login/login.spec.ts src/app/app.routes.ts src/app/shared/listen.ts src/app/shared/listen.html src/app/shared/listen.spec.ts src/index.html
 git commit -m "Build the mobile listening page"
 ```
 
@@ -268,7 +279,7 @@ expect(host.textContent).toContain('Private')
 ```
 
 - [ ] Run `npm test -- --watch=false` and confirm failure on add owner sharing controls.
-- [ ] Render Share only for creator. Read existing state on open. Explain forwarding and saving before enabling Anyone with the link. Copy the absolute URL with selectable text fallback.
+- [ ] Render Share only for creator. Read existing state on open. Show pending requests and approved listeners with username and stable account ID. Explain that names may repeat and verify the ID with the friend before approval. Wire Approve and Remove to task 4, refresh the list and test both actions. Explain that removing a grant leaves independent band access intact. Copy the absolute URL with selectable text fallback.
 - [ ] Confirm Stop sharing and clear displayed link only after success. Keep upload on the same demo and refresh displayed version without regenerating the link.
 - [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
 - [ ] Commit in UI.
