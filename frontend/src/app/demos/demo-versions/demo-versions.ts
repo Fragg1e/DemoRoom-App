@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { VersionService } from '../../services/version';
 import { CommentList } from '../comment-list/comment-list';
@@ -11,12 +12,12 @@ import type { Version } from '../../models/version';
   templateUrl: './demo-versions.html',
 })
 export class DemoVersions {
-  
-  protected readonly versionService = inject(VersionService);
+  private readonly versionService = inject(VersionService);
+  private readonly auth = inject(AuthService);
+  protected readonly isSignedIn = this.auth.isAuthenticated;
 
   versions = signal<Version[]>([]);
   protected readonly newestFirst = computed(() => [...this.versions()].reverse());
-  protected readonly isSignedIn = inject(AuthService).isAuthenticated;
   loading = signal(true);
   errorMessage = signal<string | null>(null);
 
@@ -25,9 +26,77 @@ export class DemoVersions {
   uploading = signal(false);
   uploadError = signal<string | null>(null);
 
+  protected readonly audioUrls = signal<Partial<Record<number, string>>>({});
+  protected readonly audioStatus = signal<Partial<Record<number, 'pending' | 'failed'>>>({});
+  private session?: { demoId: string; token: string; requests: Subscription };
+
+  constructor() {
+    effect((onCleanup) => {
+      const demoId = this.demoId();
+      const token = this.auth.token();
+      if (!token) return;
+
+      const requests = new Subscription();
+      this.session = { demoId, token, requests };
+      onCleanup(() => {
+        requests.unsubscribe();
+        this.session = undefined;
+        for (const url of Object.values(this.audioUrls())) {
+          if (url) URL.revokeObjectURL(url);
+        }
+        this.audioUrls.set({});
+        this.audioStatus.set({});
+        this.versions.set([]);
+        this.loading.set(true);
+        this.errorMessage.set(null);
+        this.uploading.set(false);
+        this.uploadError.set(null);
+      });
+
+      requests.add(this.versionService.getVersions(demoId).subscribe({
+        next: (data) => {
+          this.versions.set(data);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.errorMessage.set('Error fetching versions.');
+          this.loading.set(false);
+        },
+      }));
+    });
+  }
+
+  private activeSession() {
+    const session = this.session;
+    if (session?.demoId === this.demoId() && session.token === this.auth.token()) {
+      return session;
+    }
+    return undefined;
+  }
+
+  protected loadAudio(versionNumber: number) {
+    const session = this.activeSession();
+    if (!session || this.audioUrls()[versionNumber] || this.audioStatus()[versionNumber] === 'pending') {
+      return;
+    }
+
+    this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'pending' }));
+    session.requests.add(this.versionService.getAudio(session.demoId, versionNumber).subscribe({
+      next: (recording) => {
+        const url = URL.createObjectURL(recording);
+        this.audioUrls.update((urls) => ({ ...urls, [versionNumber]: url }));
+        this.audioStatus.update((status) => ({ ...status, [versionNumber]: undefined }));
+      },
+      error: () => {
+        this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'failed' }));
+      },
+    }));
+  }
+
   //gets change note and audio from form and creates new version
   uploadVersion(audioInput: HTMLInputElement, noteInput: HTMLTextAreaElement) {
-    if (this.uploading()) return; //prevents multiple submissions
+    const session = this.activeSession();
+    if (!session || this.uploading()) return;
 
     const audio = audioInput.files?.[0];
     const changeNote = noteInput.value.trim();
@@ -40,7 +109,7 @@ export class DemoVersions {
     this.uploading.set(true);
     this.uploadError.set(null);
 
-    this.versionService.addVersion(this.demoId(), audio, changeNote).subscribe({
+    session.requests.add(this.versionService.addVersion(session.demoId, audio, changeNote).subscribe({
       next: (version) => {
         this.versions.update((versions) => [...versions, version]);
         audioInput.value = '';
@@ -51,19 +120,6 @@ export class DemoVersions {
         this.uploadError.set('Could not upload version. Please try again.');
         this.uploading.set(false);
       },
-    });
-  }
-
-  ngOnInit() {
-    this.versionService.getVersions(this.demoId()).subscribe({
-      next: (data) => {
-        this.versions.set(data);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.errorMessage.set('Error fetching versions.');
-        this.loading.set(false);
-      },
-    });
+    }));
   }
 }

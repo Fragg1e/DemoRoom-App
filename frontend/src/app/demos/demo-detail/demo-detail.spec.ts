@@ -2,6 +2,7 @@ import { provideRouter, ActivatedRoute, convertToParamMap } from '@angular/route
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DemoDetail } from './demo-detail';
+import { AuthService } from '../../services/auth';
 import { vi } from 'vitest';
 
 describe('DemoDetail', () => {
@@ -21,6 +22,11 @@ describe('DemoDetail', () => {
     fixture = TestBed.createComponent(DemoDetail);
     component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthService).login('member@example.com', 'password').subscribe();
+    http.expectOne('http://localhost:3000/api/users/login').flush({
+      token: 'token',
+      user: { id: 'member', username: 'Member', email: 'member@example.com' },
+    });
     fixture.detectChanges();
     http.expectOne('http://localhost:3000/api/demos/abc').flush({ _id: 'abc', title: 'First take', description: 'Live' });
     fixture.detectChanges();

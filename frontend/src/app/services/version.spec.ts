@@ -3,6 +3,21 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { VersionService } from './version';
 
 describe('VersionService', () => {
+  it('fetches a recording as a Blob', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
+    const service = TestBed.inject(VersionService);
+    const http = TestBed.inject(HttpTestingController);
+    const recording = new Blob(['sample'], { type: 'audio/mpeg' });
+    let result: Blob | undefined;
+
+    service.getAudio('abc', 2).subscribe((blob) => { result = blob; });
+    const req = http.expectOne({ method: 'GET', url: 'http://localhost:3000/api/demos/abc/versions/2/audio' });
+    expect(req.request.responseType).toBe('blob');
+    req.flush(recording);
+    expect(result).toBe(recording);
+    http.verify();
+  });
+
   it('uploads the recording and change note together', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
     const service = TestBed.inject(VersionService);

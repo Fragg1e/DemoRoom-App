@@ -2,7 +2,9 @@
 
 <div class="version-layout">
   <section class="versions-list" aria-labelledby="versions-heading">
-    @if (loading()) {
+    @if (!isSignedIn()) {
+      <p>Sign in to view recordings.</p>
+    } @else if (loading()) {
       <p role="status">Loading versions…</p>
     } @else if (errorMessage()) {
       <p role="alert">{{ errorMessage() }}</p>
@@ -16,12 +18,25 @@
             }
           </div>
           <p class="change-note">{{ version.changeNote }}</p>
-          <audio
-            controls
-            [attr.preload]="latest ? 'metadata' : 'none'"
-            [src]="versionService.getAudioUrl(demoId(), version.versionNumber)"
-            [attr.aria-label]="'Recording for version ' + version.versionNumber"
-          ></audio>
+          @if (audioUrls()[version.versionNumber]; as url) {
+            <audio
+              controls
+              [src]="url"
+              [attr.aria-label]="'Recording for version ' + version.versionNumber"
+            ></audio>
+          } @else {
+            <button
+              type="button"
+              (click)="loadAudio(version.versionNumber)"
+              [disabled]="audioStatus()[version.versionNumber] === 'pending'"
+              [attr.aria-label]="'Load recording for version ' + version.versionNumber"
+            >
+              {{ audioStatus()[version.versionNumber] === 'pending' ? 'Loading recording…' : 'Load recording' }}
+            </button>
+            @if (audioStatus()[version.versionNumber] === 'failed') {
+              <p role="alert">Could not load recording. Please try again.</p>
+            }
+          }
           <details>
             <summary>Comments</summary>
             <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />

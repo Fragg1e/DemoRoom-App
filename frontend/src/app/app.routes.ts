@@ -8,9 +8,9 @@ import { Register } from './register/register';
 import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
-  { path: '', component: DemoList },
+  { path: '', component: DemoList, canActivate: [authGuard] },
   { path: 'login', component: Login },
   { path: 'register', component: Register },
   { path: 'demos/new', component: DemoCreate, canActivate: [authGuard] },
-  { path: 'demos/:id', component: DemoDetail },
+  { path: 'demos/:id', component: DemoDetail, canActivate: [authGuard] },
 ];

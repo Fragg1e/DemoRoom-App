@@ -1,32 +1,162 @@
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { DemoVersions } from './demo-versions';
+import { AuthService } from '../../services/auth';
+import type { Version } from '../../models/version';
 
 describe('DemoVersions', () => {
-  let component: DemoVersions;
+  const versionsUrl = 'http://localhost:3000/api/demos/abc/versions';
+  const audioUrl = (version: number) => `${versionsUrl}/${version}/audio`;
+  const versions: Version[] = [
+    { _id: 'take1', versionNumber: 1, audioPath: 'take1.mp3', changeNote: 'First take' },
+    { _id: 'take2', versionNumber: 2, audioPath: 'take2.mp3', changeNote: 'Second take' },
+  ];
+  const recording = new Blob(['sample'], { type: 'audio/mpeg' });
   let fixture: ComponentFixture<DemoVersions>;
+  let http: HttpTestingController;
+  let auth: AuthService;
+  let root: HTMLElement;
+  const createObjectURL = vi.fn();
+  const revokeObjectURL = vi.fn();
+
+  function loadButton(version: number): HTMLButtonElement {
+    const button = root.querySelector<HTMLButtonElement>(`button[aria-label="Load recording for version ${version}"]`);
+    expect(button).toBeTruthy();
+    return button!;
+  }
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DemoVersions],
-      providers: [
-        provideRouter([]),
-        provideHttpClientTesting(),
-      ],
+      providers: [provideRouter([]), provideHttpClientTesting()],
     }).compileComponents();
 
+    createObjectURL.mockReset().mockReturnValueOnce('blob:mix2').mockReturnValue('blob:mix1');
+    revokeObjectURL.mockReset();
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = createObjectURL;
+      static override revokeObjectURL = revokeObjectURL;
+    });
+
+    http = TestBed.inject(HttpTestingController);
+    auth = TestBed.inject(AuthService);
+    auth.login('member@example.com', 'password').subscribe();
+    http.expectOne('http://localhost:3000/api/users/login').flush({
+      token: 'token',
+      user: { id: 'member', username: 'Member', email: 'member@example.com' },
+    });
     fixture = TestBed.createComponent(DemoVersions);
     fixture.componentRef.setInput('demoId', 'abc');
-    component = fixture.componentInstance;
-    const http = TestBed.inject(HttpTestingController);
+    root = fixture.nativeElement;
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/demos/abc/versions').flush([]);
+    http.expectOne(versionsUrl).flush(versions);
+    fixture.detectChanges();
+    for (const version of versions) {
+      http.expectOne(`${versionsUrl}/${version.versionNumber}/comments`).flush([]);
+    }
     await fixture.whenStable();
-    http.verify();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => {
+    fixture.destroy();
+    http.verify();
+    vi.unstubAllGlobals();
+  });
+
+  it('only loads recording audio when requested', () => {
+    http.expectNone(request => request.url.endsWith('/audio'));
+    expect(root.querySelector('audio')).toBeNull();
+    loadButton(2).click();
+    fixture.detectChanges();
+    expect(loadButton(2).disabled).toBe(true);
+    http.expectOne({ method: 'GET', url: audioUrl(2) }).flush(recording);
+    fixture.detectChanges();
+    const player = root.querySelector('audio');
+    expect(player?.getAttribute('src')).toBe('blob:mix2');
+    expect(player?.controls).toBe(true);
+    expect(createObjectURL).toHaveBeenCalledWith(recording);
+  });
+
+  it('revokes the recording URL when destroyed', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.destroy();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+  });
+
+  it('re-enables the load button after a failed request', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(null, { status: 500, statusText: 'Server error' });
+    fixture.detectChanges();
+    expect(loadButton(2).disabled).toBe(false);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load recording');
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+  });
+
+  it('keeps a loaded player mounted when another recording loads', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    const player = root.querySelector('audio[aria-label="Recording for version 2"]');
+
+    loadButton(1).click();
+    http.expectOne(audioUrl(1)).flush(recording);
+    fixture.detectChanges();
+    expect(root.querySelector('audio[aria-label="Recording for version 2"]')).toBe(player);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('keeps a loaded player mounted when a new version is uploaded', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    const player = root.querySelector('audio[aria-label="Recording for version 2"]');
+
+    const audioInput = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const noteInput = root.querySelector<HTMLTextAreaElement>('textarea[maxlength="2000"]')!;
+    Object.defineProperty(audioInput, 'files', { value: [new File(['new take'], 'take3.mp3')] });
+    noteInput.value = 'Third take';
+    fixture.componentInstance.uploadVersion(audioInput, noteInput);
+    http.expectOne({ method: 'POST', url: versionsUrl }).flush({
+      _id: 'take3', versionNumber: 3, audioPath: 'take3.mp3', changeNote: 'Third take',
+    });
+    fixture.detectChanges();
+    http.expectOne(`${versionsUrl}/3/comments`).flush([]);
+    expect(root.querySelector('audio[aria-label="Recording for version 2"]')).toBe(player);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    http.expectNone(audioUrl(3));
+  });
+
+  it('revokes loaded URLs and cancels pending requests on sign-out', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    loadButton(1).click();
+    const pending = http.expectOne(audioUrl(1));
+
+    auth.logout();
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBe(true);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+    expect(root.querySelector('audio')).toBeNull();
+  });
+
+  it('clears loaded and pending audio when the demo input changes', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    loadButton(1).click();
+    const pending = http.expectOne(audioUrl(1));
+
+    fixture.componentRef.setInput('demoId', 'different');
+    fixture.detectChanges();
+    http.expectOne('http://localhost:3000/api/demos/different/versions').flush([]);
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBe(true);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+    expect(root.querySelector('audio')).toBeNull();
   });
 });
