@@ -2,6 +2,14 @@
   <div class="toolbar-inner">
     <a routerLink="/" class="home-link">Demo<span>Room</span></a>
 
+    @if (currentUser()) {
+      <nav aria-label="Main">
+        <a routerLink="/">Home</a>
+        <a routerLink="/library">My demos</a>
+        <a routerLink="/bands">Bands</a>
+        <a routerLink="/account">Account</a>
+      </nav>
+    }
     <div class="toolbar-actions">
       @if (currentUser(); as account) {
         <span class="account-name">{{ account.username }}</span>
@@ -19,3 +27,4 @@
 </mat-toolbar>
 
 <router-outlet />
+

@@ -1,6 +1,6 @@
 <main>
-  <a routerLink="/" class="back-link">← Back to demos</a>
-  <h1>Create a demo</h1>
+  <a [routerLink]="back" class="back-link">← Back to demos</a>
+  <h1>Upload demo</h1>
 
   <div class="create-layout">
     <form class="form-panel" [formGroup]="createForm" (ngSubmit)="onSubmit()">
@@ -17,30 +17,15 @@
       <select id="bandId" formControlName="bandId">
         <option value="">Select a band</option>
         @for (band of bands(); track band._id) {
-          <option [value]="band._id">{{ band.name }}</option>
+          <option [value]="band._id">{{ band.personal ? 'My demos' : band.name }}</option>
         }
       </select>
 
       <label for="audio">MP3 recording</label>
       <input id="audio" type="file" accept=".mp3" (change)="onFileSelected($event)" />
 
-      <button type="submit" [disabled]="creating()">Create demo</button>
+      <button type="submit" [disabled]="creating() || !bands().length">Upload demo</button>
       <p role="status">{{ createMessage() }}</p>
-    </form>
-
-    <form class="form-panel" [formGroup]="bandForm" (ngSubmit)="onCreateBand()">
-      <h2>Create a band</h2>
-      <mat-form-field appearance="outline">
-        <mat-label>New band name</mat-label>
-        <input matInput id="band-name" type="text" formControlName="name" maxlength="60" />
-      </mat-form-field>
-      <button
-        type="submit"
-        [disabled]="bandForm.invalid || !bandForm.controls.name.value.trim() || creatingBand()"
-      >
-        {{ creatingBand() ? 'Creating band…' : 'Create band' }}
-      </button>
-      <p role="status">{{ bandMessage() }}</p>
     </form>
   </div>
 </main>

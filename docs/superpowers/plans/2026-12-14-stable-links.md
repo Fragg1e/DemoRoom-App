@@ -48,6 +48,12 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [ ] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [ ] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data.
 
+### Paused checkpoint — 15 December, account and bands UI
+
+Tasks 1–4, 8 and the band management API passed both reviews. Task 9 and the account and bands screens are **in progress**. This checkpoint includes the interrupted Angular changes. A preview build succeeded during implementation. The current UI still needs tests, both review stages and browser verification. The local preview on port 4317 used the earlier UI. The updated build has not been published to the preview.
+
+Resume by inspecting the checkpoint diff against aaf6e0b. Finish and test Account, invitations, membership management, favourite selection and fallback, band-specific demo lists, back navigation and uploads. The signed-in sample account has Home studio selected. Then polish the visual design, verify desktop and phone layouts, update the local preview, and resume the remaining sharing, feedback, downloads and deployment tasks. Use sample audio and a disposable replica set. No paid hosting without approval.
+
 ## Review Focus
 
 - A forwarded URL alone grants no playback or metadata.

@@ -1,13 +1,4 @@
-.create-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
+.form-panel {
   margin-top: 1.5rem;
-}
-
-@media (max-width: 48rem) {
-  .create-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  max-width: 40rem;
 }

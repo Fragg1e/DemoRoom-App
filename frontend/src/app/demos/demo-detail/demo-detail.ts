@@ -21,6 +21,14 @@ export class DemoDetail {
   route = inject(ActivatedRoute);
   router = inject(Router);
 
+  get back() {
+    const params = this.route.snapshot.queryParamMap;
+    if (params.has('all')) return ['/all'];
+    if (params.has('library')) return ['/library'];
+    if (params.get('band')) return ['/bands', params.get('band')];
+    return ['/'];
+  }
+
   demo = signal<Demo | null>(null);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
@@ -87,7 +95,7 @@ export class DemoDetail {
         this.saveMessage.set('Demo deleted successfully.');
         this.demo.set(null);
         this.editForm.reset();
-        this.router.navigate(['/']);
+        this.router.navigate(this.back);
       },
       error: (error: Error) => {
         this.saving.set(false);
@@ -146,3 +154,4 @@ export class DemoDetail {
     });
   }
 }
+

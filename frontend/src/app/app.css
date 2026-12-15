@@ -70,3 +70,14 @@ mat-toolbar {
   margin: 0;
   accent-color: var(--action);
 }
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  font-size: 1rem;
+}
+@media (max-width: 52rem) {
+  nav { order: 1; width: 100%; justify-content: space-between; }
+  .account-name { display: none; }
+}

@@ -1,12 +1,13 @@
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { Component } from '@angular/core';
-import { RouterLink, Router} from '@angular/router';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { DemoService } from '../../services/demo';
-import {BandService} from '../../services/band';
-import { inject } from '@angular/core';
-import { signal } from '@angular/core';
+import { BandService } from '../../services/band';
+import { Band } from '../../models/band';
 
 @Component({
   imports: [RouterLink, ReactiveFormsModule, MatFormFieldModule, MatInputModule],
@@ -15,120 +16,73 @@ import { signal } from '@angular/core';
   templateUrl: './demo-create.html',
 })
 export class DemoCreate {
-
-  demoService = inject(DemoService);
-  bandService = inject(BandService);
-  router = inject(Router);
-
-  bands = signal<{_id: string, name: string}[]>([]);
-  
+  private demoService = inject(DemoService);
+  private bandService = inject(BandService);
+  private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private params = inject(ActivatedRoute).snapshot.queryParamMap;
+  back = this.params.has('all') ? ['/all'] : this.params.has('band')
+    ? ['/bands', this.params.get('band')] : ['/library'];
+  bands = signal<Band[]>([]);
+  creating = signal(false);
+  createMessage = signal('');
+  selectedFile: File | null = null;
   createForm = new FormGroup({
     title: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
     description: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
     bandId: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
   });
 
-
-  creating = signal<boolean>(false);
-  createMessage = signal<string | null>(null);
-  selectedFile: File | null = null;
-
-  bandForm = new FormGroup({
-  name: new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(60)],
-  }),
-});
-
-creatingBand = signal(false);
-bandMessage = signal<string | null>(null);
-
-onCreateBand() {
-  const name = this.bandForm.controls.name.value.trim();
-
-  if (this.bandForm.invalid || !name || this.creatingBand()) {
-    return;
+  constructor() {
+    forkJoin([this.bandService.personal(), this.bandService.getBands()])
+      .pipe(takeUntilDestroyed()).subscribe({
+        next: ([personal, bands]) => {
+          const joined = bands.filter(b => !b.personal);
+          this.bands.set([personal, ...joined]);
+          const requested = this.params.get('band');
+          if (requested && !joined.some(b => b._id === requested)) {
+            this.createMessage.set('Band unavailable. Choose a destination.');
+            return;
+          }
+          this.createForm.controls.bandId.setValue(requested || personal._id);
+        },
+        error: () => this.createMessage.set('Could not load upload destinations.'),
+      });
   }
 
-  this.creatingBand.set(true);
-  this.bandMessage.set(null);
-
-  this.bandService.createBand(name).subscribe({
-    next: (band) => {
-      this.bands.update((bands) => [...bands, band]);
-      this.createForm.controls.bandId.setValue(band._id);
-      this.bandForm.reset();
-      this.bandMessage.set(`Created ${band.name}.`);
-      this.creatingBand.set(false);
-    },
-    error: (error) => {
-      this.bandMessage.set(
-        error.status === 401
-          ? 'Log in to create a band.'
-          : 'Could not create the band. Please try again.',
-      );
-      this.creatingBand.set(false);
-    },
-  });
-}
-
-  onFileSelected(event: Event) { //dropdown to select band
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.selectedFile = input.files?.[0] ?? null;
-    }
-  }
-
-  ngOnInit() {
-    this.bandService.getBands().subscribe({
-      next: (data) => { //gets all the bands for the form
-        this.bands.set(data.map(band => ({ _id: band._id, name: band.name })));
-      },
-      error: (error: Error) => {
-        console.error('Error fetching bands:', error);
-        this.createMessage.set('Error fetching bands.');
-      }
-    });
+  onFileSelected(event: Event) {
+    this.selectedFile = (event.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   onSubmit() {
-    if (this.creating()) {
-      return; // Prevent multiple submissions
-    }
-
+    if (this.creating()) return;
     if (this.createForm.invalid) {
       this.createForm.markAllAsTouched();
+      this.createMessage.set('Enter a title, description and destination.');
       return;
     }
-
-    if (!this.selectedFile || this.selectedFile.type !== 'audio/mpeg') {
+    if (this.selectedFile?.type !== 'audio/mpeg') {
       this.createMessage.set('Please select an MP3 file.');
       return;
     }
 
     const formData = new FormData();
-    formData.append('title', this.createForm.get('title')?.value || '');
-    formData.append('description', this.createForm.get('description')?.value || '');
-    formData.append('bandId', this.createForm.get('bandId')?.value || '');
+    const values = this.createForm.getRawValue();
+    for (const [field, value] of Object.entries(values)) formData.append(field, value);
     formData.append('audio', this.selectedFile);
-
     this.creating.set(true);
-    this.createMessage.set("Creating...");
-
-    //creates the demo with the entered data
-    this.demoService.createDemo(formData).subscribe({
-      next: (createdDemo ) => {
-        this.creating.set(false);
-        this.createMessage.set('Demo created successfully.');
-        console.log('Demo created successfully:', createdDemo);
-        this.router.navigate(['/demos', createdDemo.demo._id]);
+    this.createMessage.set('Uploading…');
+    this.demoService.createDemo(formData).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ demo }) => {
+        const personal = this.bands().find(b => b._id === values.bandId)?.personal;
+        void this.router.navigate(['/demos', demo._id], {
+          queryParams: personal ? { library: 1 } : { band: values.bandId },
+        });
       },
-      error: (error: Error) => {
+      error: () => {
         this.creating.set(false);
-        this.createMessage.set('Error creating demo.');
-        console.error('Error creating demo:', error);
-      }
+        this.createMessage.set('Could not upload this demo. Try again.');
+      },
     });
-  } 
-
+  }
 }

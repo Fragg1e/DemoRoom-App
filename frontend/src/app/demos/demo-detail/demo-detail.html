@@ -1,5 +1,5 @@
 <main>
-  <a routerLink="/" class="back-link">← Back to demos</a>
+  <a [routerLink]="back" class="back-link">← Back to demos</a>
 
   @if (loading()) {
     <p role="status">Loading demo…</p>
@@ -33,3 +33,4 @@
     </app-demo-versions>
   }
 </main>
+

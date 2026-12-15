@@ -1,5 +1,8 @@
 export interface Demo {
   _id: string;
+  updatedAt: string;
+  currentVersionNumber?: number | null;
+  shared?: boolean;
   title: string;
   description: string;
   bandId: string;
