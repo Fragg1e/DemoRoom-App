@@ -55,12 +55,25 @@ const demoSchema = new Schema<IDemo>({
         ref: "User",
         required: true
     },
+    shareToken: { type: String, select: false, unique: true, sparse: true },
+    pendingIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
+    listenerIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     currentVersionId: {
         type: Schema.Types.ObjectId,
         ref: "DemoVersion",
         default: null
     }
-}, { timestamps: true });
+}, {
+    timestamps: true,
+    // select:false only applies to queries. Newly created documents also reach res.json().
+    toJSON: {
+        transform(_doc, result) {
+            delete result.shareToken;
+            delete result.pendingIds;
+            delete result.listenerIds;
+        }
+    }
+});
 
 export interface IDemo {
     title: string;
@@ -69,6 +82,9 @@ export interface IDemo {
     tempo?: number | null;
     key?: string | null;
     userId: Types.ObjectId;
+    shareToken?: string;
+    pendingIds?: Types.ObjectId[];
+    listenerIds?: Types.ObjectId[];
     currentVersionId: Types.ObjectId | null;
 }
 

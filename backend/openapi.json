@@ -3,7 +3,7 @@
   "info": {
     "title": "DemoRoom API",
     "version": "1.0.0",
-    "description": "DemoRoom API for band demos, MP3 revisions and version-specific feedback. Register and log in to obtain a short-lived JWT. Send it as a Bearer token for protected operations. Demo, version, audio and comment reads are public. Recordings are stored on the API server."
+    "description": "DemoRoom API for band demos, MP3 revisions and version-specific feedback. Register and log in to obtain a short-lived JWT. Send it as a Bearer token for protected operations. Demo, version, audio and comment reads require current band membership. Recordings are stored on the API server."
   },
   "servers": [
     {
@@ -649,7 +649,7 @@
           "Versions"
         ],
         "summary": "Upload a new audio revision",
-        "description": "The recording becomes current after a listening copy has been produced and publication commits.",
+        "description": "The signed-in user must belong to the demo's band. Upload one MP3 and a change note. The recording becomes current after a listening copy has been produced and publication commits.",
         "parameters": [
           {
             "name": "id",
@@ -759,8 +759,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "The signed-in user must belong to the demo's band. Upload one MP3 and a change note. The new revision becomes the current version."
+        ]
       }
     },
     "/api/demos/{id}/versions/{versionId}": {
@@ -1580,6 +1579,299 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/share": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "Demo MongoDB ObjectId",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Get the current share link",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relative path or null when disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "nullable": true,
+                      "pattern": "^/s/[A-Za-z0-9_-]{43}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Enable sharing or return the existing link",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stable relative path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "nullable": false,
+                      "pattern": "^/s/[A-Za-z0-9_-]{43}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo not found"
+          },
+          "409": {
+            "description": "Concurrent revocation or token conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Revoke the link and clear requests and grants",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sharing disabled"
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo not found"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/share/listeners": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "Demo MongoDB ObjectId",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "List listener requests and approvals",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listeners",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "username",
+                      "status"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-fA-F0-9]{24}$",
+                        "example": "6acae2f4e205dac0284f8c68"
+                      },
+                      "username": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "approved"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo not found"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/share/listeners/{userId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "Demo MongoDB ObjectId",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "description": "Listener MongoDB ObjectId",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          }
+        }
+      ],
+      "put": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Approve a pending listener",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo, active link or pending request not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Remove an approval or dismiss a request",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Access removed"
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo or active link not found"
           }
         }
       }

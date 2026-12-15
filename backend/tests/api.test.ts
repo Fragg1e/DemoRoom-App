@@ -1,4 +1,8 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
+import { randomUUID } from "node:crypto";
+import { DemoModel } from "../src/models/demoModel.js";
+import { UserModel } from "../src/models/userModel.js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -334,5 +338,119 @@ describe("Version upload", () => {
             expect.stringMatching(/\.mp3$/),
             "Added chorus"
         );
+    });
+});
+
+const share = `/api/demos/${demoId}/share`;
+const listeners = `${share}/listeners`;
+const owner = { Authorization: `Bearer ${token}` };
+
+describe("Creator sharing", () => {
+    it.each([
+        ["get", share], ["put", share], ["delete", share], ["get", listeners],
+        ["put", `${listeners}/${otherUserId}`], ["delete", `${listeners}/${otherUserId}`]
+    ] as const)("protects %s %s from anonymous users, former members and non-creators", async (method, url) => {
+        await request(app)[method](url).expect(401);
+        services.getBandById.mockResolvedValue({ memberIds: [otherUserId] });
+        await request(app)[method](url).set(owner).expect(403);
+        const member = authService.createToken({ sub: otherUserId, email: "member@example.test" });
+        await request(app)[method](url).set("Authorization", `Bearer ${member}`).expect(403);
+    });
+
+    it("hides private fields even for freshly constructed demos", async () => {
+        const created = new DemoModel({
+            ...demo, shareToken: "secret", pendingIds: [otherUserId], listenerIds: [missingId]
+        });
+        expect(created.shareToken).toBe("secret");
+        services.getAllDemos.mockResolvedValue([created]);
+        const list = await request(app).get("/api/demos").set(owner).expect(200);
+        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+            expect(list.body[0]).not.toHaveProperty(field);
+        }
+    });
+});
+
+const uri = process.env.TEST_MONGODB_URI;
+describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
+    const database = `demoroom_test_${randomUUID().replaceAll("-", "")}`;
+
+    beforeAll(async () => {
+        await mongoose.connect(uri!, { dbName: database, serverSelectionTimeoutMS: 5000 });
+        await DemoModel.init();
+        await UserModel.create([otherUserId, missingId].map((_id, index) => ({
+            _id, username: `Guest ${index}`, email: `guest${index}@example.test`, passwordHash: "fixture"
+        })));
+    });
+
+    afterAll(async () => {
+        if (mongoose.connection.name === database) await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    });
+
+    beforeEach(async () => {
+        await DemoModel.deleteMany({});
+        await DemoModel.create(demo);
+    });
+
+    it("returns the stored winner on concurrent and repeated enables", async () => {
+        await request(app).get(share).set(owner).expect(200, { path: null });
+        const enable = () => request(app).put(share).set(owner).expect(200);
+        const [first, second] = await Promise.all([enable(), enable()]);
+        expect(first.body.path).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/);
+        expect(second.body.path).toBe(first.body.path);
+        expect((await enable()).body).toEqual(first.body);
+        await request(app).get(share).set(owner).expect(200, first.body);
+    });
+
+    it("rejects an approval racing with a new link and a new request by the same listener", async () => {
+        await request(app).put(share).set(owner).expect(200);
+        const filter = { _id: new mongoose.Types.ObjectId(demoId) };
+        await DemoModel.updateOne(filter, { pendingIds: [otherUserId] });
+
+        // Rotate the link just before MongoDB receives the stale approval write.
+        const collection = DemoModel.collection;
+        const update = collection.updateOne.bind(collection);
+        const write = vi.spyOn(collection, "updateOne").mockImplementationOnce(async (...args) => {
+            await update(filter, { $set: { shareToken: "replacement" } });
+            return update(...args);
+        });
+        try {
+            await request(app).put(`${listeners}/${otherUserId}`).set(owner).expect(404);
+            expect(write).toHaveBeenCalledOnce();
+        } finally {
+            write.mockRestore();
+        }
+        await request(app).get(listeners).set(owner).expect(200, [
+            { id: otherUserId, username: "Guest 0", status: "pending" }
+        ]);
+    });
+
+    it("requires a request, removes one listener independently and clears all access on revoke", async () => {
+        const first = await request(app).put(share).set(owner).expect(200);
+        const approve = (id: string) => request(app).put(`${listeners}/${id}`).set(owner);
+        await approve(otherUserId).expect(404);
+        await DemoModel.updateOne({ _id: demoId }, { pendingIds: [otherUserId, missingId] });
+        const ordinary = await DemoModel.findById(demoId).lean();
+        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+            expect(ordinary).not.toHaveProperty(field);
+        }
+        await approve(otherUserId).expect(204);
+        const list = await request(app).get(listeners).set(owner).expect(200);
+        expect(list.body).toEqual(expect.arrayContaining([
+            { id: otherUserId, username: "Guest 0", status: "approved" },
+            { id: missingId, username: "Guest 1", status: "pending" }
+        ]));
+        await approve(missingId).expect(204);
+        await request(app).delete(`${listeners}/${otherUserId}`).set(owner).expect(204);
+        await request(app).get(listeners).set(owner).expect(200, [
+            { id: missingId, username: "Guest 1", status: "approved" }
+        ]);
+        await DemoModel.updateOne({ _id: demoId }, { pendingIds: [otherUserId] });
+        await request(app).delete(share).set(owner).expect(204);
+        await request(app).get(share).set(owner).expect(200, { path: null });
+        const fresh = await request(app).put(share).set(owner).expect(200);
+        expect(fresh.body.path).not.toBe(first.body.path);
+        await request(app).get(listeners).set(owner).expect(200, []);
+        await approve(otherUserId).expect(404);
     });
 });
