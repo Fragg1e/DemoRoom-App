@@ -1,4 +1,4 @@
-import { Schema, model } from "mongoose";
+import { Schema, model, type Types } from "mongoose";
 import { z } from "zod";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
@@ -19,6 +19,7 @@ export const loginSchema = z.object({
 });
 
 const userSchema = new Schema<IUser>({
+    favouriteBandId: { type: Schema.Types.ObjectId, ref: "Band", default: null },
     username: {
         type: String,
         required: true,
@@ -39,6 +40,7 @@ const userSchema = new Schema<IUser>({
 }, { timestamps: true });
 
 export interface IUser {
+    favouriteBandId?: Types.ObjectId | null;
     username: string;
     email: string;
     passwordHash: string;

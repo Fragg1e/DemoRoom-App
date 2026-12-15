@@ -1,6 +1,10 @@
+import { z } from "zod";
+import { objectIdSchema } from "../validation/demoSchemas.js";
+import * as management from "../services/bandManagement.js";
+
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { bandParamsSchema, createBandSchema } from "../models/bandModel.js";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { BandController } from "../controllers/band.js";
 import {validate} from '../middleware/validate.middleware.js';
 
@@ -8,14 +12,59 @@ const router = Router({ mergeParams: true });
 const bandController = new BandController();
 
 // base route is "/api/bands"
+const band = validate(bandParamsSchema);
+const account = validate(z.object({
+    params: bandParamsSchema.shape.params.extend({ accountId: objectIdSchema })
+}));
+const invite = validate(bandParamsSchema.extend({
+    body: z.object({ accountId: objectIdSchema })
+}));
+const favourite = validate(z.object({
+    body: z.object({ favouriteBandId: objectIdSchema.nullable() })
+}));
 
+router.use(authenticateJWT);
+router.get("/favourite", async (req, res) => {
+    res.json(await management.favourite(req.user!.sub));
+});
+router.put("/favourite", favourite, async (req, res) => {
+    res.json(await management.setFavourite(req.user!.sub, req.body.favouriteBandId));
+});
+router.get("/invitations", async (req, res) => {
+    res.json(await management.invitations(req.user!.sub));
+});
+router.get("/:id/members", band, async (req: Request<{ id: string }>, res) => {
+    res.json(await management.roster(req.params.id, req.user!.sub));
+});
+router.post("/:id/invitations", invite, async (req: Request<{ id: string }>, res) => {
+    await management.invite(req.params.id, req.user!.sub, req.body.accountId);
+    res.sendStatus(204);
+});
+router.delete("/:id/invitations/:accountId", account, async (req: Request<{ id: string; accountId: string }>, res) => {
+    await management.cancel(req.params.id, req.user!.sub, req.params.accountId);
+    res.sendStatus(204);
+});
+for (const action of ["accept", "decline"] as const) {
+    router.post(`/:id/${action}`, band, async (req: Request<{ id: string }>, res) => {
+        await management.respond(req.params.id, req.user!.sub, action === "accept");
+        res.sendStatus(204);
+    });
+}
+router.delete("/:id/members/:accountId", account, async (req: Request<{ id: string; accountId: string }>, res) => {
+    await management.remove(req.params.id, req.user!.sub, req.params.accountId);
+    res.sendStatus(204);
+});
+router.post("/:id/leave", band, async (req: Request<{ id: string }>, res) => {
+    await management.remove(req.params.id, req.user!.sub);
+    res.sendStatus(204);
+});
 
-router.get("/", authenticateJWT, bandController.getBands);
+router.get("/", bandController.getBands);
 
-router.put("/personal", authenticateJWT, bandController.getPersonalBand);
+router.put("/personal", bandController.getPersonalBand);
 
-router.get("/:id", authenticateJWT, validate(bandParamsSchema), bandController.getBandById);
+router.get("/:id", band, bandController.getBandById);
 
-router.post("/", authenticateJWT, validate(createBandSchema), bandController.createBand);
+router.post("/", validate(createBandSchema), bandController.createBand);
 
 export default router;

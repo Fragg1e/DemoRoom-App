@@ -17,6 +17,11 @@ const bandSchema = new Schema<IBand>(
         name: {type: String, required: true, trim: true},
         personal: { type: Boolean, default: false },
         ownerId: {type: Schema.Types.ObjectId, ref: "User", required: true},
+        invitationIds: {
+            type: [{ type: Schema.Types.ObjectId, ref: "User" }],
+            select: false,
+            default: undefined
+        },
         memberIds: [{type: Schema.Types.ObjectId,ref: "User"}]
     }, 
     { timestamps: true }
@@ -29,6 +34,7 @@ bandSchema.index(
 );
 
 export interface IBand {
+    invitationIds?: Types.ObjectId[];
     personal?: boolean;
     name: string;
     ownerId: Types.ObjectId;

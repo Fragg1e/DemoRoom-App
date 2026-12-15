@@ -29,6 +29,547 @@
     }
   ],
   "paths": {
+    "/api/bands/favourite": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Read your favourite band, clearing stale membership to null",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandFavourite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Choose a named band you belong to or send null to unset",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BandFavourite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandFavourite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/invitations": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "List your pending band invitations",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "_id",
+                      "name"
+                    ],
+                    "properties": {
+                      "_id": {
+                        "type": "string",
+                        "pattern": "^[a-fA-F0-9]{24}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/members": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "List named band members and pending invitations as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members",
+                    "invitations"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BandAccount"
+                      }
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BandAccount"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/invitations": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Invite an existing account to a named band as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accountId"
+                ],
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{24}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          },
+          "409": {
+            "description": "Already a member or invited."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/invitations/{accountId}": {
+      "delete": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Cancel a pending invitation as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/accept": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Accept your pending invitation and join the band",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/decline": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Decline your pending invitation",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/members/{accountId}": {
+      "delete": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Remove another member as owner, retaining separate listener grants",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/leave": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Leave a named band as a non-owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -1897,6 +2438,35 @@
   },
   "components": {
     "schemas": {
+      "BandFavourite": {
+        "type": "object",
+        "required": [
+          "favouriteBandId"
+        ],
+        "properties": {
+          "favouriteBandId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "nullable": true
+          }
+        }
+      },
+      "BandAccount": {
+        "type": "object",
+        "required": [
+          "_id",
+          "username"
+        ],
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "Error": {
         "type": "object",
         "properties": {
