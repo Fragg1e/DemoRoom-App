@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
+import express from "express";
+import request from "supertest";
+import { VersionController } from "../src/controllers/version.js";
+import { audioUpload } from "../src/middleware/audioUpload.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -17,6 +22,16 @@ const service = new DemoVersionService();
 const upload = `uploads/${database}.mp3`;
 const userId = new mongoose.Types.ObjectId();
 const bandId = new mongoose.Types.ObjectId();
+
+const app = express();
+app.post("/:id/versions", audioUpload.single("audio"), new VersionController().createVersion);
+app.use(errorHandler);
+
+function unknownDeleteResult() {
+    const error = new mongoose.mongo.MongoServerError({ message: "Commit response interrupted" });
+    error.addErrorLabel("UnknownTransactionCommitResult");
+    return error;
+}
 
 async function makeDemo() {
     return DemoModel.create({ title: "Test", description: "Test recording", userId, bandId });
@@ -96,6 +111,83 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         await new DemoService().deleteDemo(demo.id);
         for (const version of results) {
             expect(await copies()).not.toContain(`${version.id}.mp3`);
+        }
+    }, 20_000);
+
+    it("leaves no rows or files when deletion wins after publication reads its snapshot", async () => {
+        const before = await copies();
+        const demo = await makeDemo();
+        await service.createDemoVersion(demo.id, "recordings/sample.mp3", "Existing");
+        await copyFile("recordings/sample.mp3", upload);
+
+        // Commit a real delete between the publication read and its first write.
+        const save = DemoModel.prototype.save;
+        const barrier = vi.spyOn(DemoModel.prototype, "save").mockImplementationOnce(async function (this: typeof demo, options) {
+            expect(await new DemoService().deleteDemo(demo.id)).toBe(true);
+            return save.call(this, options);
+        });
+        try {
+            await expect(service.createDemoVersion(demo.id, upload, "Concurrent")).rejects.toThrow("Demo not found");
+            expect(barrier).toHaveBeenCalledOnce();
+            expect(await DemoModel.findById(demo.id)).toBeNull();
+            expect(await DemoVersionModel.countDocuments({ demoId: demo.id })).toBe(0);
+            await expect(readFile(upload)).rejects.toMatchObject({ code: "ENOENT" });
+            expect(await copies()).toEqual(before);
+        } finally {
+            barrier.mockRestore();
+        }
+    }, 20_000);
+
+    it("cleans up after confirming an ambiguous delete committed", async () => {
+        const demo = await makeDemo();
+        await copyFile("recordings/sample.mp3", upload);
+        const version = await service.createDemoVersion(demo.id, upload, "Existing");
+        const original = mongoose.connection.transaction.bind(mongoose.connection);
+        const transaction = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce(async (callback, options) => {
+            await original(callback, options);
+            throw unknownDeleteResult();
+        });
+
+        try {
+            expect(await new DemoService().deleteDemo(demo.id)).toBe(true);
+            expect(await DemoModel.findById(demo.id)).toBeNull();
+            expect(await DemoVersionModel.findById(version.id)).toBeNull();
+            await expect(readFile(upload)).rejects.toMatchObject({ code: "ENOENT" });
+            expect(await copies()).not.toContain(`${version.id}.mp3`);
+        } finally {
+            transaction.mockRestore();
+            await rm(upload, { force: true });
+            await rm(`listening-copies/${version.id}.mp3`, { force: true });
+        }
+    }, 20_000);
+
+    it("retains recordings when an ambiguous delete cannot be confirmed", async () => {
+        const demo = await makeDemo();
+        await copyFile("recordings/sample.mp3", upload);
+        const version = await service.createDemoVersion(demo.id, upload, "Existing");
+        const original = mongoose.connection.transaction.bind(mongoose.connection);
+        const error = unknownDeleteResult();
+        const transaction = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce((callback, options) =>
+            original(async session => {
+                await callback(session);
+                throw error;
+            }, options)
+        );
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        try {
+            await expect(new DemoService().deleteDemo(demo.id)).rejects.toBe(error);
+            expect(await DemoModel.findById(demo.id)).not.toBeNull();
+            expect(await DemoVersionModel.findById(version.id)).not.toBeNull();
+            expect((await readFile(upload)).equals(await readFile("recordings/sample.mp3"))).toBe(true);
+            expect(await copies()).toContain(`${version.id}.mp3`);
+            expect(log).toHaveBeenCalledWith(
+                "Could not confirm demo deletion. Files retained for reconciliation.",
+                { demoId: demo.id, versionIds: [version.id] }
+            );
+        } finally {
+            transaction.mockRestore();
+            log.mockRestore();
         }
     }, 20_000);
 
@@ -182,6 +274,33 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         expect(await readFile(`listening-copies/${legacy.id}.mp3`)).toEqual(firstCopy);
         expect((await DemoVersionModel.findById(legacy.id))?.versionNumber).toBe(7);
         expect((await DemoModel.findById(demo.id))?.currentVersionId).toEqual(legacy._id);
+    }, 20_000);
+
+    it.each([
+        { reason: "invalid audio", expectedStatus: 400, invalid: true },
+        { reason: "missing FFmpeg", expectedStatus: 500, invalid: false }
+    ])("returns $expectedStatus on version upload with $reason and retains the current pointer", async ({ expectedStatus, invalid }) => {
+        const demo = await makeDemo();
+        const current = await service.createDemoVersion(demo.id, "recordings/sample.mp3", "Existing");
+        const before = await copies();
+        const originals = (await readdir("uploads")).sort();
+        const body = invalid ? Buffer.from("invalid MP3") : await readFile("recordings/sample.mp3");
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        if (!invalid) vi.stubEnv("PATH", "");
+
+        try {
+            const response = await request(app).post(`/${demo.id}/versions`)
+                .field("changeNote", "Failed upload")
+                .attach("audio", body, "take.mp3");
+            expect(response.status).toBe(expectedStatus);
+            expect((await DemoModel.findById(demo.id))?.currentVersionId).toEqual(current._id);
+            expect(await DemoVersionModel.countDocuments({ demoId: demo.id })).toBe(1);
+            expect(await copies()).toEqual(before);
+            expect((await readdir("uploads")).sort()).toEqual(originals);
+        } finally {
+            log.mockRestore();
+            vi.unstubAllEnvs();
+        }
     }, 20_000);
 
     it("rejects invalid MP3 data before publishing a version", async () => {

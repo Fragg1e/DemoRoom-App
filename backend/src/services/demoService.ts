@@ -16,7 +16,9 @@ export class DemoService {
     }
 
     async deleteDemo(id: string) {
+        let candidates: { id: string; audioPath: string }[] | undefined;
         const versions = await mongoose.connection.transaction(async session => {
+            candidates = undefined;
             // Take the same write conflict as publication before reading versions.
             const demo = await DemoModel.findOneAndDelete({ _id: id }, { session });
             if (!demo) return null;
@@ -26,8 +28,23 @@ export class DemoService {
 
             await CommentModel.deleteMany({ versionId: { $in: versionIds } }, { session });
             await DemoVersionModel.deleteMany({ demoId: id }, { session });
-            return versions;
-        }, { writeConcern: { w: "majority" } });
+            candidates = versions.map(({ id, audioPath }) => ({ id, audioPath }));
+            return candidates;
+        }, { writeConcern: { w: "majority" } }).catch(async error => {
+            // Only a completed final callback could have reached commit.
+            if (!candidates) throw error;
+            const versionIds = candidates.map(version => version.id);
+            const confirmed = await Promise.all([
+                DemoModel.exists({ _id: id }).read("primary").readConcern("majority"),
+                DemoVersionModel.exists({ $or: [{ demoId: id }, { _id: { $in: versionIds } }] })
+                    .read("primary").readConcern("majority")
+            ]).then(([demo, version]) => !demo && !version, () => false);
+            if (confirmed) return candidates;
+
+            console.error("Could not confirm demo deletion. Files retained for reconciliation.",
+                { demoId: id, versionIds });
+            throw error;
+        });
 
         if (!versions) return false;
 

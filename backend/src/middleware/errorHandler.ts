@@ -56,7 +56,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
         return;
     }
 
-    if (error?.code === "ENOENT" || error?.status === 404) {
+    if (error?.status === 404) {
         res.status(404).json({message: "Audio file not found"});
         return;
     }

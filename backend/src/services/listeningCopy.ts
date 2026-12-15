@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, unlink } from "node:fs/promises";
 import { promisify } from "node:util";
 import { relativeAudioPath } from "../utils/audioPaths.js";
+import { ValidationError } from "../utils/apperrors.js";
 
 const runFfmpeg = promisify(execFile);
 
@@ -34,7 +35,14 @@ export async function createListeningCopy(versionId: string, audioPath: string):
             "-f", "mp3", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
             "-map_chapters", "-1", "-c:a", "libmp3lame", "-ar", "44100", "-b:a", "128k",
             "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "-n", temporary
-        ], { windowsHide: true });
+        ], { windowsHide: true }).catch(error => {
+            // Only explicit input/decoder errors are attributable to the upload.
+            if (typeof error.code === "number" &&
+                /Invalid data found when processing input|Failed to find two consecutive MPEG audio frames|Error while decoding stream|Header missing/i.test(error.stderr)) {
+                throw new ValidationError("Please upload a valid MP3 file", []);
+            }
+            throw error;
+        });
         // Publish the completed file atomically without overwriting an existing copy.
         await link(temporary, destination);
     } finally {
