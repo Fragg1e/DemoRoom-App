@@ -24,7 +24,7 @@
 - [x] Task 1 — Protect the private library API. Commits `0390624`, `f3c4032`. Eleven regression assertions failed before the fix. All 32 backend tests, the build and both reviews passed.
 - [x] Task 2 — Load library recordings through authenticated requests. Commits `7f6e542`, `f28a77a`. Twelve regression cases failed before their fixes. All 30 frontend tests, the production build and both reviews passed.
 - [x] Apply compatible dependency fixes surfaced by npm audit. Commits `ef942fc`, `cd28290`. Clean installs, both suites and both builds passed. npm reported zero remaining advisories in the checked dependency sets.
-- [ ] Task 3 — Encode listening copies and publish versions atomically.
+- [x] Task 3 — Encode listening copies and publish versions atomically. b68fc28, 71cf3c9 and e45e8b4. Both reviews passed. Backend build and 49 tests passed with a disposable replica set.
 - [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
 - [ ] Task 5 — Authorize and serve shared metadata and listening copies.
 - [ ] Task 6 — Build the listening page and preserve the sign-in return path.
@@ -167,7 +167,7 @@ git commit -m "Load private recordings on demand"
 
 **Produces** — Same signature. A completed upload advances the pointer once.
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // failed save
@@ -177,14 +177,14 @@ expect(new Set(numbers).size).toBe(numbers.length)
 expect(current.versionNumber).toBe(Math.max(...numbers))
 ```
 
-- [ ] Run `npm test` and confirm failure on publish completed versions atomically.
-- [ ] Audit duplicate (demoId,versionNumber) pairs before creating a unique compound index. Stop migration if duplicates exist.
-- [ ] On a replica set, save version and update the pointer in one Mongo session transaction. Retry write conflicts with a fresh latest lookup. Return 409 on duplicate key and clean up losing uploads only after confirmed abort. Document replica set setup in backend/README.md.
-- [ ] Generate a separate full-length 128 kbps MP3 with FFmpeg using fixed arguments and stripped metadata before publishing a version. Store privately under listening-copies/<versionObjectId>.mp3. On failure retain the previous current pointer. Remove abandoned and deleted copies. Backfill existing recordings before enabling links. Serve only the matching copy in task 5.
-- [ ] Apply upload failure handling to both initial and subsequent versions. Preserve files and database state if the transaction commit outcome is unknown. A failed response or post-commit read must not undo a successful publish.
-- [ ] Exercise concurrency against a disposable replica set in addition to the mocked tests.
-- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in API.
+- [x] Run `npm test` and confirm failure on publish completed versions atomically.
+- [x] Audit duplicate (demoId,versionNumber) pairs before creating a unique compound index. Stop migration if duplicates exist.
+- [x] On a replica set, save version and update the pointer in one Mongo session transaction. Retry write conflicts with a fresh latest lookup. Return 409 on duplicate key and clean up losing uploads only after confirmed abort. Document replica set setup in backend/README.md.
+- [x] Generate a separate full-length 128 kbps MP3 with FFmpeg using fixed arguments and stripped metadata before publishing a version. Store privately under listening-copies/<versionObjectId>.mp3. On failure retain the previous current pointer. Remove abandoned and deleted copies. Backfill existing recordings before enabling links. Serve only the matching copy in task 5.
+- [x] Apply upload failure handling to both initial and subsequent versions. Preserve files and database state if the transaction commit outcome is unknown. A failed response or post-commit read must not undo a successful publish.
+- [x] Exercise concurrency against a disposable replica set in addition to the mocked tests.
+- [x] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in API.
 
 ```sh
 git add src/services/demoVersionService.ts src/models/demoVersionModel.ts src/controllers/version.ts tests/services.test.ts README.md src/config/database.ts src/controllers/demo.ts src/services/demoService.ts src/services/listeningCopy.ts scripts/backfill-listening-copies.mjs
