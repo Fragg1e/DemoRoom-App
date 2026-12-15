@@ -29,7 +29,7 @@
 - [ ] Task 5 — Authorize and serve shared metadata and listening copies.
 - [ ] Task 6 — Build the listening page and preserve the sign-in return path.
 - [ ] Task 7 — Add owner sharing controls.
-- [ ] Task 8 — Create personal workspaces.
+- [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
 - [ ] Task 9 — Default uploads to the personal workspace.
 - [ ] Task 9a — Store version-specific listener comments.
 - [ ] Task 9b — Store song-level reactions.
@@ -330,7 +330,7 @@ git commit -m "Add owner sharing controls"
 
 **Produces** — PUT /api/bands/personal returns the caller’s private Band. Demo list adds shared:boolean and currentVersionNumber:number|null.
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // idempotent
@@ -338,11 +338,11 @@ expect(repeat.body._id).toBe(first.body._id)
 expect(demos.body[0].shared).toBe(true)
 ```
 
-- [ ] Run `npm test` and confirm failure on create a personal library.
-- [ ] Upsert My demos by ownerId and personal:true with a partial unique owner index for personal bands. Seed memberIds with owner only. Protect with authenticateJWT.
-- [ ] Project sharing state and version number with a batched currentVersionId lookup. Strip tokens before serialisation.
-- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in API.
+- [x] Run `npm test` and confirm failure on create a personal library.
+- [x] Upsert My demos by ownerId and personal:true with a partial unique owner index for personal bands. Seed memberIds with owner only. Protect with authenticateJWT.
+- [x] Project sharing state and version number with a batched currentVersionId lookup. Strip tokens before serialisation.
+- [x] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in API.
 
 ```sh
 git add src/models/bandModel.ts src/services/bandService.ts src/routes/bandRoutes.ts src/controllers/band.ts src/controllers/demo.ts tests/api.test.ts
