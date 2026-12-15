@@ -15,6 +15,7 @@ export const createBandSchema = z.object({
 const bandSchema = new Schema<IBand>(
     {
         name: {type: String, required: true, trim: true},
+        personal: { type: Boolean, default: false },
         ownerId: {type: Schema.Types.ObjectId, ref: "User", required: true},
         memberIds: [{type: Schema.Types.ObjectId,ref: "User"}]
     }, 
@@ -22,7 +23,13 @@ const bandSchema = new Schema<IBand>(
 );
 
 
+bandSchema.index(
+    { ownerId: 1 },
+    { unique: true, partialFilterExpression: { personal: true }, name: "unique_personal_band" }
+);
+
 export interface IBand {
+    personal?: boolean;
     name: string;
     ownerId: Types.ObjectId;
     memberIds: Types.ObjectId[];

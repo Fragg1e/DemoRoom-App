@@ -1,3 +1,5 @@
+import { BandModel } from "../src/models/bandModel.js";
+import { DemoVersionModel } from "../src/models/demoVersionModel.js";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { DemoModel } from "../src/models/demoModel.js";
@@ -49,8 +51,8 @@ vi.mock("../src/services/demoVersionService.js", () => ({
     }
 }));
 
-vi.mock("../src/services/bandService.js", () => ({
-    BandService: class {
+vi.mock(import("../src/services/bandService.js"), async importOriginal => ({
+    BandService: class extends (await importOriginal()).BandService {
         findBandById = services.getBandById;
         getBandsByUserId = services.getBandsByUserId;
     }
@@ -68,6 +70,7 @@ const originalDirectory = process.cwd();
 const testDirectory = mkdtempSync(path.join(tmpdir(), "demoroom-tests-"));
 process.chdir(testDirectory);
 
+const bandRoutes = (await import("../src/routes/bandRoutes.js")).default;
 const demoRoutes = (await import("../src/routes/demoRoutes.js")).default;
 const versionRoutes = (await import("../src/routes/versionRoutes.js")).default;
 const commentRoutes = (await import("../src/routes/commentRoutes.js")).default;
@@ -87,6 +90,7 @@ app.use(express.json());
 const authService = new AuthService();
 const token = authService.createToken({ sub: userId, email: "owner@example.test" });
 
+app.use("/api/bands", bandRoutes);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
 app.use("/api/demos/:id/versions/:versionId/comments", commentRoutes);
@@ -370,6 +374,10 @@ describe("Creator sharing", () => {
     });
 });
 
+it("requires authentication for a personal library", async () => {
+    await request(app).put("/api/bands/personal").expect(401);
+});
+
 const uri = process.env.TEST_MONGODB_URI;
 describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
     const database = `demoroom_test_${randomUUID().replaceAll("-", "")}`;
@@ -377,6 +385,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
     beforeAll(async () => {
         await mongoose.connect(uri!, { dbName: database, serverSelectionTimeoutMS: 5000 });
         await DemoModel.init();
+        await BandModel.init();
         await UserModel.create([otherUserId, missingId].map((_id, index) => ({
             _id, username: `Guest ${index}`, email: `guest${index}@example.test`, passwordHash: "fixture"
         })));
@@ -390,6 +399,47 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
     beforeEach(async () => {
         await DemoModel.deleteMany({});
         await DemoModel.create(demo);
+    });
+
+    it("creates an idempotent personal library alongside ordinary bands", async () => {
+        const ownerId = new mongoose.Types.ObjectId(userId);
+        await BandModel.collection.insertMany(["My demos", "Group"].map(name => ({
+            name, ownerId, memberIds: [ownerId]
+        })));
+        const personal = () => request(app).put("/api/bands/personal").set(owner)
+            .send({ ownerId: otherUserId, memberIds: [otherUserId] }).expect(200);
+        const [first, concurrent] = await Promise.all([personal(), personal()]);
+        const repeat = await personal();
+        expect(first.body).toMatchObject({ name: "My demos", ownerId: userId, memberIds: [userId], personal: true });
+        expect(concurrent.body._id).toBe(first.body._id);
+        expect(repeat.body._id).toBe(first.body._id);
+        expect(await BandModel.countDocuments({ ownerId })).toBe(3);
+        await expect(BandModel.create({ name: "Duplicate", ownerId, personal: true }))
+            .rejects.toMatchObject({ code: 11000 });
+    });
+
+    it("lists sharing state and only the demo's own current version without private fields", async () => {
+        const { DemoService } = await vi.importActual<typeof import("../src/services/demoService.js")>(
+            "../src/services/demoService.js"
+        );
+        const service = new DemoService();
+        services.getAllDemos.mockImplementation(ids => service.getAllDemos(ids));
+        await DemoVersionModel.create({
+            _id: versionId, demoId, versionNumber: 4, audioPath: "test.mp3", changeNote: "Draft"
+        });
+        await DemoModel.updateOne({ _id: demoId }, {
+            currentVersionId: versionId, shareToken: "secret", pendingIds: [otherUserId], listenerIds: [missingId]
+        });
+        const demos = await request(app).get("/api/demos").set(owner).expect(200);
+        expect(demos.body[0]).toMatchObject({ shared: true, currentVersionNumber: 4 });
+        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+            expect(demos.body[0]).not.toHaveProperty(field);
+        }
+        await DemoModel.create({ ...demo, _id: missingId, currentVersionId: versionId });
+        const list = await request(app).get("/api/demos").set(owner).expect(200);
+        expect(list.body).toContainEqual(expect.objectContaining({
+            _id: missingId, shared: false, currentVersionNumber: null
+        }));
     });
 
     it("returns the stored winner on concurrent and repeated enables", async () => {

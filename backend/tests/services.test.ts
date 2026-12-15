@@ -45,8 +45,10 @@ describe("Demo services", () => {
         const bandIds = ["507f1f77bcf86cd799439012", "507f1f77bcf86cd799439016"];
         vi.spyOn(DemoModel, "find").mockResolvedValue([demo]);
 
-        expect(await demoService.getAllDemos(bandIds)).toEqual([demo]);
-        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } });
+        expect(await demoService.getAllDemos(bandIds)).toEqual([
+            { ...demo.toJSON(), shared: false, currentVersionNumber: null }
+        ]);
+        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } }, "+shareToken");
     });
 
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(

@@ -1,3 +1,4 @@
+import { BandModel } from "../models/bandModel.js";
 import mongoose from "mongoose";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 
@@ -38,6 +39,7 @@ export async function connectDatabase(): Promise<void> {
             throw new Error("MongoDB transactions are unavailable");
         }
         await ensureVersionIndex();
+        await BandModel.init();
     } catch (error) {
         await mongoose.disconnect();
         throw error;

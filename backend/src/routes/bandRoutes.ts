@@ -12,6 +12,8 @@ const bandController = new BandController();
 
 router.get("/", authenticateJWT, bandController.getBands);
 
+router.put("/personal", authenticateJWT, bandController.getPersonalBand);
+
 router.get("/:id", authenticateJWT, validate(bandParamsSchema), bandController.getBandById);
 
 router.post("/", authenticateJWT, validate(createBandSchema), bandController.createBand);

@@ -8,7 +8,21 @@ import { removeListeningCopy } from "./listeningCopy.js";
 
 export class DemoService {
     async getAllDemos(bandIds: string[]) {
-        return await DemoModel.find({ bandId: { $in: bandIds } });
+        const demos = await DemoModel.find({ bandId: { $in: bandIds } }, "+shareToken");
+        const ids = demos.flatMap(demo => demo.currentVersionId ? [demo.currentVersionId] : []);
+        const versions = ids.length
+            ? await DemoVersionModel.find({ _id: { $in: ids } }, "demoId versionNumber").lean()
+            : [];
+        const byId = new Map(versions.map(version => [version._id.toString(), version]));
+
+        return demos.map(demo => {
+            const current = demo.currentVersionId && byId.get(demo.currentVersionId.toString());
+            return {
+                ...demo.toJSON(),
+                shared: Boolean(demo.shareToken),
+                currentVersionNumber: current?.demoId.equals(demo._id) ? current.versionNumber : null
+            };
+        });
     }
 
     async getDemoById(id: string) {

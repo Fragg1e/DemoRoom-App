@@ -64,7 +64,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Demo"
+                    "$ref": "#/components/schemas/DemoListItem"
                   }
                 }
               }
@@ -1450,6 +1450,24 @@
         }
       }
     },
+    "/api/bands/personal": {
+      "put": {
+        "tags": ["Bands"],
+        "summary": "Get or create the caller's private My demos band",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "The caller's personal band",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Band" }
+              }
+            }
+          },
+          "401": { "description": "Bearer token is missing, invalid or expired." }
+        }
+      }
+    },
     "/api/bands/{id}": {
       "get": {
         "tags": [
@@ -1924,6 +1942,19 @@
           "message"
         ]
       },
+      "DemoListItem": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Demo" },
+          {
+            "type": "object",
+            "required": ["shared", "currentVersionNumber"],
+            "properties": {
+              "shared": { "type": "boolean" },
+              "currentVersionNumber": { "type": "integer", "minimum": 1, "nullable": true }
+            }
+          }
+        ]
+      },
       "Demo": {
         "type": "object",
         "properties": {
@@ -2218,6 +2249,7 @@
       "Band": {
         "type": "object",
         "properties": {
+          "personal": { "type": "boolean", "default": false },
           "_id": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
