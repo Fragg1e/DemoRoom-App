@@ -25,7 +25,7 @@
 - [x] Task 2 — Load library recordings through authenticated requests. Commits `7f6e542`, `f28a77a`. Twelve regression cases failed before their fixes. All 30 frontend tests, the production build and both reviews passed.
 - [x] Apply compatible dependency fixes surfaced by npm audit. Commits `ef942fc`, `cd28290`. Clean installs, both suites and both builds passed. npm reported zero remaining advisories in the checked dependency sets.
 - [x] Task 3 — Encode listening copies and publish versions atomically. b68fc28, 71cf3c9 and e45e8b4. Both reviews passed. Backend build and 49 tests passed with a disposable replica set.
-- [ ] Task 4 — Issue and revoke stable links and manage listener approvals.
+- [x] Task 4 — Issue and revoke stable links and manage listener approvals. 5d2d912. Both reviews, backend build and 59 tests passed.
 - [ ] Task 5 — Authorize and serve shared metadata and listening copies.
 - [ ] Task 6 — Build the listening page and preserve the sign-in return path.
 - [ ] Task 7 — Add owner sharing controls.
@@ -199,7 +199,7 @@ git commit -m "Publish completed versions atomically"
 
 **Produces** — PUT /api/demos/:id/share returns {path:string}. DELETE on the same route returns 204. GET returns {path:string|null} for creator only.
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // repeated enable
@@ -211,12 +211,12 @@ expect(fresh.body.path).not.toBe(first.body.path)
 expect(list.body[0]).not.toHaveProperty('shareToken')
 ```
 
-- [ ] Run `npm test` and confirm failure on issue and revoke one link per demo.
-- [ ] Add optional shareToken with select:false and a sparse unique index. Generate 32 random bytes with node:crypto in base64url. Set only if absent via conditional update. Read the stored winner on concurrent enables.
-- [ ] Implement getShare, enableShare and revokeShare as Express RequestHandlers. Return /s/<token> and use $unset on revoke. Apply all three guards and document routes.
-- [ ] Store pendingIds and listenerIds as private ObjectId arrays on Demo. Add creator-only GET /api/demos/:id/share/listeners returning {id,username,status}[] and PUT or DELETE /api/demos/:id/share/listeners/:userId for approval or removal. Require a pending request for approval. Clear both arrays on link revocation. Include the active token in conditional request and approval writes so a concurrent revoke or re-enable cannot restore a grant. Test that removing one listener preserves the other and re-enabling restores no grants. Keep all arrays out of ordinary responses.
-- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in API.
+- [x] Run `npm test` and confirm failure on issue and revoke one link per demo.
+- [x] Add optional shareToken with select:false and a sparse unique index. Generate 32 random bytes with node:crypto in base64url. Set only if absent via conditional update. Read the stored winner on concurrent enables.
+- [x] Implement getShare, enableShare and revokeShare as Express RequestHandlers. Return /s/<token> and use $unset on revoke. Apply all three guards and document routes.
+- [x] Store pendingIds and listenerIds as private ObjectId arrays on Demo. Add creator-only GET /api/demos/:id/share/listeners returning {id,username,status}[] and PUT or DELETE /api/demos/:id/share/listeners/:userId for approval or removal. Require a pending request for approval. Clear both arrays on link revocation. Include the active token in conditional request and approval writes so a concurrent revoke or re-enable cannot restore a grant. Test that removing one listener preserves the other and re-enabling restores no grants. Keep all arrays out of ordinary responses.
+- [x] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in API.
 
 ```sh
 git add src/models/demoModel.ts src/routes/demoRoutes.ts src/controllers/sharing.ts tests/api.test.ts openapi.json
