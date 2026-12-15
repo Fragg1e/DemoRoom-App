@@ -40,17 +40,13 @@
 
 Mark each task complete after implementation, spec review and code-quality review. Record the commit and verification notes as work proceeds. Run the human pilot with consenting listeners and sample recordings when a reachable environment is available. Hosting and any paid services require separate approval.
 
-### Checkpoint — paused at user request
+### Revised execution order, 15 December
 
-Tasks 1 and 2 are implemented, reviewed and complete. Task 3 is implemented in `b68fc28` and `71cf3c9` and has passed spec review. It remains open for code-quality follow-up. Both suites and builds passed. The Task 3 backend run passed 44 tests, including eight against a disposable MongoDB replica set. A separate local HTTP smoke test passed sign-in, concurrent version publication and band-only original byte ranges.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9d and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
-Resume Task 3 before beginning Task 4. The worktree contains an uncommitted edit to `backend/tests/versionPublication.integration.test.ts` from the interrupted implementer. Inspect it and verify its failing behavior before continuing. Finish the three review findings below, rerun the backend suite against a replica set, and obtain code-quality re-review.
-
-- Reconcile ambiguous delete commits before cleaning up media. Keep files if deletion cannot be confirmed.
-- Return a client error for known invalid MP3 input and a server error for encoder setup or storage failure. Verify the upload routes and old-pointer preservation.
-- Add a deterministic concurrent publication-versus-delete test that checks for orphan version records and media.
-
-The local MongoDB test URI was `mongodb://127.0.0.1:27147/?replicaSet=demoroomLocal`. Use the backend README to run the integration suite. No hosting was provisioned or purchased. Tasks 4 onward have not started.
+- [ ] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites.
+- [ ] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
+- [ ] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data.
 
 ## Review Focus
 
@@ -487,7 +483,7 @@ assert.equal(afterRestart.versionNumber,2)
 
 - [ ] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
 - [ ] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
-- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Preexisting band rosters can be managed by the deployment operator until the planned member invitations feature.
+- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Verify membership removal and the favourite fallback after deployment.
 - [ ] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
 - [ ] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
 - [ ] Commit in Root.
