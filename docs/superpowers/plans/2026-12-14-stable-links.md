@@ -36,6 +36,7 @@
 - [ ] Task 9c — Add feedback to the player and library.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
 - [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
+- [ ] Task 9f — Let band owners edit the band name.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -43,7 +44,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9e and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9f and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -478,6 +479,16 @@ expect(missingCopy.status).toBe(503)
 - [ ] Preserve paused state and playback position on return. Recheck shared access on focus and offer a newer version without interrupting the current take. Keep listener drafts tied to their original version.
 - [ ] Stop and release audio on explicit stop, sign-out, session expiry, account switch or confirmed access loss. Revoke replaced object URLs. Keep shared playback on listening copies and keep tokens out of navigation URLs outside the shared page.
 - [ ] Run both suites and builds. With sample audio, verify Account navigation and switching to a second browser tab and back on desktop and mobile. Check pause, resume, replacement, revocation and logout. Record platform limitations, commit and complete both reviews.
+
+### Task 9f · Let owners edit their bands
+
+**Goal** — The owner can rename a band from the Bands screen. The band name is currently the only editable profile field.
+
+- [ ] Write failing API and UI tests for owner edits, cancellation, invalid names, denied edits by other members and outsiders, and protection of the personal workspace.
+- [ ] Add authenticated PATCH /api/bands/:id. Require the current owner and a non-personal band in the update filter. Accept only name, trimmed to 1–60 characters. Reject attempts to change ownership, membership, invitations or personal status. Document the endpoint.
+- [ ] Show Edit band only to the owner. Prefill the current name, provide Save and Cancel, prevent duplicate submissions and preserve the draft on errors.
+- [ ] Verify the saved name appears in Bands, invitations, the band library, the favourite homepage and upload destinations. Preserve the band ID, favourites, members, demos and existing links.
+- [ ] Run both suites and builds, check owner and member views on desktop and mobile, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
