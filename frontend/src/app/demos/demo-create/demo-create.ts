@@ -4,7 +4,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { combineLatest, forkJoin } from 'rxjs';
 import { DemoService } from '../../services/demo';
 import { BandService } from '../../services/band';
 import { Band } from '../../models/band';
@@ -20,9 +20,13 @@ export class DemoCreate {
   private bandService = inject(BandService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
-  private params = inject(ActivatedRoute).snapshot.queryParamMap;
-  back = this.params.has('all') ? ['/all'] : this.params.has('band')
-    ? ['/bands', this.params.get('band')] : ['/library'];
+  private route = inject(ActivatedRoute);
+  get back() {
+    const params = this.route.snapshot.queryParamMap;
+    if (params.has('all')) return ['/all'];
+    const band = params.get('band');
+    return band ? ['/bands', band] : ['/library'];
+  }
   bands = signal<Band[]>([]);
   creating = signal(false);
   createMessage = signal('');
@@ -34,13 +38,16 @@ export class DemoCreate {
   });
 
   constructor() {
-    forkJoin([this.bandService.personal(), this.bandService.getBands()])
+    const destinations = forkJoin([this.bandService.personal(), this.bandService.getBands()]);
+    combineLatest([destinations, this.route.queryParamMap])
       .pipe(takeUntilDestroyed()).subscribe({
-        next: ([personal, bands]) => {
+        next: ([[personal, bands], params]) => {
           const joined = bands.filter(b => !b.personal);
           this.bands.set([personal, ...joined]);
-          const requested = this.params.get('band');
+          const requested = params.get('band');
+          this.createMessage.set('');
           if (requested && !joined.some(b => b._id === requested)) {
+            this.createForm.controls.bandId.reset();
             this.createMessage.set('Band unavailable. Choose a destination.');
             return;
           }

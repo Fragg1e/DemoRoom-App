@@ -1,3 +1,4 @@
+import { DemoCreate } from '../demo-create/demo-create';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -106,5 +107,132 @@ describe('Workspace', () => {
     click('Remove');
     expect(confirm).toHaveBeenCalled();
     confirm.mockRestore();
+  });
+  it('shows an empty personal library with a direct upload link', async () => {
+    await harness.navigateByUrl('/library');
+    request('bands/personal').flush(personal);
+    request('demos').flush([demos[0]]);
+    harness.detectChanges();
+    expect(page().querySelector('h1')!.textContent).toBe('My demos');
+    expect(page().textContent).toContain('No demos yet');
+    expect(page().querySelector('a[href="/demos/new"]')!.textContent).toContain('Upload demo');
+  });
+
+  it('links to band demos with version, date, sharing status and scoped upload', async () => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    const link = page().querySelector('a[href="/bands/a"]')!;
+    expect(link.textContent).toBe('Quartet');
+    await harness.navigateByUrl(link.getAttribute('href')!);
+    request('bands').flush([band]);
+    request('demos').flush(demos);
+    harness.detectChanges();
+    expect(page().textContent).not.toContain('Solo');
+    const card = page().querySelector('a[href="/demos/1?band=a"]')!;
+    expect(card.textContent).toContain('Version 2');
+    expect(card.textContent).toContain('Shared');
+    expect(card.querySelector('time')!.getAttribute('datetime')).toBe('2026-03-01');
+    expect(page().querySelector('a[href="/demos/new?band=a"]')).toBeTruthy();
+  });
+
+  it('keeps the upload destination and back link in sync on route reuse', async () => {
+    const form = await harness.navigateByUrl('/demos/new?band=a', DemoCreate);
+    request('bands').flush([band, personal]);
+    request('bands/personal').flush(personal);
+    harness.detectChanges();
+    const select = () => page().querySelector('select')!;
+    expect(select().value).toBe('a');
+    expect(select().options).toHaveLength(3);
+    expect(page().querySelector('a[href="/bands/a"]')).toBeTruthy();
+    await harness.navigateByUrl('/demos/new?band=gone');
+    expect(select().value).toBe('');
+    expect(page().textContent).toContain('Band unavailable');
+    await harness.navigateByUrl('/demos/new');
+    expect(select().value).toBe('p');
+    expect(page().querySelector('a[href="/library"]')).toBeTruthy();
+    select().value = 'a';
+    select().dispatchEvent(new Event('change'));
+    form.createForm.patchValue({ title: 'Mix', description: 'Take' });
+    form.selectedFile = new File([], 'mix.mp3', { type: 'audio/mpeg' });
+    form.onSubmit();
+    const post = request('demos');
+    expect(post.request.body.get('bandId')).toBe('a');
+    post.flush(null, { status: 400, statusText: 'Bad request' });
+  });
+
+  it('selects the account ID for manual copy when clipboard access fails', async () => {
+    await harness.navigateByUrl('/account');
+    const writeText = vi.fn().mockRejectedValue(new Error('Permission denied'));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    try {
+      click('Copy account ID');
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(writeText).toHaveBeenCalledWith('me');
+      const input = page().querySelector('input')!;
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(input.value.length);
+      expect(page().textContent).toContain('Copy the selected ID manually');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('signs out from the account page', async () => {
+    await harness.navigateByUrl('/account');
+    click('Log out');
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(AuthService).currentUser()).toBeNull();
+    expect(page().querySelector('input[type=password]')).toBeTruthy();
+  });
+
+  it('creates a band, selects a favourite, declines an invite and leaves a band', async () => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    page().querySelector('input')!.value = '  New band ';
+    click('Create band');
+    const create = request('bands');
+    expect(create.request.body).toEqual({ name: 'New band' });
+    create.flush(band);
+    directory();
+    page().querySelector<HTMLButtonElement>('[aria-pressed=false]')!.click();
+    const put = request('bands/favourite');
+    expect(put.request.body).toEqual({ favouriteBandId: 'b' });
+    put.flush({ favouriteBandId: 'b' });
+    harness.detectChanges();
+    click('Decline');
+    request('bands/c/decline').flush(null);
+    directory();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    click('Leave band');
+    confirm.mockRestore();
+    request('bands/b/leave').flush(null);
+    directory();
+  });
+
+  it('invites by account ID, cancels and removes a member', async () => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    const member = { _id: 'x', username: 'Bob' };
+    const roster = (invitations: typeof member[]) => {
+      request('bands/a/members').flush({ members: [member], invitations });
+      harness.detectChanges();
+    };
+    click('Manage members');
+    roster([]);
+    page().querySelector<HTMLInputElement>('section input')!.value = ' y ';
+    click('Invite member');
+    const invite = request('bands/a/invitations');
+    expect(invite.request.body).toEqual({ accountId: 'y' });
+    invite.flush(null);
+    roster([{ _id: 'y', username: 'Charlie' }]);
+    click('Cancel invitation');
+    request('bands/a/invitations/y').flush(null);
+    roster([]);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    click('Remove');
+    confirm.mockRestore();
+    request('bands/a/members/x').flush(null);
+    roster([]);
   });
 });
