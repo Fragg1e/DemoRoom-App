@@ -36,6 +36,6 @@
         <p role="alert">{{ errorMessage }}</p>
       }
     </form>
-    <p><a routerLink="/register">Create an account</a></p>
+    <p><a routerLink="/register" [state]="shareState">Create an account</a></p>
   </section>
 </main>

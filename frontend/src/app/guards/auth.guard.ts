@@ -1,14 +1,18 @@
+import { Location } from '@angular/common';
 import { inject } from '@angular/core';
-import { Router, type CanActivateFn } from '@angular/router';
+import { RedirectCommand, Router, type CanActivateFn } from '@angular/router';
 import { AuthService } from '../services/auth';
 
-export const authGuard: CanActivateFn = () => {
-    const auth = inject(AuthService);
-    const router = inject(Router);
+export function shareState(path: unknown): { returnTo?: string } {
+  return typeof path === 'string' && /^\/s\/[A-Za-z0-9_-]{43}$/.test(path) ? { returnTo: path } : {};
+}
 
-    if (auth.isAuthenticated()) {
-        return true;
-    }
+export function readShareState() {
+  const state = inject(Location).getState() as {returnTo?: unknown} | null;
+  return shareState(state?.returnTo);
+}
 
-    return router.createUrlTree(['/login']);
+export const authGuard: CanActivateFn = (_, state) => {
+  if (inject(AuthService).isAuthenticated()) return true;
+  return new RedirectCommand(inject(Router).parseUrl('/login'), {state: shareState(state.url)});
 };

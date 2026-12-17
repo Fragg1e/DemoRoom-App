@@ -3,6 +3,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { readShareState } from '../guards/auth.guard';
 import { AuthService } from '../services/auth';
 
 @Component({
@@ -70,7 +71,7 @@ import { AuthService } from '../services/auth';
           }
         </form>
 
-        <a routerLink="/login" class="login-link">Back to login</a>
+        <a routerLink="/login" [state]="shareState" class="login-link">Back to login</a>
       </section>
     </main>
   `,
@@ -80,6 +81,7 @@ export class Register {
   private readonly router = inject(Router);
 
   username = '';
+  readonly shareState = readShareState();
   email = '';
   password = '';
   readonly submitting = signal(false);
@@ -96,7 +98,7 @@ export class Register {
     this.auth.register(this.username.trim(), this.email.trim(), this.password).subscribe({
       next: () => {
         this.submitting.set(false);
-        void this.router.navigateByUrl('/login');
+        void this.router.navigateByUrl('/login', { state: this.shareState });
       },
       error: (error) => {
         this.submitting.set(false);

@@ -1,0 +1,44 @@
+<main>
+  <header class="jacket">
+    <p class="label">SHARED DEMO</p>
+    @if (mix(); as current) {
+      <h1>{{ current.title }}</h1>
+      <p class="muted">Version {{ current.versionNumber }} · {{ current.createdAt | date:'mediumDate' }}</p>
+    } @else {
+      @switch (access()) {
+        @case ('unavailable') { <h1>Demo unavailable</h1> }
+        @case ('pending') { <h1>Pending approval</h1> }
+        @case ('request') { <h1>Private demo</h1> }
+        @default { <h1>Listen</h1> }
+      }
+    }
+  </header>
+  @if (access() === 'request' || access() === 'pending') {
+    <section class="card">
+      @if (access() === 'request') {
+        Ask the creator to let you listen to this demo and future versions.
+        <div><button (click)="requestAccess()" [disabled]="busy()">Request access</button></div>
+      } @else {
+        <p role="status">Request sent. Return to this tab to check for approval.</p>
+      }
+      <p class="muted">Confirm your account ID privately with the creator.</p>
+      <code>{{ user()?.id }}</code>
+    </section>
+  }
+  @if (source(); as url) {
+    <section class="card">
+      <audio controls controlslist="nodownload" [src]="url" aria-label="Shared demo"></audio>
+      @if (newer(); as next) {
+        <p role="status">Version {{ next.versionNumber }} is ready.</p>
+        <button (click)="load(next)" [disabled]="loadingVersion() !== null">
+          {{ loadingVersion() ? 'Loading…' : 'Play new version' }}
+        </button>
+      }
+    </section>
+  } @else if (!failed() && (access() === 'checking' || access() === 'approved')) {
+    <p role="status">Loading demo…</p>
+  }
+  @if (failed()) {
+    <div role="alert">Couldn’t load the demo. <button (click)="refresh()">Retry</button></div>
+  }
+</main>

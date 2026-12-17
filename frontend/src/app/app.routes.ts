@@ -1,3 +1,4 @@
+import { Listen } from './shared/listen';
 import { Routes } from '@angular/router';
 import { DemoList } from './demos/demo-list/demo-list';
 import { DemoDetail } from './demos/demo-detail/demo-detail';
@@ -11,6 +12,7 @@ import { Bands } from './bands';
 import { AccountPage } from './account';
 
 export const routes: Routes = [
+  { path: 's/:token', component: Listen, canActivate: [authGuard] },
   { path: '', component: DemoList, canActivate: [authGuard] },
   { path: 'library', component: DemoList, canActivate: [authGuard] },
   { path: 'all', component: DemoList, canActivate: [authGuard] },
