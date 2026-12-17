@@ -36,7 +36,7 @@
 - [ ] Task 9c — Add feedback to the player and library.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
 - [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
-- [ ] Task 9f — Let band owners edit the band name.
+- [ ] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
 - [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
@@ -486,10 +486,12 @@ expect(missingCopy.status).toBe(503)
 - [ ] Stop and release audio on explicit stop, sign-out, session expiry, account switch or confirmed access loss. Revoke replaced object URLs. Keep shared playback on listening copies and keep tokens out of navigation URLs outside the shared page.
 - [ ] Run both suites and builds. With sample audio, verify Account navigation and switching to a second browser tab and back on desktop and mobile. Check pause, resume, replacement, revocation and logout. Record platform limitations, commit and complete both reviews.
 
-### Task 9f · Let owners edit their bands
+### Task 9f · Browse, create and rename bands
 
-**Goal** — The owner can rename a band from the Bands screen. The band name is currently the only editable profile field.
+**Goal** — Make the band list the main content of the Bands screen. The owner can rename a band from this screen. The band name is currently the only editable profile field.
 
+- [ ] Test that Bands opens with the membership list and no visible name field. Place a **Create band** button to the right of the Bands heading, keeping it accessible on small screens and when the list is empty.
+- [ ] Open the creation form in a dialog only when the button is activated. Focus the name field, support Cancel and Escape, return focus to the button on cancellation and show the new band in the list after creation.
 - [ ] Write failing API and UI tests for owner edits, cancellation, invalid names, denied edits by other members and outsiders, and protection of the personal workspace.
 - [ ] Add authenticated PATCH /api/bands/:id. Require the current owner and a non-personal band in the update filter. Accept only name, trimmed to 1–60 characters. Reject attempts to change ownership, membership, invitations or personal status. Document the endpoint.
 - [ ] Show Edit band only to the owner. Prefill the current name, provide Save and Cancel, prevent duplicate submissions and preserve the draft on errors.
