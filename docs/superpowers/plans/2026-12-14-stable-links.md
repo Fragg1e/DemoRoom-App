@@ -44,6 +44,7 @@
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
+- [ ] Task 9n — Show usernames and profile pictures beside private and shared comments.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -51,7 +52,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9m and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9n and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -557,6 +558,14 @@ expect(missingCopy.status).toBe(503)
 - [ ] Test long-press on iOS Safari and Android Chrome for action parity, dismissal and no accidental navigation or action on release. Verify short taps, scrolling and drag gestures leave the menu closed.
 - [ ] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
 - [ ] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
+
+### Task 9n · Identify comment authors with usernames and profile pictures
+
+- [ ] Write failing tests for multiple authors, duplicate usernames, missing photos, older comments and revoked access in both private band discussions and listener threads.
+- [ ] Let users upload, change or remove their profile picture in Account. Validate and resize images, strip metadata and store them privately. Explain that people who can read their comments can see their username and picture.
+- [ ] Show a small avatar alongside the username on every comment, including earlier versions in the library. Use initials when a photo is missing or fails to load. Preserve comments whose author can no longer be resolved with a neutral avatar and an unavailable-author label.
+- [ ] Resolve authors by stored account ID on the server. Respect thread access when serving photos and keep private account fields out of responses. Update the listener composer notice to mention profile pictures.
+- [ ] Verify desktop and mobile layouts with two accounts, photo changes and fallback avatars. Run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
