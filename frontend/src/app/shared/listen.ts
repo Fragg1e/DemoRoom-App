@@ -110,7 +110,13 @@ export class Listen {
       },
       error: (error: HttpErrorResponse) => {
         this.loadingVersion.set(null);
-        if (error.status === 404) {
+        if (error.status === 403) {
+          // Blob requests hide the JSON pending flag. Check access again without the player.
+          this.request?.unsubscribe();
+          this.clearPlayer();
+          this.access.set('checking');
+          this.refresh(next.versionNumber);
+        } else if (error.status === 404) {
           // A new publication can invalidate the audio URL between the two GETs.
           this.request?.unsubscribe();
           this.busy.set(false);

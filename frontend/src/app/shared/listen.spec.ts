@@ -146,6 +146,23 @@ describe('Shared demo', () => {
     expect(revoke).toHaveBeenCalledWith('blob:first');
   });
 
+  it('clears loaded audio immediately and checks pending state on an audio denial', () => {
+    play();
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(api).flush({ ...mix, versionNumber: 2 });
+    harness.detectChanges();
+    host.querySelector('button')!.click();
+    http.expectOne(api + '/audio/2').flush(new Blob(['{"pending":true}']), denied);
+    harness.detectChanges();
+    expect(revoke).toHaveBeenCalledWith('blob:first');
+    expect(host.querySelector('audio')).toBeNull();
+    expect(host.textContent).not.toContain(mix.title);
+    http.expectOne(api).flush({pending: true}, denied);
+    harness.detectChanges();
+    expect(host.textContent).toContain('Pending');
+    expect(host.textContent).not.toContain('Request access');
+  });
+
   it('offers retry on failure and preserves the link when the session expires', async () => {
     http.expectOne(api).error(new ProgressEvent('error'));
     harness.detectChanges();

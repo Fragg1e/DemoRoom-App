@@ -25,7 +25,7 @@
         <a class="avatar" routerLink="/account" [title]="account.username" [attr.aria-label]="account.username">{{ account.username.slice(0,1) }}</a>
         <button type="button" class="secondary" (click)="logOut()">Log out</button>
       } @else {
-        <a routerLink="/login" routerLinkActive="current">Log in</a>
+        <a routerLink="/login" [state]="loginState()" routerLinkActive="current">Log in</a>
       }
     </div>
   </div>

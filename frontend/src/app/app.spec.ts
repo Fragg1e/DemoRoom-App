@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { routes } from './app.routes';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from './services/auth';
 import { Router, provideRouter } from '@angular/router';
@@ -13,6 +15,20 @@ describe('App', () => {
 
   afterEach(() => {
     delete document.documentElement.dataset['theme'];
+  });
+
+  it.each(['.toolbar-actions a', '.login-link'])('preserves the demo through registration via %s', async selector => {
+    const router = TestBed.inject(Router);
+    router.resetConfig(routes);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const returnTo = '/s/' + 'a'.repeat(43);
+    await router.navigateByUrl('/register', { state: { returnTo } });
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector(selector).click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/login');
+    expect(TestBed.inject(Location).getState()).toMatchObject({ returnTo });
   });
 
   it('should create the app', () => {

@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { shareState } from './guards/auth.guard';
 import { AuthService } from './services/auth';
 
 @Component({
@@ -14,6 +15,9 @@ export class App {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  protected readonly loginState = computed(() =>
+    shareState(this.router.lastSuccessfulNavigation()?.extras.state?.['returnTo'])
+  );
   protected readonly darkMode = signal(true);
   protected readonly currentUser = this.auth.currentUser;
 
