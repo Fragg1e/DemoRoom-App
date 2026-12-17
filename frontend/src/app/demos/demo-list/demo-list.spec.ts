@@ -135,6 +135,19 @@ describe('Workspace', () => {
     expect(page().querySelector('a[href="/demos/new?band=a"]')).toBeTruthy();
   });
 
+  it('distinguishes personal uploads from identically named band destinations', async () => {
+    await harness.navigateByUrl('/demos/new');
+    request('bands').flush(['aaa111', 'bbb111'].map(_id => ({ ...band, _id, name: 'My demos' })));
+    request('bands/personal').flush(personal);
+    harness.detectChanges();
+    const labels = Array.from(page().querySelectorAll('option'), o => o.textContent.trim());
+    expect(labels.slice(1)).toEqual([
+      'Personal · My demos',
+      'Band · My demos (aaa111)',
+      'Band · My demos (bbb111)',
+    ]);
+  });
+
   it('keeps the upload destination and back link in sync on route reuse', async () => {
     const form = await harness.navigateByUrl('/demos/new?band=a', DemoCreate);
     request('bands').flush([band, personal]);

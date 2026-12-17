@@ -13,11 +13,11 @@
         <textarea matInput id="demo-description" formControlName="description"></textarea>
       </mat-form-field>
 
-      <label for="bandId">Band</label>
+      <label for="bandId">Upload destination</label>
       <select id="bandId" formControlName="bandId">
-        <option value="">Select a band</option>
+        <option value="">Choose a destination</option>
         @for (band of bands(); track band._id) {
-          <option [value]="band._id">{{ band.personal ? 'My demos' : band.name }}</option>
+          <option [value]="band._id">{{ band.label }}</option>
         }
       </select>
 

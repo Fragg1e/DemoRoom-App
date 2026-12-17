@@ -27,7 +27,7 @@ export class DemoCreate {
     const band = params.get('band');
     return band ? ['/bands', band] : ['/library'];
   }
-  bands = signal<Band[]>([]);
+  bands = signal<(Band & { label: string })[]>([]);
   creating = signal(false);
   createMessage = signal('');
   selectedFile: File | null = null;
@@ -43,7 +43,15 @@ export class DemoCreate {
       .pipe(takeUntilDestroyed()).subscribe({
         next: ([[personal, bands], params]) => {
           const joined = bands.filter(b => !b.personal);
-          this.bands.set([personal, ...joined]);
+          const counts = new Map<string, number>();
+          for (const { name } of joined) counts.set(name, (counts.get(name) ?? 0) + 1);
+          this.bands.set([
+            { ...personal, label: 'Personal · My demos' },
+            ...joined.map(band => ({
+              ...band,
+              label: 'Band · ' + band.name + (counts.get(band.name) === 1 ? '' : ' (' + band._id + ')'),
+            })),
+          ]);
           const requested = params.get('band');
           this.createMessage.set('');
           if (requested && !joined.some(b => b._id === requested)) {
