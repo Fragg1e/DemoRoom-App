@@ -45,6 +45,7 @@
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
+- [ ] Task 9o — Reply to comments and edit or delete your own via right-click or long-press.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -52,7 +53,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9n and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9o and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -568,6 +569,15 @@ expect(missingCopy.status).toBe(503)
 - [ ] Apply Task 9i visibility rules on the server. A listener with comment access alone sees only the author’s username and avatar. Test photo and name clicks, keyboard navigation, duplicate names, privacy and returning to the same comment without interrupting playback.
 - [ ] Resolve authors by stored account ID on the server. Respect thread access when serving photos and keep private account fields out of responses. Update the listener composer notice to mention profile pictures.
 - [ ] Verify desktop and mobile layouts with two accounts, photo changes and fallback avatars. Run both suites and builds, commit and complete both reviews.
+
+### Task 9o · Reply to comments and manage your own posts
+
+- [ ] Write failing API and UI tests for replies, author-only edits and deletion, lost access, version changes and attempts to reply across threads.
+- [ ] Use the Task 9m menu on comments and replies in private band discussions and shared listener threads. Right-click, long-press, the three-dot button and keyboard access must offer the same actions. Preserve normal profile link taps and text selection.
+- [ ] Offer Reply to anyone who can post in the thread. Show who they are replying to, allow cancellation and group replies with the original comment. Keep replies on the same demo, recording version and audience. Preserve drafts if the mix changes.
+- [ ] Show Edit and Delete only for the signed-in author. Prefill the original text, support Save and Cancel and mark saved changes as edited. Confirm deletion. When replies remain, replace the removed text with a deleted-comment placeholder so other people keep their replies.
+- [ ] Enforce current thread access and authorship on the server for edits and deletion, including direct API calls. Do not grant editing or deletion of other people's comments to band owners or demo creators.
+- [ ] Verify with two accounts on desktop and mobile, including a long-press that opens the menu without activating a profile link. Run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
