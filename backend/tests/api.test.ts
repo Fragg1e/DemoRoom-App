@@ -58,8 +58,8 @@ vi.mock(import("../src/services/bandService.js"), async importOriginal => ({
     }
 }));
 
-vi.mock("../src/services/commentService.js", () => ({
-    CommentService: class {
+vi.mock(import("../src/services/commentService.js"), async original => ({
+    CommentService: class extends (await original()).CommentService {
         getCommentsByVersionId = services.getCommentsByVersionId;
         createComment = services.createComment;
     }
@@ -420,6 +420,37 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             await DemoModel.updateOne({ _id: demoId }, { shareToken: link.split("/").pop(), currentVersionId: versionId });
             mkdirSync("listening-copies", { recursive: true });
             writeFileSync("listening-copies/" + versionId + ".mp3", copy);
+        });
+
+        it("keeps listener feedback separate, authorised and tied to the current mix", async () => {
+            const { CommentModel } = await import("../src/models/commentModel.js");
+            const { CommentService } = await vi.importActual<typeof import("../src/services/commentService.js")>("../src/services/commentService.js");
+            const service = new CommentService();
+            const url = link + "/versions/1/comments";
+            const history = audioUrl.replace("/audio", "/listener-comments");
+            await CommentModel.collection.insertOne({
+                versionId: new mongoose.Types.ObjectId(versionId), userId: new mongoose.Types.ObjectId(userId), text: "legacy"
+            });
+            await service.createComment(versionId, userId, "private");
+            await DemoModel.updateOne({ _id: demoId }, { listenerIds: [otherUserId] });
+            for (const body of [{ text: " " }, { text: "x", author: userId }, { text: "x", audience: "band" }]) {
+                await request(app).post(url).set(guest).send(body).expect(400);
+            }
+            const post = () => request(app).post(url).set(guest).send({ text: " Great chorus " });
+            const created = await post().expect(201);
+            expect(created.body).toEqual({ id: expect.any(String), createdAt: expect.any(String), authorName: "Guest 0", text: "Great chorus" });
+            await request(app).get(url).set(owner).expect(200, [created.body]);
+            expect((await service.getCommentsByVersionId(versionId)).map(c => c.text)).toEqual(["legacy", "private"]);
+            const second = await DemoVersionModel.create({ ...version, versionNumber: 2 });
+            await DemoModel.updateOne({ _id: demoId }, { currentVersionId: second._id });
+            await post().expect(409);
+            await request(app).get(link + "/versions/2/comments").set(guest).expect(200, []);
+            services.getVersionById.mockResolvedValue({ _id: versionId });
+            await request(app).get(history).set(guest).expect(403);
+            await request(app).get(history).set(owner).expect(200, [created.body]);
+            await request(app).delete(listeners + "/" + otherUserId).set(owner).expect(204);
+            await request(app).get(url).set(guest).expect(403);
+            await post().expect(403);
         });
 
         it.each(["metadata", "audio", "range"])("checks access anew for %s", async kind => {

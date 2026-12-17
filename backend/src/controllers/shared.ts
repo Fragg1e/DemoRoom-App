@@ -1,23 +1,26 @@
+import mongoose, { type ClientSession } from "mongoose";
+import { CommentService } from "../services/commentService.js";
+import { DemoVersionService } from "../services/demoVersionService.js";
 import type { RequestHandler } from "express";
 import { BandModel } from "../models/bandModel.js";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { listeningCopyPath } from "../services/listeningCopy.js";
-import { NotFoundError } from "../utils/apperrors.js";
+import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
 const unavailable = () => new NotFoundError("Link unavailable");
 
-export async function resolveShared(token: string, userId: string) {
+export async function resolveShared(token: string, userId: string, session: ClientSession | null = null) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
-    const demo = await DemoModel.findOne({ shareToken: token }).select("+listenerIds +pendingIds");
+    const demo = await DemoModel.findOne({ shareToken: token }).session(session).select("+listenerIds +pendingIds");
     if (!demo?.currentVersionId) throw unavailable();
 
     const version = await DemoVersionModel.findOne({ _id: demo.currentVersionId, demoId: demo._id })
-        .select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
+        .session(session).select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
     if (!version) throw unavailable();
 
     if (demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId)) ||
-        await BandModel.exists({ _id: demo.bandId, memberIds: userId })) {
+        await BandModel.exists({ _id: demo.bandId, memberIds: userId }).session(session)) {
         return { allowed: true as const, demoId: demo._id, title: demo.title, version };
     }
     return { allowed: false as const, pending: demo.pendingIds?.some(id => id.equals(userId)) ?? false };
@@ -65,4 +68,39 @@ export const requestAccess: RequestHandler<{ token: string }> = async (req, res)
         if (!result.matchedCount && !await DemoModel.exists({ shareToken })) throw unavailable();
     }
     return res.status(202).end();
+};
+
+const comments = new CommentService();
+type CommentRoute = RequestHandler<{ token: string; versionNumber: string }>;
+
+function requireCurrent(requested: string, current: number) {
+    if (requested !== String(current)) throw new ConflictError("The current mix has changed");
+}
+
+export const sharedComments: CommentRoute = async (req, res) => {
+    const access = await resolveShared(req.params.token, req.user!.sub);
+    if (!access.allowed) return res.status(403).json({ pending: access.pending });
+    requireCurrent(req.params.versionNumber, access.version.versionNumber);
+    return res.json(await comments.listenerComments(access.version._id));
+};
+
+export const postSharedComment: CommentRoute = async (req, res) => {
+    const userId = req.user!.sub;
+    const result = await mongoose.connection.transaction(async session => {
+        const access = await resolveShared(req.params.token, userId, session);
+        if (!access.allowed) return access;
+        requireCurrent(req.params.versionNumber, access.version.versionNumber);
+        // Conflict with publication or revocation so Mongo retries with fresh access and version.
+        await DemoModel.updateOne({ _id: access.demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+        const comment = await comments.publish(access.version._id, userId, req.body.text, session);
+        return { allowed: true as const, comment };
+    });
+    if (!result.allowed) return res.status(403).json({ pending: result.pending });
+    return res.status(201).json(result.comment);
+};
+
+export const listenerHistory: RequestHandler<{ id: string; versionId: string }> = async (req, res) => {
+    const version = await new DemoVersionService().getVersionById(req.params.id, Number(req.params.versionId));
+    if (!version) throw new NotFoundError("Version not found");
+    return res.json(await comments.listenerComments(version._id));
 };

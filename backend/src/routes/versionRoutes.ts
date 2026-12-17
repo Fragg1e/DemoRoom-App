@@ -1,3 +1,4 @@
+import { listenerHistory } from "../controllers/shared.js";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { versionParamsSchema } from "../models/demoVersionModel.js";
 import { Router } from "express";
@@ -19,5 +20,7 @@ router.post<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "In
 router.get<{ id: string, versionId: string }>("/:versionId", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionById);
 
 router.get<{ id: string, versionId: string }>("/:versionId/audio", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionAudio);
+
+router.get<{ id: string, versionId: string }>("/:versionId/listener-comments", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, listenerHistory);
 
 export default router;

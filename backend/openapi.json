@@ -2196,19 +2196,29 @@
     },
     "/api/bands/personal": {
       "put": {
-        "tags": ["Bands"],
+        "tags": [
+          "Bands"
+        ],
         "summary": "Get or create the caller's private My demos band",
-        "security": [{ "BearerAuth": [] }],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "The caller's personal band",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Band" }
+                "schema": {
+                  "$ref": "#/components/schemas/Band"
+                }
               }
             }
           },
-          "401": { "description": "Bearer token is missing, invalid or expired." }
+          "401": {
+            "description": "Bearer token is missing, invalid or expired."
+          }
         }
       }
     },
@@ -2637,6 +2647,286 @@
           }
         }
       }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "summary": "List listener comments on the current mix",
+        "responses": {
+          "200": {
+            "description": "Listener comments in chronological order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListenerComment"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "summary": "Comment on the current mix",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Published comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenerComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "List listener comments on any version as a band member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Demo MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "Version number within this demo (not the MongoDB version _id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listener comments in chronological order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListenerComment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Demo or version not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2717,13 +3007,24 @@
       },
       "DemoListItem": {
         "allOf": [
-          { "$ref": "#/components/schemas/Demo" },
+          {
+            "$ref": "#/components/schemas/Demo"
+          },
           {
             "type": "object",
-            "required": ["shared", "currentVersionNumber"],
+            "required": [
+              "shared",
+              "currentVersionNumber"
+            ],
             "properties": {
-              "shared": { "type": "boolean" },
-              "currentVersionNumber": { "type": "integer", "minimum": 1, "nullable": true }
+              "shared": {
+                "type": "boolean"
+              },
+              "currentVersionNumber": {
+                "type": "integer",
+                "minimum": 1,
+                "nullable": true
+              }
             }
           }
         ]
@@ -3022,7 +3323,10 @@
       "Band": {
         "type": "object",
         "properties": {
-          "personal": { "type": "boolean", "default": false },
+          "personal": {
+            "type": "boolean",
+            "default": false
+          },
           "_id": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
@@ -3158,6 +3462,30 @@
           },
           "user": {
             "$ref": "#/components/schemas/PublicUser"
+          }
+        }
+      },
+      "ListenerComment": {
+        "type": "object",
+        "required": [
+          "id",
+          "authorName",
+          "text",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
