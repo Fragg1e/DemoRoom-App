@@ -35,6 +35,7 @@
 - [x] Task 9b — Store song-level reactions. 2720a74. Both reviews, 72 backend tests and build passed. Two approved sample accounts verified persisted reactions and separate v2 thread.
 - [ ] Task 9c — Add feedback to the player and library.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
+- [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -42,7 +43,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9d and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9e and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -467,6 +468,16 @@ expect(missingCopy.status).toBe(503)
 - [ ] Verify that shared playback continues to use the task 3 listening copy and returns 503 when it is missing, without serving the original.
 - [ ] Add VersionService.downloadOriginal(demoId:string, versionNumber:number):Observable<Blob>. Use an authenticated request on each click, save through a temporary object URL and revoke it. Disable duplicate clicks and handle denial. Suppress native download controls where supported. Treat this as presentation only.
 - [ ] Run both suites and builds. Verify membership removal with an already open tab. Commit as “Restrict original downloads to the owning band”.
+
+### Task 9e · Keep audio playing across navigation and browser tabs
+
+**Goal** — A musician or approved listener can start a recording, visit Account, Bands or another DemoRoom screen, or switch to another browser tab and keep listening from the same position. The original tab stays open. Browser or operating system suspension may interrupt background playback.
+
+- [ ] Write failing tests for library and shared playback across route changes, tab visibility changes and return to the original screen. Verify elapsed time advances without a restart, duplicate audio request or second player.
+- [ ] Keep the active audio element and its object URL alive in the application shell across route changes. Provide accessible compact controls with title, version, play/pause, seek and stop on other signed-in screens. Opening another demo must not interrupt playback until the user chooses to play it.
+- [ ] Preserve paused state and playback position on return. Recheck shared access on focus and offer a newer version without interrupting the current take. Keep listener drafts tied to their original version.
+- [ ] Stop and release audio on explicit stop, sign-out, session expiry, account switch or confirmed access loss. Revoke replaced object URLs. Keep shared playback on listening copies and keep tokens out of navigation URLs outside the shared page.
+- [ ] Run both suites and builds. With sample audio, verify Account navigation and switching to a second browser tab and back on desktop and mobile. Check pause, resume, replacement, revocation and logout. Record platform limitations, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
