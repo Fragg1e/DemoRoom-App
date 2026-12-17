@@ -43,7 +43,7 @@
 - [ ] Task 9j — Create and save private single, EP and album drafts.
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
-- [ ] Task 9m — Add right-click menus to bands, demos, versions, members, releases and tracks.
+- [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -545,7 +545,7 @@ expect(missingCopy.status).toBe(503)
 - [ ] Label previews as illustrative mockups. Render locally without connecting to a streaming account, sending files to a service or publishing the release.
 - [ ] Verify a single, EP and album using sample recordings and artwork across both services and sizes. Run both suites and builds, commit and complete both reviews.
 
-### Task 9m · Right-click actions throughout DemoRoom
+### Task 9m · Right-click and long-press actions throughout DemoRoom
 
 **Goal** — Right-click an item to see actions for that specific item. Keep ordinary clicks for opening it. Start with bands and reuse the menu across the app.
 
@@ -553,6 +553,8 @@ expect(missingCopy.status).toBe(503)
 - [ ] On band cards offer Open band, Favourite or Remove from favourites, View members and Upload demo. Offer Edit band and Manage members to owners and Leave band to non-owners. Preserve confirmation before leaving.
 - [ ] On demos offer Open, Play and creator actions such as Edit, Upload new version and Share. On recording versions offer Play and Download original for current members. On member cards offer View profile and applicable owner management actions.
 - [ ] On release drafts and tracks offer relevant actions such as Edit release, Preview, Change cover, Choose mix, Move up, Move down and Remove from tracklist. Reuse existing permission checks and handlers. Keep destructive actions separate and confirm consequential changes.
+- [ ] On mobile, long-press any supported item to open the same menu with the same actions and permissions as right-click. Cancel on scrolling, dragging, early release or touch cancellation. Prevent duplicate menus and suppress the follow-up tap after opening. Keep ordinary taps and track reordering working.
+- [ ] Test long-press on iOS Safari and Android Chrome for action parity, dismissal and no accidental navigation or action on release. Verify short taps, scrolling and drag gestures leave the menu closed.
 - [ ] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
 - [ ] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
 
