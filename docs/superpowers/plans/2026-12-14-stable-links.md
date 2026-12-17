@@ -38,6 +38,7 @@
 - [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
 - [ ] Task 9f — Let band owners edit the band name.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
+- [ ] Task 9h — Add an optional bio and instrument selection to Account.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -45,7 +46,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9g and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9h and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -490,6 +491,15 @@ expect(missingCopy.status).toBe(503)
 - [ ] Show Edit band only to the owner. Prefill the current name, provide Save and Cancel, prevent duplicate submissions and preserve the draft on errors.
 - [ ] Verify the saved name appears in Bands, invitations, the band library, the favourite homepage and upload destinations. Preserve the band ID, favourites, members, demos and existing links.
 - [ ] Run both suites and builds, check owner and member views on desktop and mobile, commit and complete both reviews.
+
+### Task 9h · Edit your musician profile
+
+**Goal** — From Account, add a short About me bio and select the instruments you play. Both fields are optional and private to the account by default.
+
+- [ ] Write failing API and UI tests for existing accounts with no profile, selecting several instruments, custom entries, editing, clearing, cancelling, saving across sign-ins and preventing cross-account access.
+- [ ] Store the bio and instruments on the user record. Read and update only the signed-in account through an authenticated profile endpoint. Validate lengths, trim entries, remove duplicates and reject unrelated fields. Keep these details out of band rosters and shared pages.
+- [ ] Show Edit profile on Account. Offer accessible multi-select options such as guitar, bass, drums, piano, vocals and violin, plus a way to enter an unlisted instrument. Allow removing selections, saving or cancelling. Preserve unsaved edits if saving fails.
+- [ ] Verify keyboard and mobile use, both themes and persistence after signing back in. Run both test suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
