@@ -45,7 +45,7 @@
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
-- [ ] Task 9o — Reply to comments and edit or delete your own via right-click or long-press.
+- [ ] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -570,10 +570,13 @@ expect(missingCopy.status).toBe(503)
 - [ ] Resolve authors by stored account ID on the server. Respect thread access when serving photos and keep private account fields out of responses. Update the listener composer notice to mention profile pictures.
 - [ ] Verify desktop and mobile layouts with two accounts, photo changes and fallback avatars. Run both suites and builds, commit and complete both reviews.
 
-### Task 9o · Reply to comments and manage your own posts
+### Task 9o · React to comments, reply and manage your own posts
 
 - [ ] Write failing API and UI tests for replies, author-only edits and deletion, lost access, version changes and attempts to reply across threads.
 - [ ] Use the Task 9m menu on comments and replies in private band discussions and shared listener threads. Right-click, long-press, the three-dot button and keyboard access must offer the same actions. Preserve normal profile link taps and text selection.
+- [ ] Add an accessible emoji picker to the same right-click and long-press menu for comments and replies. Include quick reactions and a More emojis option. Support the three-dot button and keyboard too.
+- [ ] Show emoji counts beneath the relevant comment and highlight the current user's choices. Selecting the same emoji again removes that reaction. Keep comment reactions separate from song reactions.
+- [ ] Test with two accounts in private and shared threads. Verify counts persist after refresh, repeated requests never double-count, lost access blocks reads and writes, and deleted comments cannot receive reactions.
 - [ ] Offer Reply to anyone who can post in the thread. Show who they are replying to, allow cancellation and group replies with the original comment. Keep replies on the same demo, recording version and audience. Preserve drafts if the mix changes.
 - [ ] Show Edit and Delete only for the signed-in author. Prefill the original text, support Save and Cancel and mark saved changes as edited. Confirm deletion. When replies remain, replace the removed text with a deleted-comment placeholder so other people keep their replies.
 - [ ] Enforce current thread access and authorship on the server for edits and deletion, including direct API calls. Do not grant editing or deletion of other people's comments to band owners or demo creators.
