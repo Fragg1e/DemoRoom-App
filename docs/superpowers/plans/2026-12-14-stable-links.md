@@ -26,7 +26,7 @@
 - [x] Apply compatible dependency fixes surfaced by npm audit. Commits `ef942fc`, `cd28290`. Clean installs, both suites and both builds passed. npm reported zero remaining advisories in the checked dependency sets.
 - [x] Task 3 — Encode listening copies and publish versions atomically. b68fc28, 71cf3c9 and e45e8b4. Both reviews passed. Backend build and 49 tests passed with a disposable replica set.
 - [x] Task 4 — Issue and revoke stable links and manage listener approvals. 5d2d912. Both reviews, backend build and 59 tests passed.
-- [ ] Task 5 — Authorize and serve shared metadata and listening copies.
+- [x] Task 5 — Authorize and serve shared metadata and listening copies. 20d2bdd. Both reviews, 69 backend tests, build and four-account local API pilot passed. Proxy redaction deferred to deployment.
 - [ ] Task 6 — Build the listening page and preserve the sign-in return path.
 - [ ] Task 7 — Add owner sharing controls.
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
@@ -235,7 +235,7 @@ git commit -m "Issue and revoke one link per demo"
 
 **Produces** — GET /api/shared/:token returns {title:string,versionNumber:number,createdAt:string}. GET /api/shared/:token/audio/:versionNumber streams MP3.
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // repeat for metadata, audio and Range
@@ -252,13 +252,13 @@ expect(slice.status).toBe(206)
 expect(denied.status).toBe(404)
 ```
 
-- [ ] Run `npm test` and confirm failure on stream the current mix to approved accounts.
-- [ ] Require authenticateJWT for all shared routes. POST /api/shared/:token/request adds the caller once to pendingIds for an active link, returns 202 and reveals no demo details. Rate limit and deduplicate requests. Test repeat submissions and invalidated links.
-- [ ] Implement resolveShared(token:string,userId:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Check creator, live band membership or listenerIds on each request. Return 403 with only pending:boolean for other accounts. Never grant library access from listenerIds. Use identical 404 responses for missing or revoked access.
-- [ ] Use authenticated HttpClient playback of the separately encoded listening copy from task 3 for the current version only. Never serve original bytes through the shared route. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
-- [ ] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
-- [ ] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in API.
+- [x] Run `npm test` and confirm failure on stream the current mix to approved accounts.
+- [x] Require authenticateJWT for all shared routes. POST /api/shared/:token/request adds the caller once to pendingIds for an active link, returns 202 and reveals no demo details. Rate limit and deduplicate requests. Test repeat submissions and invalidated links.
+- [x] Implement resolveShared(token:string,userId:string) in shared.ts. Validate exactly 43 base64url characters and match the current version by both _id and demoId. Check creator, live band membership or listenerIds on each request. Return 403 with only pending:boolean for other accounts. Never grant library access from listenerIds. Use identical 404 responses for missing or revoked access.
+- [x] Use authenticated HttpClient playback of the separately encoded listening copy from task 3 for the current version only. Never serve original bytes through the shared route. Reject stale version requests and refresh metadata if publication raced the click. Previously loaded bytes can finish playing. Recheck access for all new requests including Range.
+- [x] Set no-store and no-referrer, support byte ranges with Express sendFile and redact token paths at proxy and application. Document the response allowlist.
+- [x] Run `npm test` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in API.
 
 ```sh
 git add src/app.ts src/routes/sharedRoutes.ts src/controllers/shared.ts tests/api.test.ts openapi.json
