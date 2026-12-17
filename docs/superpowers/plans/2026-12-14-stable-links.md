@@ -39,6 +39,7 @@
 - [ ] Task 9f — Let band owners edit the band name.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
+- [ ] Task 9i — Choose instruments on joining and show band lineups and musicians’ band memberships.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -46,7 +47,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9h and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9i and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -500,6 +501,17 @@ expect(missingCopy.status).toBe(503)
 - [ ] Store the bio and instruments on the user record. Read and update only the signed-in account through an authenticated profile endpoint. Validate lengths, trim entries, remove duplicates and reject unrelated fields. Keep these details out of band rosters and shared pages.
 - [ ] Show Edit profile on Account. Offer accessible multi-select options such as guitar, bass, drums, piano, vocals and violin, plus a way to enter an unlisted instrument. Allow removing selections, saving or cancelling. Preserve unsaved edits if saving fails.
 - [ ] Verify keyboard and mobile use, both themes and persistence after signing back in. Run both test suites and builds, commit and complete both reviews.
+
+### Task 9i · Show who plays what in each band
+
+**Goal** — Open a band to see its current lineup. Select a musician to see their bands and the instruments they play in each. A musician can play bass in one band and sing and play guitar in another.
+
+- [ ] Write failing API and UI tests for joining, creating a band, multiple instruments per membership, existing members, editing, profile visibility, leaving, removal and rejoining.
+- [ ] Ask “What do you play in this band?” when accepting an invitation or creating a band. Require at least one selection to complete the action. Suggest instruments from Account, include vocals and allow custom entries. Save the choices with membership atomically. Keep them independent of the private profile list.
+- [ ] Let each member edit their own instruments per band. Prompt existing members to fill in missing instruments without interrupting access. Show “Not specified” until they do. Remove the association when membership ends and ask again on rejoining.
+- [ ] Give every current band member a read-only lineup showing each member and their instruments, including the owner. Keep invitation details and management controls restricted to the owner.
+- [ ] Link each name to a musician view listing current bands and instruments per band. Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
+- [ ] Verify with two bands and three accounts that different instruments appear in the right lineup, visibility updates on removal and private profile details stay private. Check desktop and mobile, run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
