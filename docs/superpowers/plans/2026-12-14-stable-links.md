@@ -46,7 +46,7 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
-- [ ] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data.
+- [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
 ### Resume — 17 December
 
