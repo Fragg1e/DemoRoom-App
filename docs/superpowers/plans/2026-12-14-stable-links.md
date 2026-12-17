@@ -43,6 +43,7 @@
 - [ ] Task 9j — Create and save private single, EP and album drafts.
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
+- [ ] Task 9m — Add right-click menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -50,7 +51,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9l and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9m and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -543,6 +544,17 @@ expect(missingCopy.status).toBe(503)
 - [ ] Offer Spotify and Apple Music as initial preview styles with phone and desktop views. Show the cover at full and thumbnail sizes, artist, title, release type, date, numbered tracks and available durations. Reflect unsaved edits immediately and preserve them when returning to the editor.
 - [ ] Label previews as illustrative mockups. Render locally without connecting to a streaming account, sending files to a service or publishing the release.
 - [ ] Verify a single, EP and album using sample recordings and artwork across both services and sizes. Run both suites and builds, commit and complete both reviews.
+
+### Task 9m · Right-click actions throughout DemoRoom
+
+**Goal** — Right-click an item to see actions for that specific item. Keep ordinary clicks for opening it. Start with bands and reuse the menu across the app.
+
+- [ ] Write failing tests for the selected item, permissions, favourite state, keyboard and touch access, dismissal and focus restoration. Check that opening a menu never navigates or triggers an action.
+- [ ] On band cards offer Open band, Favourite or Remove from favourites, View members and Upload demo. Offer Edit band and Manage members to owners and Leave band to non-owners. Preserve confirmation before leaving.
+- [ ] On demos offer Open, Play and creator actions such as Edit, Upload new version and Share. On recording versions offer Play and Download original for current members. On member cards offer View profile and applicable owner management actions.
+- [ ] On release drafts and tracks offer relevant actions such as Edit release, Preview, Change cover, Choose mix, Move up, Move down and Remove from tracklist. Reuse existing permission checks and handlers. Keep destructive actions separate and confirm consequential changes.
+- [ ] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
+- [ ] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
