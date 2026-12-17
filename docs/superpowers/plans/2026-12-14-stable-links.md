@@ -40,6 +40,9 @@
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
 - [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
+- [ ] Task 9j — Create and save private single, EP and album drafts.
+- [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
+- [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -47,7 +50,7 @@ Mark each task complete after implementation, spec review and code-quality revie
 
 ### Revised execution order, 15 December
 
-After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9i and 10. Run each task through test-first implementation and independent specification and quality reviews.
+After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9l and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
@@ -515,6 +518,29 @@ expect(missingCopy.status).toBe(503)
 - [ ] Test card navigation on desktop and mobile, keyboard access, duplicate names, returning to the lineup, separate management actions and direct profile links after membership removal.
 - [ ] Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
 - [ ] Verify with two bands and three accounts that different instruments appear in the right lineup, visibility updates on removal and private profile details stay private. Check desktop and mobile, run both suites and builds, commit and complete both reviews.
+
+### Task 9j · Create singles, EPs and albums
+
+**Goal** — Start a private release in My demos or a band workspace, save it while incomplete and return to it later.
+
+- [ ] Write failing tests for creating, reopening and editing each release type, empty drafts, workspace isolation and loss of membership.
+- [ ] Add Releases to each workspace. Let the creator set or change the release type, title, artist credit and optional release date. Save drafts without requiring finished tracks or artwork.
+- [ ] Restrict reading to current workspace members and editing to the release creator while still a member. Enforce access on the server. Keep drafts separate from demo sharing links.
+- [ ] Run both suites and builds, commit and complete both reviews.
+
+### Task 9k · Arrange tracks and edit cover art
+
+- [ ] Write failing tests for saving track order, editing titles, missing tracks, artwork changes, rejected files and unauthorised access.
+- [ ] Add demos from the same workspace, choose the mix for each track and allow working titles before recordings exist. Support drag and drop, keyboard and touch-friendly move controls, removal and automatic renumbering. Keep release titles and order separate from source demos. Preserve chosen versions when newer mixes arrive.
+- [ ] Upload, crop, reposition, replace or remove square cover art. Preview the crop before saving. Validate image type, size and dimensions on the server, strip metadata and store artwork privately on persistent storage. Preserve the existing cover if a replacement fails.
+- [ ] Verify saved edits after reopening, restart persistence and unchanged source recordings. Run both suites and builds, commit and complete both reviews.
+
+### Task 9l · Preview releases on streaming services
+
+- [ ] Write failing tests for switching service and screen size, live updates, incomplete releases, long titles, missing art and multi-track ordering.
+- [ ] Offer Spotify and Apple Music as initial preview styles with phone and desktop views. Show the cover at full and thumbnail sizes, artist, title, release type, date, numbered tracks and available durations. Reflect unsaved edits immediately and preserve them when returning to the editor.
+- [ ] Label previews as illustrative mockups. Render locally without connecting to a streaming account, sending files to a service or publishing the release.
+- [ ] Verify a single, EP and album using sample recordings and artwork across both services and sizes. Run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
 
