@@ -28,7 +28,7 @@
 - [x] Task 4 — Issue and revoke stable links and manage listener approvals. 5d2d912. Both reviews, backend build and 59 tests passed.
 - [x] Task 5 — Authorize and serve shared metadata and listening copies. 20d2bdd. Both reviews, 69 backend tests, build and four-account local API pilot passed. Proxy redaction deferred to deployment.
 - [x] Task 6 — Build the listening page and preserve the sign-in return path. d50dcdb and accb9c1. Both reviews, 61 frontend tests, build, phone-width registration, both login routes and uninterrupted v1 to v2 browser checks passed.
-- [ ] Task 7 — Add owner sharing controls.
+- [x] Task 7 — Add owner sharing controls. 654dbad. Both reviews, 66 frontend tests, build and two-session creator and listener walkthrough passed.
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
 - [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
 - [ ] Task 9a — Store version-specific listener comments.
@@ -306,7 +306,7 @@ git commit -m "Build the mobile listening page"
 
 **Produces** — DemoService.share(id:string,method:'GET'|'PUT'|'DELETE'):Observable<{path:string|null}|null>
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // copy twice
@@ -315,11 +315,11 @@ expect(writeText).toHaveBeenLastCalledWith(location.origin + path)
 expect(host.textContent).toContain('Private')
 ```
 
-- [ ] Run `npm test -- --watch=false` and confirm failure on add owner sharing controls.
-- [ ] Render Share only for creator. Read existing state on open. Show pending requests and approved listeners with username and stable account ID. Explain that names may repeat and verify the ID with the friend before approval. Wire Approve and Remove to task 4, refresh the list and test both actions. Explain that removing a grant leaves independent band access intact. Copy the absolute URL with selectable text fallback.
-- [ ] Confirm Stop sharing and clear displayed link only after success. Keep upload on the same demo and refresh displayed version without regenerating the link.
-- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in UI.
+- [x] Run `npm test -- --watch=false` and confirm failure on add owner sharing controls.
+- [x] Render Share only for creator. Read existing state on open. Show pending requests and approved listeners with username and stable account ID. Explain that names may repeat and verify the ID with the friend before approval. Wire Approve and Remove to task 4, refresh the list and test both actions. Explain that removing a grant leaves independent band access intact. Copy the absolute URL with selectable text fallback.
+- [x] Confirm Stop sharing and clear displayed link only after success. Keep upload on the same demo and refresh displayed version without regenerating the link.
+- [x] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in UI.
 
 ```sh
 git add src/app/services/demo.ts src/app/demos/demo-detail/demo-detail.ts src/app/demos/demo-detail/demo-detail.html src/app/demos/demo-detail/demo-detail.spec.ts
