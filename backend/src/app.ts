@@ -8,6 +8,7 @@ import userRoutes from "./routes/userRoutes.js";
 import "dotenv/config";
 import { errorHandler } from "./middleware/errorHandler.js";
 import bandRoutes from "./routes/bandRoutes.js";
+import sharedRoutes from "./routes/sharedRoutes.js";
 import cors from "cors";
 
 const app = express();
@@ -19,6 +20,7 @@ app.get("/", (req, res) => {
     res.send("DemoRoom server is running");
 });
 
+app.use("/api/shared", sharedRoutes);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
 app.use("/api/demos/:id/versions/:versionId/comments", commentRoutes);

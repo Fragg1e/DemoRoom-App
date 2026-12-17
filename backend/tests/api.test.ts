@@ -84,6 +84,7 @@ const otherBandId = "507f1f77bcf86cd799439016";
 const versionId = "507f1f77bcf86cd799439014";
 const audioUrl = `/api/demos/${demoId}/versions/1/audio`;
 
+const sharedRoutes = (await import("../src/routes/sharedRoutes.js")).default;
 const app = express();
 app.use(express.json());
 
@@ -91,6 +92,7 @@ const authService = new AuthService();
 const token = authService.createToken({ sub: userId, email: "owner@example.test" });
 
 app.use("/api/bands", bandRoutes);
+app.use("/api/shared", sharedRoutes);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
 app.use("/api/demos/:id/versions/:versionId/comments", commentRoutes);
@@ -401,6 +403,74 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
         await DemoModel.create(demo);
     });
 
+    describe("Shared playback", () => {
+        afterAll(async () => {
+            await BandModel.deleteOne({ _id: bandId });
+            await DemoVersionModel.deleteMany({});
+        });
+
+        const link = "/api/shared/" + "a".repeat(43);
+        const guest = { Authorization: "Bearer " + authService.createToken({ sub: otherUserId, email: "guest@example.test" }) };
+        const copy = Buffer.from("listening copy only");
+        const version = { demoId, versionNumber: 1, audioPath: "uploads/source.mp3", changeNote: "private" };
+
+        beforeEach(async () => {
+            await DemoVersionModel.deleteMany({});
+            await DemoVersionModel.create({ ...version, _id: versionId });
+            await DemoModel.updateOne({ _id: demoId }, { shareToken: link.split("/").pop(), currentVersionId: versionId });
+            mkdirSync("listening-copies", { recursive: true });
+            writeFileSync("listening-copies/" + versionId + ".mp3", copy);
+        });
+
+        it.each(["metadata", "audio", "range"])("checks access anew for %s", async kind => {
+            const read = () => {
+                const get = request(app).get(kind === "metadata" ? link : link + "/audio/1");
+                return kind === "range" ? get.set("Range", "bytes=0-9") : get;
+            };
+            await read().expect(401).expect("Cache-Control", /no-store/).expect("Referrer-Policy", "no-referrer");
+            await read().set(guest).expect(403, { pending: false });
+            const ask = () => request(app).post(link + "/request").set(guest).expect(202, "");
+            await Promise.all([ask(), ask()]);
+            await request(app).get(listeners).set(owner).expect(200).expect(res => { expect(res.body).toHaveLength(1); });
+            await read().set(guest).expect(403, { pending: true });
+            await request(app).put(listeners + "/" + otherUserId).set(owner).expect(204);
+            const result = await read().set(guest).expect(kind === "range" ? 206 : 200).expect("Cache-Control", /no-store/);
+            if (kind !== "metadata") expect(result.body).toEqual(kind === "range" ? copy.subarray(0, 10) : copy);
+            await request(app).get(audioUrl).set(guest).expect(403);
+            await request(app).delete(listeners + "/" + otherUserId).set(owner).expect(204);
+            await read().set(guest).expect(403, { pending: false });
+            await request(app).delete(share).set(owner).expect(204);
+            await read().set(owner).expect(404);
+            await request(app).post(link + "/request").set(guest).expect(404);
+        });
+
+        it("returns an unsatisfiable range without leaking file paths", async () => {
+            await request(app).get(link + "/audio/1").set(owner).set("Range", "bytes=999-")
+                .expect(416).expect(res => { expect(res.body).toHaveLength(0); }).expect("Content-Range", "bytes */" + copy.length);
+        });
+
+        it("checks live band membership and binds the current version to its demo", async () => {
+            await BandModel.create({ _id: bandId, name: "Group", ownerId: userId, memberIds: [userId, otherUserId] });
+            await request(app).get(link).set(guest).expect(200);
+            await BandModel.updateOne({ _id: bandId }, { $pull: { memberIds: otherUserId } });
+            await request(app).get(link).set(guest).expect(403);
+            const next = await DemoVersionModel.create({ ...version, versionNumber: 2 });
+            await DemoModel.updateOne({ _id: demoId }, { currentVersionId: next._id });
+            const reopened = await request(app).get(link).set(owner).expect(200);
+            expect(reopened.body).toEqual({ title: demo.title, versionNumber: 2, createdAt: expect.any(String) });
+            await request(app).get(link + "/audio/1").set(owner).expect(404);
+            await request(app).get(link + "/audio/2").set(owner).expect(503);
+            await DemoVersionModel.updateOne({ _id: next._id }, { demoId: missingId });
+            await request(app).get(link).set(owner).expect(404);
+        });
+
+        it("limits requests per account across links", async () => {
+            await request(app).post(link + "/request").expect(401);
+            for (let i = 0; i < 10; i++) await request(app).post(link + "/request").set(owner).expect(202);
+            await request(app).post(link + "x/request").set(owner).expect(429);
+            await request(app).post(link + "x/request").set(guest).expect(404);
+        });
+    });
     it("creates an idempotent personal library alongside ordinary bands", async () => {
         const ownerId = new mongoose.Types.ObjectId(userId);
         await BandModel.collection.insertMany(["My demos", "Group"].map(name => ({

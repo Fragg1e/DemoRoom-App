@@ -1,0 +1,68 @@
+import type { RequestHandler } from "express";
+import { BandModel } from "../models/bandModel.js";
+import { DemoModel } from "../models/demoModel.js";
+import { DemoVersionModel } from "../models/demoVersionModel.js";
+import { listeningCopyPath } from "../services/listeningCopy.js";
+import { NotFoundError } from "../utils/apperrors.js";
+
+const unavailable = () => new NotFoundError("Link unavailable");
+
+export async function resolveShared(token: string, userId: string) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
+    const demo = await DemoModel.findOne({ shareToken: token }).select("+listenerIds +pendingIds");
+    if (!demo?.currentVersionId) throw unavailable();
+
+    const version = await DemoVersionModel.findOne({ _id: demo.currentVersionId, demoId: demo._id })
+        .select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
+    if (!version) throw unavailable();
+
+    if (demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId)) ||
+        await BandModel.exists({ _id: demo.bandId, memberIds: userId })) {
+        return { allowed: true as const, demoId: demo._id, title: demo.title, version };
+    }
+    return { allowed: false as const, pending: demo.pendingIds?.some(id => id.equals(userId)) ?? false };
+}
+
+export const getShared: RequestHandler<{ token: string }> = async (req, res) => {
+    const access = await resolveShared(req.params.token, req.user!.sub);
+    if (!access.allowed) return res.status(403).json({ pending: access.pending });
+    const { versionNumber, createdAt } = access.version;
+    return res.json({ title: access.title, versionNumber, createdAt });
+};
+
+export const getSharedAudio: RequestHandler<{ token: string; versionNumber: string }> = async (req, res, next) => {
+    const access = await resolveShared(req.params.token, req.user!.sub);
+    if (!access.allowed) return res.status(403).json({ pending: access.pending });
+    if (req.params.versionNumber !== String(access.version.versionNumber)) throw unavailable();
+
+    res.sendFile(listeningCopyPath(access.version._id.toString()), { root: process.cwd() }, error => {
+        if (!error) return;
+        if (res.headersSent) return next(error);
+        if ("status" in error && error.status === 416) res.status(416).end();
+        else res.status(503).end();
+    });
+};
+
+// Single-host pilot. Each account gets ten submissions per minute across all links.
+const attempts = new Map<string, number>();
+
+export const requestAccess: RequestHandler<{ token: string }> = async (req, res) => {
+    const userId = req.user!.sub;
+    const count = attempts.get(userId) ?? 0;
+    if (count >= 10) return res.status(429).end();
+    if (!count) setTimeout(() => attempts.delete(userId), 60_000).unref();
+    attempts.set(userId, count + 1);
+
+    const shareToken = req.params.token;
+    const access = await resolveShared(shareToken, userId);
+    if (!access.allowed && !access.pending) {
+        const result = await DemoModel.updateOne(
+            { shareToken, listenerIds: { $ne: userId } },
+            { $addToSet: { pendingIds: userId } },
+            { timestamps: false }
+        );
+        // A concurrent approval is harmless. A rotated link is no longer valid.
+        if (!result.matchedCount && !await DemoModel.exists({ shareToken })) throw unavailable();
+    }
+    return res.status(202).end();
+};
