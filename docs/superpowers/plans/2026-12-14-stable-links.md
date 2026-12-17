@@ -27,7 +27,7 @@
 - [x] Task 3 — Encode listening copies and publish versions atomically. b68fc28, 71cf3c9 and e45e8b4. Both reviews passed. Backend build and 49 tests passed with a disposable replica set.
 - [x] Task 4 — Issue and revoke stable links and manage listener approvals. 5d2d912. Both reviews, backend build and 59 tests passed.
 - [x] Task 5 — Authorize and serve shared metadata and listening copies. 20d2bdd. Both reviews, 69 backend tests, build and four-account local API pilot passed. Proxy redaction deferred to deployment.
-- [ ] Task 6 — Build the listening page and preserve the sign-in return path.
+- [x] Task 6 — Build the listening page and preserve the sign-in return path. d50dcdb and accb9c1. Both reviews, 61 frontend tests, build, phone-width registration, both login routes and uninterrupted v1 to v2 browser checks passed.
 - [ ] Task 7 — Add owner sharing controls.
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
 - [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
@@ -273,7 +273,7 @@ git commit -m "Stream the current mix to approved accounts"
 
 **Produces** — Listen component at /s/:token behind a sign-in guard with refresh():void
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 expect(afterLogin.url).toBe(originalSharePath)
@@ -286,12 +286,12 @@ expect(host.textContent).toContain('Play new version')
 expect(host.textContent).toContain('Demo unavailable')
 ```
 
-- [ ] Run `npm test -- --watch=false` and confirm failure on build the mobile listening page.
-- [ ] Preserve only a validated local /s/ path with a 43-character base64url token through login, registration and session expiry. Reject external return URLs. On 403 show Request access or Pending and no player. POST only on user action. Give the signed-in requester their own account ID so they can privately confirm it with the creator. Clear loaded audio on logout or access denial. Keep return paths out of login and registration URLs by carrying them in browser navigation state.
-- [ ] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the authenticated object URL pattern from task 2. Show Demo unavailable on 404 and Retry on network failure.
-- [ ] Offer Play new version on change while playing. Switch only on acceptance or a fresh visit. Add a generic title and no-referrer meta tag.
-- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in UI.
+- [x] Run `npm test -- --watch=false` and confirm failure on build the mobile listening page.
+- [x] Preserve only a validated local /s/ path with a 43-character base64url token through login, registration and session expiry. Reject external return URLs. On 403 show Request access or Pending and no player. POST only on user action. Give the signed-in requester their own account ID so they can privately confirm it with the creator. Clear loaded audio on logout or access denial. Keep return paths out of login and registration URLs by carrying them in browser navigation state.
+- [x] Fetch on open, pageshow and focus. Render title, version, date and native controls. Use the authenticated object URL pattern from task 2. Show Demo unavailable on 404 and Retry on network failure.
+- [x] Offer Play new version on change while playing. Switch only on acceptance or a fresh visit. Add a generic title and no-referrer meta tag.
+- [x] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in UI.
 
 ```sh
 git add src/app/guards/auth.guard.ts src/app/login/login.ts src/app/register/register.ts src/app/services/api-credentials.ts src/app/login/login.spec.ts src/app/app.routes.ts src/app/shared/listen.ts src/app/shared/listen.html src/app/shared/listen.spec.ts src/index.html
