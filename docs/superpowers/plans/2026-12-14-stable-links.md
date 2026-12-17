@@ -32,7 +32,7 @@
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
 - [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
 - [x] Task 9a — Store version-specific listener comments. 0c0c2db. Both reviews, 70 backend tests and build passed. Concurrent sample upload accepted two v1 posts and rejected four stale drafts with 409.
-- [ ] Task 9b — Store song-level reactions.
+- [x] Task 9b — Store song-level reactions. 2720a74. Both reviews, 72 backend tests and build passed. Two approved sample accounts verified persisted reactions and separate v2 thread.
 - [ ] Task 9c — Add feedback to the player and library.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
@@ -407,7 +407,7 @@ expect(created.body.authorName).toBe('Ben')
 
 **Contract** — GET, PUT and DELETE /api/shared/:token/reaction return {counts:{like,fire,applause,mindBlown},mine}. PUT accepts {kind} using one of those keys. mine is a key or null.
 
-- [ ] Test retry, switch, remove, v2 continuity, invalid kinds and revoked access.
+- [x] Test retry, switch, remove, v2 continuity, invalid kinds and revoked access.
 
 ```ts
 expect(repeated.body.counts.like).toBe(1)
@@ -418,9 +418,9 @@ expect(invalid.status).toBe(400)
 expect(revoked.status).toBe(404)
 ```
 
-- [ ] Confirm npm test fails before adding the routes.
-- [ ] Reuse task 5 access checks. Upsert by demoId and session userId with a unique compound index. DELETE removes only the caller’s row. Aggregate counts without exposing other identities. Clean up rows on demo deletion.
-- [ ] Run npm test and npm run build. Confirm both pass and commit as “Store one changeable song reaction per listener”.
+- [x] Confirm npm test fails before adding the routes.
+- [x] Reuse task 5 access checks. Upsert by demoId and session userId with a unique compound index. DELETE removes only the caller’s row. Aggregate counts without exposing other identities. Clean up rows on demo deletion.
+- [x] Run npm test and npm run build. Confirm both pass and commit as “Store one changeable song reaction per listener”.
 
 ### Task 9c · Put feedback below the player
 
