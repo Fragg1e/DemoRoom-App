@@ -3,7 +3,10 @@
 }
 
 .comment {
-  margin-block: 0.5rem;
+  padding: .8rem 1rem;
+  background: var(--background);
+  border-radius: .6rem;
+  margin-block: .5rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

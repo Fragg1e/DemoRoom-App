@@ -1,4 +1,3 @@
-.form-panel {
-  margin-top: 1.5rem;
-  max-width: 40rem;
-}
+main { max-width: 40rem; margin: auto }
+.form-panel { margin-top: 1.5rem }
+button { width: 100%; margin-top: .5rem }

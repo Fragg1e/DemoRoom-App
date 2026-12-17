@@ -25,13 +25,17 @@
   @for (band of bands(); track band._id) {
     <section class="card">
       <div class="row">
-        <h2><a [routerLink]="['/bands', band._id]">{{ band.name }}</a></h2>
+        <h2>
+          <a [routerLink]="['/bands', band._id]">
+            <span class="sleeve" [attr.data-print]="band._id.slice(-1)" aria-hidden="true"></span><span>{{ band.name }}</span>
+          </a>
+        </h2>
         <button class="secondary" [disabled]="pending()" [attr.aria-pressed]="favourite() === band._id"
                 [attr.aria-label]="'Favourite ' + band.name" (click)="toggleFavourite(band._id)">
           {{ favourite() === band._id ? '★ Favourite' : '☆ Favourite' }}
         </button>
         @if (user()?.id === band.ownerId) {
-          <button [disabled]="pending()" [attr.aria-expanded]="managing() === band._id"
+          <button class="secondary" [disabled]="pending()" [attr.aria-expanded]="managing() === band._id"
                   (click)="managing() === band._id ? managing.set(null) : manage(band._id)">Manage members</button>
         } @else {
           <button class="secondary" [disabled]="pending()" (click)="leave(band)">Leave band</button>

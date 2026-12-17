@@ -5,34 +5,46 @@
     <p class="card" role="alert">{{ errorMessage() }}</p>
     <a routerLink="/bands">View bands</a>
   } @else {
-    <header class="library-header">
+    <header class="library-header jacket">
       <div>
         <h1>{{ band()?.personal ? 'My demos' : band()?.name ?? 'All demos' }}</h1>
+      </div>
+      <div class="actions">
+        <a class="button-link" routerLink="/demos/new"
+           [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
+          Upload demo
+        </a>
         @if (band()) { <a routerLink="/all">All demos</a> }
       </div>
-      <a class="button-link" routerLink="/demos/new"
-         [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1}">Upload demo</a>
     </header>
-    <label>Search demos
-      <input type="search" [value]="query()" (input)="query.set($event.target.value)" />
-    </label>
+    <div class="library-tools">
+      <h2>Demos <span>{{ visibleDemos().length }}</span></h2>
+      <label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Search demos" placeholder="Search demos" [value]="query()" (input)="query.set($event.target.value)" />
+      </label>
+    </div>
     <div class="demo-grid">
       @for (demo of visibleDemos(); track demo._id) {
         <a class="card demo-card" [routerLink]="['/demos', demo._id]"
            [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1, library: band()?.personal ? 1 : null}">
-          <h2>{{ demo.title }}</h2>
-          <p class="muted description">{{ demo.description }}</p>
+          <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
+          <div>
+            <h2>{{ demo.title }}</h2>
+            @if (demo.description) { <p class="muted description">{{ demo.description }}</p> }
+          </div>
           <p class="muted details">
             <span>{{ demo.currentVersionNumber ? 'Version ' + demo.currentVersionNumber : 'No version' }}</span>
             <time [attr.datetime]="demo.updatedAt">{{ demo.updatedAt | date:'mediumDate' }}</time>
-            <span>{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
             @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
             @if (demo.key) { <span>Key {{ demo.key }}</span> }
           </p>
-          <span class="open-link" aria-hidden="true">Open demo →</span>
+          <span class="sharing" [class.shared]="demo.shared">{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </a>
       } @empty {
-        <p role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p>
+        <p class="empty" role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p>
       }
     </div>
   }

@@ -1,0 +1,62 @@
+/* A printed jacket with a cutout for the vinyl. */
+.jacket {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: clamp(1.4rem, 4vw, 3rem);
+  padding-right: 47%;
+  background: #232329;
+  color: #fff9ee;
+}
+.jacket::before, .auth::before {
+  content: "";
+  background: #ff6137 url('./pressing.svg') center / cover no-repeat;
+}
+.jacket::before {
+  position: absolute;
+  inset: 0 0 0 53%;
+  clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);
+  z-index: -1;
+}
+.jacket .muted { color: #d3ced2 }
+.jacket :focus-visible { outline-color: #ffbe9d }
+.auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 57rem;
+  margin: clamp(0rem, 5vh, 3rem) auto;
+  border-radius: 1.3rem;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.auth::before { background-position: 70% center }
+.auth section { padding: clamp(1.35rem, 4vw, 3.25rem); min-width: 0 }
+.auth h1 { font-size: 2.4rem }
+.auth button { width: 100%; margin-bottom: 1rem }
+.auth p { margin: .35rem 0 1rem }
+.auth #password-hint { margin-top: -.5rem; color: var(--muted) }
+.sleeve {
+  width: 4.5rem;
+  aspect-ratio: 1;
+  border-radius: .45rem;
+  background: url('./pressing.svg') 65% center / cover;
+}
+.sleeve:is([data-print="2"], [data-print="7"], [data-print="c"], [data-print="f"]) {
+  background: repeating-radial-gradient(circle at 20% 80%, #b4e1ce 0 5%, #133935 6% 10%);
+}
+.sleeve:is([data-print="3"], [data-print="8"], [data-print="d"], [data-print="0"]) {
+  background: radial-gradient(circle at 68% 32%, #ffc874 0 19%, transparent 20%),
+    repeating-linear-gradient(135deg, #343275 0 8%, #a9a4f5 9% 16%);
+}
+.sleeve:is([data-print="4"], [data-print="6"], [data-print="9"], [data-print="a"]) {
+  background: repeating-radial-gradient(ellipse at 50% 0, #241f22 0 10%, #ffc467 11% 22%, #fc5847 23% 32%);
+}
+@media (max-width: 42rem) {
+  .auth { grid-template-columns: 100%; margin: auto }
+  .auth::before { height: 8rem }
+  .jacket { padding-right: 25% }
+  .jacket::before { left: 76%; background-position: 35% center }
+  .sleeve { width: 3.4rem }
+}

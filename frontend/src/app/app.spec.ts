@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { AuthService } from './services/auth';
+import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 
 describe('App', () => {
@@ -24,6 +25,19 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.home-link')?.textContent).toContain('DemoRoom');
+  });
+
+  it('identifies only the selected navigation link', async () => {
+    TestBed.overrideProvider(AuthService, { useValue: { currentUser: () => ({ username: 'Alice' }) } });
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'bands', children: [] }]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/bands');
+    await fixture.whenStable();
+    const links = fixture.nativeElement.querySelectorAll('nav [aria-current="page"]');
+    expect(links.length).toBe(1);
+    expect(links[0].textContent).toContain('Bands');
   });
 
   it('starts in dark mode and switches between themes', async () => {

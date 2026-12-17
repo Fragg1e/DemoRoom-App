@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 360" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <pattern id="lines" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <rect width="4" height="9" fill="#141418"/>
+    </pattern>
+    <linearGradient id="shine" x1="0" x2="1" y1="0" y2=".6">
+      <stop stop-color="#161317"/>
+      <stop offset=".45" stop-color="#18171c"/>
+      <stop offset=".55" stop-color="#464148"/>
+      <stop offset=".7" stop-color="#0e0e13"/>
+      <stop offset="1" stop-color="#171619"/>
+    </linearGradient>
+    <g id="grooves" stroke="white" opacity=".22" fill="none" stroke-width=".8">
+      <circle r="80"/><circle r="84"/><circle r="88"/><circle r="92"/><circle r="96"/>
+    </g>
+  </defs>
+  <rect width="540" height="360" fill="#ff6137"/>
+  <path d="M0 130 175 0H0Z" fill="#ffad61"/>
+  <circle cx="44" cy="279" r="151" fill="#ffdbad"/>
+  <circle cx="44" cy="279" r="115" fill="url(#lines)"/>
+  <path d="M118 360 343 0h117L235 360Z" fill="#ed3524"/>
+  <g transform="translate(369 154)">
+    <circle r="211" fill="#141419"/>
+    <circle r="206" fill="url(#shine)"/>
+    <use href="#grooves"/>
+    <use href="#grooves" transform="scale(1.25)"/>
+    <use href="#grooves" transform="scale(1.57)"/>
+    <use href="#grooves" transform="scale(1.95)"/>
+    <circle r="198" stroke="#958d81" stroke-width=".7" fill="none"/>
+    <circle r="69" fill="#ff6738"/>
+    <path d="M-59 35a69 69 0 0 1 118-70Z" fill="#ffca7e"/>
+    <circle r="18" stroke="#171519" fill="none"/>
+    <circle r="6" fill="#171519"/>
+  </g>
+  <path d="M385 360 540 111v249Z" fill="#ff492b"/>
+  <path d="M428 360 540 180v180Z" fill="url(#lines)"/>
+  <rect width="540" height="360" filter="url(#grain)" opacity=".23"/>
+</svg>

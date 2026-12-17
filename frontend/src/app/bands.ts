@@ -9,14 +9,7 @@ import { BandService, Roster } from './services/band';
 @Component({
   imports: [RouterLink],
   templateUrl: './bands.html',
-  styles: `
-    main, section { display: grid; gap: 1rem; overflow-wrap: anywhere }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem }
-    .row > :first-child { flex: 1 1 12rem; margin: 0; min-width: 0 }
-    form.row { align-items: baseline }
-    button.secondary { background: transparent; color: var(--link); border-color: var(--border) }
-    button.secondary:hover:not(:disabled) { color: var(--action-text) }
-  `,
+  styleUrl: './bands.css',
 })
 export class Bands {
   api = inject(BandService);

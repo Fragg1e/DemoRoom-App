@@ -9,67 +9,69 @@ import { AuthService } from '../services/auth';
   selector: 'app-register',
   imports: [FormsModule, RouterLink, MatFormFieldModule, MatInputModule],
   template: `
-    <main class="account-page">
-      <h1>Create an account</h1>
+    <main class="auth">
+      <section>
+        <h1>Create an account</h1>
 
-      <form class="form-panel" #registerForm="ngForm" (ngSubmit)="submit()">
-        <mat-form-field appearance="outline">
-          <mat-label>Username</mat-label>
-          <input
-            matInput
-            id="register-username"
-            name="username"
-            autocomplete="nickname"
-            [(ngModel)]="username"
-            required
-            maxlength="100"
-          />
-        </mat-form-field>
+        <form #registerForm="ngForm" (ngSubmit)="submit()">
+          <mat-form-field appearance="outline">
+            <mat-label>Username</mat-label>
+            <input
+              matInput
+              id="register-username"
+              name="username"
+              autocomplete="nickname"
+              [(ngModel)]="username"
+              required
+              maxlength="100"
+            />
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Email</mat-label>
-          <input
-            matInput
-            id="register-email"
-            name="email"
-            type="email"
-            autocomplete="username"
-            [(ngModel)]="email"
-            required
-            email
-          />
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Email</mat-label>
+            <input
+              matInput
+              id="register-email"
+              name="email"
+              type="email"
+              autocomplete="username"
+              [(ngModel)]="email"
+              required
+              email
+            />
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Password</mat-label>
-          <input
-            matInput
-            id="register-password"
-            name="password"
-            type="password"
-            autocomplete="new-password"
-            aria-describedby="password-hint"
-            [(ngModel)]="password"
-            required
-            minlength="15"
-            maxlength="256"
-          />
-        </mat-form-field>
-        <p id="password-hint">Use at least 15 characters.</p>
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input
+              matInput
+              id="register-password"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              aria-describedby="password-hint"
+              [(ngModel)]="password"
+              required
+              minlength="15"
+              maxlength="256"
+            />
+          </mat-form-field>
+          <p id="password-hint">Use at least 15 characters.</p>
 
-        <button
-          type="submit"
-          [disabled]="registerForm.invalid || !username.trim() || submitting()"
-        >
-          {{ submitting() ? 'Creating account…' : 'Create account' }}
-        </button>
+          <button
+            type="submit"
+            [disabled]="registerForm.invalid || !username.trim() || submitting()"
+          >
+            {{ submitting() ? 'Creating account…' : 'Create account' }}
+          </button>
 
-        @if (errorMessage()) {
-          <p role="alert">{{ errorMessage() }}</p>
-        }
-      </form>
+          @if (errorMessage()) {
+            <p role="alert">{{ errorMessage() }}</p>
+          }
+        </form>
 
-      <a routerLink="/login" class="login-link">Back to login</a>
+        <a routerLink="/login" class="login-link">Back to login</a>
+      </section>
     </main>
   `,
 })
