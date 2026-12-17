@@ -1,3 +1,4 @@
+import { ReactionModel, type ReactionKind } from "../models/reactionModel.js";
 import mongoose, { type ClientSession } from "mongoose";
 import { CommentService } from "../services/commentService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
@@ -103,4 +104,32 @@ export const listenerHistory: RequestHandler<{ id: string; versionId: string }> 
     const version = await new DemoVersionService().getVersionById(req.params.id, Number(req.params.versionId));
     if (!version) throw new NotFoundError("Version not found");
     return res.json(await comments.listenerComments(version._id));
+};
+
+export const sharedReaction: RequestHandler<{ token: string }> = async (req, res) => {
+    const userId = new mongoose.Types.ObjectId(req.user!.sub);
+    const result = await mongoose.connection.transaction(async session => {
+        const access = await resolveShared(req.params.token, req.user!.sub, session);
+        if (!access.allowed) return access;
+        const { demoId } = access;
+        if (req.method === "PUT" || req.method === "DELETE") {
+            // Serialize with revocation and demo deletion, without reordering the library.
+            await DemoModel.updateOne({ _id: demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+            if (req.method === "PUT") {
+                await ReactionModel.updateOne({ demoId, userId }, { $set: { kind: req.body.kind } }, { upsert: true, session });
+            } else {
+                await ReactionModel.deleteOne({ demoId, userId }, { session });
+            }
+        }
+
+        const groups = await ReactionModel.aggregate<{ _id: ReactionKind; count: number; mine: boolean }>([
+            { $match: { demoId } },
+            { $group: { _id: "$kind", count: { $sum: 1 }, mine: { $max: { $eq: ["$userId", userId] } } } }
+        ]).session(session);
+        const counts = { like: 0, fire: 0, applause: 0, mindBlown: 0 };
+        for (const group of groups) counts[group._id] = group.count;
+        return { allowed: true as const, counts, mine: groups.find(group => group.mine)?._id ?? null };
+    });
+    if (!result.allowed) return res.status(403).json({ pending: result.pending });
+    return res.json({ counts: result.counts, mine: result.mine });
 };

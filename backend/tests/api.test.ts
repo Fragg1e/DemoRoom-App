@@ -422,6 +422,45 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             writeFileSync("listening-copies/" + versionId + ".mp3", copy);
         });
 
+        it("keeps one reaction per account through retries, changes and new mixes", async () => {
+            const url = link + "/reaction";
+            const counts = { like: 0, fire: 0, applause: 0, mindBlown: 0 };
+            await DemoModel.updateOne({ _id: demoId }, { listenerIds: [otherUserId] });
+            await request(app).get(url).set(guest).expect(200, { counts, mine: null });
+            const put = (kind: string) => request(app).put(url).set(guest).send({ kind });
+            await put("invalid").expect(400);
+            await request(app).put(url).set(guest).send({ kind: "fire", userId }).expect(400);
+            await Promise.all([put("like").expect(200), put("like").expect(200)]);
+            await put("like").expect(200, { counts: { ...counts, like: 1 }, mine: "like" });
+            const switched = { counts: { ...counts, fire: 1 }, mine: "fire" };
+            await put("fire").expect(200, switched);
+            const second = await DemoVersionModel.create({ ...version, versionNumber: 2 });
+            await DemoModel.updateOne({ _id: demoId }, { currentVersionId: second._id });
+            await request(app).get(url).set(guest).expect(200, switched);
+            await request(app).get(url).set(owner).expect(200, { ...switched, mine: null });
+            await request(app).put(url).set(owner).send({ kind: "fire" })
+                .expect(200, { counts: { ...counts, fire: 2 }, mine: "fire" });
+            await request(app).delete(url).set(guest).expect(200, { ...switched, mine: null });
+            await request(app).get(url).set(owner).expect(200, switched);
+
+            const { DemoService } = await vi.importActual<typeof import("../src/services/demoService.js")>("../src/services/demoService.js");
+            await new DemoService().deleteDemo(demoId);
+            expect(await mongoose.connection.collection("reactions").countDocuments()).toBe(0);
+        });
+
+        it("checks authorisation on every reaction request", async () => {
+            const url = link + "/reaction";
+            for (const method of ["get", "put", "delete"] as const) {
+                const call = () => method === "put" ? request(app).put(url).send({ kind: "applause" }) : request(app)[method](url);
+                await call().expect(401);
+                await call().set(guest).expect(403, { pending: false });
+            }
+            await DemoModel.updateOne({ _id: demoId }, { $unset: { shareToken: 1 } });
+            await request(app).get(url).set(owner).expect(404);
+            await request(app).put(url).set(owner).send({ kind: "mindBlown" }).expect(404);
+            await request(app).delete(url).set(owner).expect(404);
+        });
+
         it("keeps listener feedback separate, authorised and tied to the current mix", async () => {
             const { CommentModel } = await import("../src/models/commentModel.js");
             const { CommentService } = await vi.importActual<typeof import("../src/services/commentService.js")>("../src/services/commentService.js");

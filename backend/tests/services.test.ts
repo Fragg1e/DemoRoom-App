@@ -3,6 +3,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import { DemoModel } from "../src/models/demoModel.js";
 import { DemoVersionModel } from "../src/models/demoVersionModel.js";
 import { CommentModel } from "../src/models/commentModel.js";
+import { ReactionModel } from "../src/models/reactionModel.js";
 import { unlink } from "node:fs/promises";
 import { DemoVersionService } from "../src/services/demoVersionService.js";
 import { DemoService } from "../src/services/demoService.js";
@@ -134,9 +135,11 @@ describe("Demo services", () => {
         vi.spyOn(DemoModel, "findOneAndDelete").mockResolvedValue(demo);
         vi.spyOn(DemoVersionModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
         vi.spyOn(CommentModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
+        vi.spyOn(ReactionModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
 
         expect(await demoService.deleteDemo(demoId)).toBe(true);
         expect(CommentModel.deleteMany).toHaveBeenCalledWith({ versionId: { $in: [versionId] } }, { session });
+        expect(ReactionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
         expect(DemoVersionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
         expect(DemoModel.findOneAndDelete).toHaveBeenCalledWith({ _id: demoId }, { session });
         expect(removeListeningCopy).toHaveBeenCalledWith(versionId.toString());

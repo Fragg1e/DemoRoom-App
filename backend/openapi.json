@@ -2927,6 +2927,134 @@
           }
         ]
       }
+    },
+    "/api/shared/{token}/reaction": {
+      "parameters": [
+        {
+          "name": "token",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read song reaction totals and your choice",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current totals and your choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongReactions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Access required"
+          },
+          "404": {
+            "description": "Link unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set or replace your reaction across all versions",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current totals and your choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongReactions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reaction"
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Access required"
+          },
+          "404": {
+            "description": "Link unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "like",
+                      "fire",
+                      "applause",
+                      "mindBlown"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove your song reaction",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current totals and your choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongReactions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Access required"
+          },
+          "404": {
+            "description": "Link unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3486,6 +3614,53 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SongReactions": {
+        "type": "object",
+        "required": [
+          "counts",
+          "mine"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "required": [
+              "like",
+              "fire",
+              "applause",
+              "mindBlown"
+            ],
+            "properties": {
+              "like": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fire": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "applause": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mindBlown": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "mine": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "like",
+              "fire",
+              "applause",
+              "mindBlown",
+              null
+            ]
           }
         }
       }

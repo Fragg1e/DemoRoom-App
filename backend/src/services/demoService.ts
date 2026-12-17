@@ -1,3 +1,4 @@
+import { ReactionModel } from "../models/reactionModel.js";
 import mongoose from "mongoose";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
@@ -40,6 +41,7 @@ export class DemoService {
             const versions = await DemoVersionModel.find({ demoId: id }).session(session);
             const versionIds = versions.map(version => version._id);
 
+            await ReactionModel.deleteMany({ demoId: id }, { session });
             await CommentModel.deleteMany({ versionId: { $in: versionIds } }, { session });
             await DemoVersionModel.deleteMany({ demoId: id }, { session });
             candidates = versions.map(({ id, audioPath }) => ({ id, audioPath }));

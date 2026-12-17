@@ -1,8 +1,9 @@
+import { reactionSchema } from "../models/reactionModel.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { createCommentSchema } from "../models/commentModel.js";
 import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
-import { sharedComments, postSharedComment, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
+import { sharedReaction, sharedComments, postSharedComment, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -11,6 +12,10 @@ router.use((_req, res, next) => {
 }, authenticateJWT);
 
 router.get("/:token", getShared);
+router.route("/:token/reaction")
+    .get(sharedReaction)
+    .put(validate(reactionSchema), sharedReaction)
+    .delete(sharedReaction);
 router.get("/:token/audio/:versionNumber", getSharedAudio);
 router.get("/:token/versions/:versionNumber/comments", sharedComments);
 router.post("/:token/versions/:versionNumber/comments", validate(createCommentSchema), postSharedComment);
