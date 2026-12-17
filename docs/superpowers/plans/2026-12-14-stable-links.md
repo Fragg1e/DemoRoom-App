@@ -39,7 +39,7 @@
 - [ ] Task 9f — Let band owners edit the band name.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
-- [ ] Task 9i — Choose instruments on joining and show band lineups and musicians’ band memberships.
+- [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
@@ -510,7 +510,10 @@ expect(missingCopy.status).toBe(503)
 - [ ] Ask “What do you play in this band?” when accepting an invitation or creating a band. Require at least one selection to complete the action. Suggest instruments from Account, include vocals and allow custom entries. Save the choices with membership atomically. Keep them independent of the private profile list.
 - [ ] Let each member edit their own instruments per band. Prompt existing members to fill in missing instruments without interrupting access. Show “Not specified” until they do. Remove the association when membership ends and ask again on rejoining.
 - [ ] Give every current band member a read-only lineup showing each member and their instruments, including the owner. Keep invitation details and management controls restricted to the owner.
-- [ ] Link each name to a musician view listing current bands and instruments per band. Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
+- [ ] Make each current member card, including the owner’s, a full-card link to that musician’s profile. Support click, tap and keyboard activation with visible focus. Keep management buttons separate so they never open the profile. Provide a way back to the band lineup.
+- [ ] Show the selected musician’s display name, instruments in this band, visible memberships and instruments per band. Include their bio and general instruments only if they choose to share them with bandmates. Keep email, account settings and private fields off other members’ views. Use a stable account identifier so duplicate names open the right profile.
+- [ ] Test card navigation on desktop and mobile, keyboard access, duplicate names, returning to the lineup, separate management actions and direct profile links after membership removal.
+- [ ] Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
 - [ ] Verify with two bands and three accounts that different instruments appear in the right lineup, visibility updates on removal and private profile details stay private. Check desktop and mobile, run both suites and builds, commit and complete both reviews.
 
 ### Task 10 · Package a persistent single-host deployment
