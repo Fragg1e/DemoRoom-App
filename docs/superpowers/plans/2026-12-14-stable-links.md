@@ -30,7 +30,7 @@
 - [ ] Task 6 — Build the listening page and preserve the sign-in return path.
 - [ ] Task 7 — Add owner sharing controls.
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
-- [ ] Task 9 — Default uploads to the personal workspace.
+- [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
 - [ ] Task 9a — Store version-specific listener comments.
 - [ ] Task 9b — Store song-level reactions.
 - [ ] Task 9c — Add feedback to the player and library.
@@ -45,14 +45,12 @@ Mark each task complete after implementation, spec review and code-quality revie
 After Task 4, implement Task 8 and the account and band features below before Task 9. Then resume Tasks 5–7, 9a–9d and 10. Run each task through test-first implementation and independent specification and quality reviews.
 
 - [x] Account and band API. Persist the favourite per account. Restrict selection to current band memberships. Support invitations by account ID, acceptance, decline, leaving and owner removal. Protect personal spaces and the owner's membership. Clear stale favourites. 1e134a0. Both reviews, 63 backend tests and build passed.
-- [ ] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
+- [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [ ] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data.
 
-### Paused checkpoint — 15 December, account and bands UI
+### Resume — 17 December
 
-Tasks 1–4, 8 and the band management API passed both reviews. Task 9 and the account and bands screens are **in progress**. This checkpoint includes the interrupted Angular changes. A preview build succeeded during implementation. The current UI still needs tests, both review stages and browser verification. The local preview on port 4317 used the earlier UI. The updated build has not been published to the preview.
-
-Resume by inspecting the checkpoint diff against aaf6e0b. Finish and test Account, invitations, membership management, favourite selection and fallback, band-specific demo lists, back navigation and uploads. The signed-in sample account has Home studio selected. Then polish the visual design, verify desktop and phone layouts, update the local preview, and resume the remaining sharing, feedback, downloads and deployment tasks. Use sample audio and a disposable replica set. No paid hosting without approval.
+Task 9 and account UI approved. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -363,7 +361,7 @@ git commit -m "Create a personal library"
 
 **Produces** — BandService.personal():Observable<Band> and DemoList.visibleDemos computed signal
 
-- [ ] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
+- [x] Add these Vitest cases to the listed tests. Use the existing mocks and fixtures. Each line gives the case name and core assertion.
 
 ```ts
 // no band setup
@@ -372,11 +370,11 @@ expect(formData.get('bandId')).toBe(personalId)
 expect(component.visibleDemos().map(d=>d.title)).toEqual(['Bass mix'])
 ```
 
-- [ ] Run `npm test -- --watch=false` and confirm failure on make solo uploads the default.
-- [ ] Default upload to the personal band with an optional existing band selector. Show My demos and Upload demo when empty.
-- [ ] Filter titles case-insensitively and sort updatedAt descending. Display version, date and sharing state on every row.
-- [ ] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
-- [ ] Commit in UI.
+- [x] Run `npm test -- --watch=false` and confirm failure on make solo uploads the default.
+- [x] Default upload to the personal band with an optional existing band selector. Show My demos and Upload demo when empty.
+- [x] Filter titles case-insensitively and sort updatedAt descending. Display version, date and sharing state on every row.
+- [x] Run `npm test -- --watch=false` and `npm run build`. Expect zero failures and a successful build.
+- [x] Commit in UI.
 
 ```sh
 git add src/app/services/band.ts src/app/models/demo.ts src/app/demos/demo-create/demo-create.ts src/app/demos/demo-create/demo-create.html src/app/demos/demo-list/demo-list.ts src/app/demos/demo-list/demo-list.html src/app/demos/demo-list/demo-list.spec.ts src/app/demos/demo-create/demo-create.spec.ts
