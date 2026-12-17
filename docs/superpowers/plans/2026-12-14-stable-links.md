@@ -31,7 +31,7 @@
 - [x] Task 7 — Add owner sharing controls. 654dbad. Both reviews, 66 frontend tests, build and two-session creator and listener walkthrough passed.
 - [x] Task 8 — Create personal workspaces. 894a377. Spec and quality approved. Backend build and 62 tests passed.
 - [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
-- [ ] Task 9a — Store version-specific listener comments.
+- [x] Task 9a — Store version-specific listener comments. 0c0c2db. Both reviews, 70 backend tests and build passed. Concurrent sample upload accepted two v1 posts and rejected four stale drafts with 409.
 - [ ] Task 9b — Store song-level reactions.
 - [ ] Task 9c — Add feedback to the player and library.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
@@ -387,7 +387,7 @@ git commit -m "Make solo uploads the default"
 
 **Contract** — GET and POST /api/shared/:token/versions/:versionNumber/comments return a list or one item with id, authorName, text and createdAt. POST accepts only text. Apply task 5 authorisation on every call. Serialize comment publication against updates to the current version so a draft cannot be accepted for a stale version.
 
-- [ ] In tests/api.test.ts cover legacy notes, a stale draft, denied reads and writes, and author identity from the session.
+- [x] In tests/api.test.ts cover legacy notes, a stale draft, denied reads and writes, and author identity from the session.
 
 ```ts
 expect(shared.body.map((c: {text:string}) => c.text)).toEqual(['Great chorus'])
@@ -396,10 +396,10 @@ expect(removed.status).toBe(403)
 expect(created.body.authorName).toBe('Ben')
 ```
 
-- [ ] Run npm test in backend and confirm missing routes fail.
-- [ ] Add audience enum band or listeners. Default missing values and all ordinary comment writes to band. Filter ordinary reads to band or missing. Reject client-supplied audience and author. Use existing trimmed 1–5000 character validation.
-- [ ] Resolve the current version under the authorised demo. Return 409 on mismatch. Store audience listeners and authenticated user ID. Project username only from user records. Add member-only GET /api/demos/:id/versions/:versionId/listener-comments in src/routes/versionRoutes.ts for historical listener threads. Use the existing version-number lookup scoped to demo.
-- [ ] Run npm test and npm run build. Confirm both pass and commit as “Separate listener feedback from private band notes”.
+- [x] Run npm test in backend and confirm missing routes fail.
+- [x] Add audience enum band or listeners. Default missing values and all ordinary comment writes to band. Filter ordinary reads to band or missing. Reject client-supplied audience and author. Use existing trimmed 1–5000 character validation.
+- [x] Resolve the current version under the authorised demo. Return 409 on mismatch. Store audience listeners and authenticated user ID. Project username only from user records. Add member-only GET /api/demos/:id/versions/:versionId/listener-comments in src/routes/versionRoutes.ts for historical listener threads. Use the existing version-number lookup scoped to demo.
+- [x] Run npm test and npm run build. Confirm both pass and commit as “Separate listener feedback from private band notes”.
 
 ### Task 9b · Record one reaction per account and song
 
