@@ -9,7 +9,19 @@
     <header class="demo-header jacket">
       <h1>{{ selectedDemo.title }}</h1>
       <p class="muted">{{ selectedDemo.description }}</p>
+      @if (canEditDemo()) {
+        <button type="button" [attr.aria-expanded]="sharing()" (click)="sharing.set(!sharing())">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/>
+          </svg>
+          {{ sharing() ? 'Close sharing' : 'Share' }}
+        </button>
+      }
     </header>
+
+    @if (canEditDemo() && sharing()) {
+      <app-demo-share [demoId]="selectedDemo._id" />
+    }
 
     <app-demo-versions [demoId]="selectedDemo._id">
       @if (canEditDemo()) {

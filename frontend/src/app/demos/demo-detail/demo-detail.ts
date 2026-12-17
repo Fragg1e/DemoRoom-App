@@ -5,12 +5,13 @@ import { distinctUntilChanged, map, Subscription } from 'rxjs';
 import { DemoService } from '../../services/demo';
 import { Demo } from '../../models/demo';
 import { AuthService } from '../../services/auth';
+import { DemoShare } from './demo-share';
 import { DemoVersions } from '../demo-versions/demo-versions';
 
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, DemoVersions],
+  imports: [RouterLink, ReactiveFormsModule, DemoVersions, DemoShare],
   selector: 'app-demo-detail',
   styleUrl: './demo-detail.css',
   templateUrl: './demo-detail.html',
@@ -42,6 +43,7 @@ export class DemoDetail {
   loading = signal<boolean>(true);
   errorMessage = signal<string | null>(null);
 
+  protected readonly sharing = signal(false);
   saving = signal<boolean>(false);
 
   saveMessage = signal<string | null>(null);
@@ -124,6 +126,7 @@ export class DemoDetail {
       distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((demoId) => {
+      this.sharing.set(false);
       this.requests.unsubscribe();
       this.requests = new Subscription();
       this.demo.set(null);

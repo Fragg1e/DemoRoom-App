@@ -128,4 +128,114 @@ describe('DemoDetail', () => {
     harness.detectChanges();
     http.expectOne(`${demosUrl}/def/versions`).flush([]);
   });
+  describe('owner sharing', () => {
+    const url = `${demosUrl}/abc/share`;
+    const path = '/s/' + 'a'.repeat(43);
+    const host = () => harness.routeNativeElement!;
+    function button(label: string) {
+      harness.detectChanges();
+      return Array.from(host().querySelectorAll('button')).find(b => b.textContent.trim() === label);
+    }
+
+    beforeEach(() => {
+      http.expectOne(`${demosUrl}/abc/versions`).flush([]);
+      button('Share')!.click();
+      harness.detectChanges();
+    });
+
+    function openActive() {
+      http.expectOne({ method: 'GET', url }).flush({ path });
+      return http.expectOne(url + '/listeners');
+    }
+
+    it('enables once, copies twice and keeps the link through a new upload', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      http.expectOne({ method: 'GET', url }).flush({ path: null });
+      button('Enable sharing')!.click();
+      http.expectOne({ method: 'PUT', url }).flush({ path });
+      http.expectOne(url + '/listeners').flush([]);
+      button('Copy link')!.click();
+      await Promise.resolve();
+      const file = host().querySelector<HTMLInputElement>('input[type=file]')!;
+      Object.defineProperty(file, 'files', { value: [new File(['sample'], 'mix.mp3')] });
+      host().querySelector<HTMLTextAreaElement>('.upload-panel textarea')!.value = 'New mix';
+      button('Upload version')!.click();
+      http.expectOne({ method: 'POST', url: demosUrl + '/abc/versions' })
+        .flush({ _id: 'take2', versionNumber: 2 });
+      button('Copy link')!.click();
+      http.expectOne(demosUrl + '/abc/versions/2/comments').flush([]);
+      expect(host().textContent).toContain('Version 2');
+      expect(writeText).toHaveBeenCalledTimes(2);
+      expect(writeText).toHaveBeenLastCalledWith(location.origin + path);
+    });
+
+    it('selects the URL when clipboard access fails and clears it only on successful revoke', async () => {
+      vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) } });
+      openActive().flush([]);
+      button('Copy link')!.click();
+      await Promise.resolve();
+      const link = host().querySelector<HTMLInputElement>('input[readonly]')!;
+      expect(link.value).toBe(location.origin + path);
+      expect(link.selectionEnd).toBe(link.value.length);
+      expect(link.selectionStart).toBe(0);
+      vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+      button('Stop sharing')!.click();
+      http.expectNone(url);
+      button('Stop sharing')!.click();
+      http.expectOne({ method: 'DELETE', url }).flush(null, { status: 500, statusText: 'Error' });
+      harness.detectChanges();
+      expect(host().contains(link)).toBe(true);
+      button('Stop sharing')!.click();
+      http.expectOne({ method: 'DELETE', url }).flush(null);
+      harness.detectChanges();
+      expect(host().textContent).toContain('Private');
+      expect(host().contains(link)).toBe(false);
+    });
+
+    it('refreshes requests, approves by ID and removes an approved listener', () => {
+      const user = { id: 'account-17', username: 'River' };
+      openActive().flush([]);
+      button('Refresh')!.click();
+      openActive().flush([{ ...user, status: 'pending' }]);
+      button('Approve')!.click();
+      expect(host().textContent).toContain(user.username);
+      expect(host().textContent).toContain(user.id);
+      expect(button('Approve')?.disabled).toBe(true);
+      const listener = url + '/listeners/' + user.id;
+      http.expectOne({ method: 'PUT', url: listener }).flush(null);
+      http.expectOne(url + '/listeners').flush([{ ...user, status: 'approved' }]);
+      expect(button('Approve')).toBeUndefined();
+      expect(host().textContent).toContain('Approved');
+      button('Remove')!.click();
+      http.expectOne({ method: 'DELETE', url: listener }).flush(null);
+      http.expectOne(url + '/listeners').flush([]);
+      harness.detectChanges();
+      expect(host().textContent).not.toContain(user.id);
+    });
+
+    it('clears stale actions when the list fails after approval and allows a refresh', () => {
+      const user = { id: 'guest', username: 'River' };
+      openActive().flush([{ ...user, status: 'pending' }]);
+      button('Approve')!.click();
+      http.expectOne(url + '/listeners/guest').flush(null);
+      http.expectOne(url + '/listeners').flush(null, { status: 500, statusText: 'Error' });
+      expect(button('Approve')).toBeUndefined();
+      expect(host().querySelector('[role=alert]')?.textContent).toContain('Refresh');
+      button('Refresh')!.click();
+      openActive().flush([{ ...user, status: 'approved' }]);
+      expect(button('Remove')).toBeDefined();
+      expect(host().querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('cancels listener reads on navigation and hides sharing from non-creators', async () => {
+      const pending = openActive();
+      await harness.navigateByUrl('/demos/def', DemoDetail);
+      expect(pending.cancelled).toBe(true);
+      http.expectOne(demosUrl + '/def').flush({ ...firstDemo, _id: 'def', userId: 'other' });
+      expect(button('Share')).toBeUndefined();
+      http.expectOne(demosUrl + '/def/versions').flush([]);
+      expect(host().querySelector('input[readonly]')).toBeNull();
+    });
+  });
 });

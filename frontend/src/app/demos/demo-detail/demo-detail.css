@@ -14,3 +14,4 @@ summary { cursor: pointer }
   background: transparent;
   color: var(--danger);
 }
+.demo-header button { margin-top: 1.25rem }
