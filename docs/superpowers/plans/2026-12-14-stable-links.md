@@ -33,7 +33,7 @@
 - [x] Task 9 — Default uploads to the personal workspace. 5b21664 and aefabc6. Both reviews, 44 frontend and 63 backend tests and builds passed.
 - [x] Task 9a — Store version-specific listener comments. 0c0c2db. Both reviews, 70 backend tests and build passed. Concurrent sample upload accepted two v1 posts and rejected four stale drafts with 409.
 - [x] Task 9b — Store song-level reactions. 2720a74. Both reviews, 72 backend tests and build passed. Two approved sample accounts verified persisted reactions and separate v2 thread.
-- [ ] Task 9c — Add feedback to the player and library.
+- [x] Task 9c — Add feedback to the player and library. 665c46f. Both reviews, 70 frontend tests, build and two-listener sample pilot including draft conflict and removal passed.
 - [ ] Task 9d — Expose explicit original downloads in the band library.
 - [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
 - [ ] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands.
@@ -439,7 +439,7 @@ expect(revoked.status).toBe(404)
 
 **Contract** — Use tasks 9a and 9b on the shared page. In the library show only the member-visible listener thread alongside the separate band discussion.
 
-- [ ] Test accessible reaction selection, draft preservation on conflict and removal of private UI after access loss.
+- [x] Test accessible reaction selection, draft preservation on conflict and removal of private UI after access loss.
 
 ```ts
 expect(like.getAttribute('aria-pressed')).toBe('true')
@@ -447,10 +447,10 @@ expect(textarea.value).toBe('Great chorus')
 expect(denied.querySelector('textarea')).toBeNull()
 ```
 
-- [ ] Confirm npm test -- --watch=false fails in frontend.
-- [ ] Render the four labelled buttons from the spec. Send DELETE for a second tap on the active choice, otherwise PUT. Disable during requests and use returned counts. Keep previous state on network failure.
-- [ ] Label the thread with the playing version and display the audience notice. Preserve drafts on errors. On 409 prompt the user to listen again and explicitly confirm reuse of their draft. Clear feedback on denial and ignore late responses after navigation.
-- [ ] Run npm test -- --watch=false and npm run build. Verify the two-listener pilot in the spec. Commit as “Add listener comments and song reactions”.
+- [x] Confirm npm test -- --watch=false fails in frontend.
+- [x] Render the four labelled buttons from the spec. Send DELETE for a second tap on the active choice, otherwise PUT. Disable during requests and use returned counts. Keep previous state on network failure.
+- [x] Label the thread with the playing version and display the audience notice. Preserve drafts on errors. On 409 prompt the user to listen again and explicitly confirm reuse of their draft. Clear feedback on denial and ignore late responses after navigation.
+- [x] Run npm test -- --watch=false and npm run build. Verify the two-listener pilot in the spec. Commit as “Add listener comments and song reactions”.
 
 ### Task 9d · Reserve original MP3s for current band members
 
