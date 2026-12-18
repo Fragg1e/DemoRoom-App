@@ -124,6 +124,18 @@ describe('DemoVersions', () => {
     expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 
+  it('releases playback when posting a band comment confirms loss of access', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    const thread = root.querySelector('app-comment-list')!;
+    thread.querySelector('textarea')!.value = 'Test';
+    thread.querySelector('button')!.click();
+    http.expectOne(versionsUrl + '/2/comments').flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(audio()).toBeNull();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+  });
+
   it('re-enables the load button after a failed request', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(null, { status: 500, statusText: 'Server error' });

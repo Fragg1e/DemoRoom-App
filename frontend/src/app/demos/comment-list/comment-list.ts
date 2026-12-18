@@ -1,4 +1,5 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import type { DemoComment } from '../../models/comment';
 import { CommentService } from '../../services/comment';
 
@@ -8,6 +9,8 @@ import { CommentService } from '../../services/comment';
   templateUrl: './comment-list.html',
 })
 export class CommentList {
+  readonly denied = output<void>();
+  private readonly destroyRef = inject(DestroyRef);
   private commentService = inject(CommentService);
 
   demoId = input.required<string>();
@@ -31,13 +34,16 @@ export class CommentList {
     this.postError.set(null);
 
     //adds the comment to a specific version of a specific demo
-    this.commentService.addComment(this.demoId(), this.versionNumber(), text).subscribe({
+    this.commentService.addComment(this.demoId(), this.versionNumber(), text).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
       next: (comment) => {
         this.comments.update((comments) => [...comments, comment]);
         textarea.value = '';
         this.posting.set(false);
       },
-      error: () => {
+      error: error => {
+        if (error.status === 403) this.denied.emit();
         this.postError.set('Could not post comment. Please try again.');
         this.posting.set(false);
       },
@@ -46,12 +52,15 @@ export class CommentList {
 
   ngOnInit() {
     //gets all current comments
-    this.commentService.getComments(this.demoId(), this.versionNumber()).subscribe({
+    this.commentService.getComments(this.demoId(), this.versionNumber()).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
       next: (comments) => {
         this.comments.set(comments);
         this.loading.set(false);
       },
-      error: () => {
+      error: error => {
+        if (error.status === 403) this.denied.emit();
         this.errorMessage.set('Error fetching comments.');
         this.loading.set(false);
       },

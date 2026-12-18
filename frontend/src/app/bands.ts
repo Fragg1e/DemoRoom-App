@@ -1,3 +1,4 @@
+import { Playback } from './player';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -12,6 +13,7 @@ import { BandService, Roster } from './services/band';
   styleUrl: './bands.css',
 })
 export class Bands {
+  private readonly playback = inject(Playback);
   api = inject(BandService);
   user = inject(AuthService).currentUser;
   private destroyRef = inject(DestroyRef);
@@ -70,7 +72,10 @@ export class Bands {
 
   leave(band: Band) {
     if (window.confirm('Leave ' + band.name + '? You will lose access to its demos.')) {
-      this.change(this.api.respond(band._id, 'leave'));
+      this.run(this.api.respond(band._id, 'leave'), () => {
+        this.playback.recheck();
+        this.refresh();
+      });
     }
   }
 

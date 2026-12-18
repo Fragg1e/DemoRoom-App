@@ -48,7 +48,7 @@
           }
           <details>
             <summary>Band comments</summary>
-            <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+            <app-comment-list (denied)="playback.stop(api())" [demoId]="demoId()" [versionNumber]="version.versionNumber" />
           </details>
           <details #listeners (toggle)="listeners.open">
             <summary>Listener comments</summary>

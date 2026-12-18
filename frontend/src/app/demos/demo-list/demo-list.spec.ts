@@ -1,3 +1,4 @@
+import { Playback } from '../../player';
 import { DemoCreate } from '../demo-create/demo-create';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -197,6 +198,22 @@ describe('Workspace', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(AuthService).currentUser()).toBeNull();
     expect(page().querySelector('input[type=password]')).toBeTruthy();
+  });
+
+  it.each([403, 200])('checks playback after leaving a band and respects HTTP %i', async status => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    const playback = TestBed.inject(Playback);
+    const url = api + 'demos/1';
+    playback.track.set({ api: url, shared: false, url: 'blob:first', mix: { title: 'Song', versionNumber: 1 } });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    click('Leave band');
+    confirm.mockRestore();
+    http.expectNone(url);
+    request('bands/b/leave').flush(null);
+    directory();
+    http.expectOne(url).flush({}, { status, statusText: status === 403 ? 'Forbidden' : 'OK' });
+    expect(!!playback.track()).toBe(status === 200);
   });
 
   it('creates a band, selects a favourite, declines an invite and leaves a band', async () => {
