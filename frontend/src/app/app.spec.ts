@@ -36,11 +36,14 @@ describe('App', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render title', async () => {
+  it('accents only Room and names the home link DemoRoom', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.home-link')?.textContent).toContain('DemoRoom');
+    const home = compiled.querySelector('.home-link');
+    expect(home?.textContent).toBe('DemoRoom');
+    expect(home?.getAttribute('aria-label')).toBe('DemoRoom');
+    expect(home?.querySelector('.wordmark-accent')?.textContent).toBe('Room');
   });
 
   it('identifies only the selected navigation link', async () => {

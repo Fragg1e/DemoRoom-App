@@ -1,6 +1,6 @@
 <header>
   <div class="toolbar-inner">
-    <a routerLink="/" class="home-link"><img src="mark.svg" width="32" height="32" alt="" />DemoRoom</a>
+    <a routerLink="/" class="home-link" aria-label="DemoRoom"><img src="mark.svg" width="32" height="32" alt="" /><span>Demo<span class="wordmark-accent">Room</span></span></a>
     @if (currentUser()) {
       <nav aria-label="Main">
         <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{exact:true}">Home</a>
