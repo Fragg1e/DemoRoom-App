@@ -13,10 +13,11 @@
         <app-instrument-picker label="What do you play in this band?" [(selected)]="instruments"
           [suggestions]="suggestions()" />
       }
+      @if (picker()?.pending()) { <p role="status">Add or clear the instrument before saving.</p> }
       @if (error()) { <p role="alert">{{ error() }}</p> }
       <div class="actions">
         <button type="button" class="secondary" [disabled]="pending()" (click)="dismiss()">Cancel</button>
-        <button [disabled]="pending() || (picking() && !instruments().length)">{{ joining ? 'Join band' : 'Save' }}</button>
+        <button [disabled]="pending() || (picking() && !instruments().length) || !!picker()?.pending()">{{ joining ? 'Join band' : 'Save' }}</button>
       </div>
     </form>
   </dialog>

@@ -1,6 +1,6 @@
 import { InstrumentPicker } from './instrument-picker';
 import { Playback } from './player';
-import { Component, ElementRef, ViewChild, DestroyRef, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, viewChild, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
@@ -21,6 +21,7 @@ export class Bands {
   instruments = signal<string[]>([]);
   suggestions = signal<string[]>([]);
   picking = signal(false);
+  picker = viewChild(InstrumentPicker);
   joining?: Pick<Band, '_id' | 'name'>;
   private destroyRef = inject(DestroyRef);
   bands = signal<Band[]>([]);
@@ -93,7 +94,7 @@ export class Bands {
   }
 
   save(name: string) {
-    if (!this.editing && !this.instruments().length) return;
+    if (!this.editing && (!this.instruments().length || this.picker()?.pending())) return;
     if (this.joining) {
       this.run(this.api.respond(this.joining._id, 'accept', this.instruments()), () => {
         this.dismiss();

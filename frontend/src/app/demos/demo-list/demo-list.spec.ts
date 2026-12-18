@@ -33,6 +33,20 @@ describe('Workspace', () => {
   });
   afterEach(() => http.verify());
 
+  function checkPendingInstrument(label: string) {
+    const input = page().querySelector<HTMLInputElement>('[aria-label="Other instrument"]')!;
+    const submit = Array.from(page().querySelectorAll('button')).find(b => b.textContent.trim() === label)!;
+    input.value = 'Koto';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(submit.disabled).toBe(true);
+    expect(page().textContent).toContain('Add or clear the instrument');
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(submit.disabled).toBe(false);
+  }
+
   function directory() {
     request('bands').flush([personal, band, {_id: 'b', name: 'Trio', ownerId: 'other'}]);
     request('bands/favourite').flush({favouriteBandId: 'a'});
@@ -168,6 +182,7 @@ describe('Workspace', () => {
     http.expectNone(api + 'bands/c/accept');
     click('Kora');
     harness.detectChanges();
+    checkPendingInstrument('Join band');
     click('Join band');
     request('bands/c/accept').flush(null);
     directory();
@@ -186,8 +201,12 @@ describe('Workspace', () => {
     harness.detectChanges();
     click('Bass');
     harness.detectChanges();
+    checkPendingInstrument('Save');
     click('Save');
     const edit = request('bands/a/membership');
+    harness.detectChanges();
+    expect(page().querySelectorAll('input:disabled')).toHaveLength(3);
+    expect(page().querySelector('button:enabled')).toBeNull();
     expect(edit.request.body).toEqual({ ...roster.mine, instruments: ['Bass'] });
     edit.flush(null);
     request('bands/a/members').flush(roster);
@@ -395,6 +414,7 @@ describe('Workspace', () => {
     click('Bass');
     click('Vocals');
     harness.detectChanges();
+    checkPendingInstrument('Save');
     click('Save');
     const create = request('bands');
     expect(create.request.body).toEqual({ name: 'New band', instruments: ['Bass','Vocals'] });

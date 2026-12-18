@@ -30,18 +30,19 @@
       </a>
     }
     @if (editing()) {
-      <section class="card">
-        <app-instrument-picker label="What do you play in this band?" [(selected)]="selected"
+      <fieldset class="card" [disabled]="saving()">
+        <app-instrument-picker #picker label="What do you play in this band?" [(selected)]="selected"
           [suggestions]="suggestions()" />
         <label><input #profile type="checkbox" [checked]="people.mine.shareProfile" />
           Share my bio and general instruments with this band</label>
         <label><input #membership type="checkbox" [checked]="people.mine.shareMembership" />
           Show this band and my instruments here to my other bandmates</label>
+        @if (picker.pending()) { <p role="status">Add or clear the instrument before saving.</p> }
         <div class="actions">
-          <button [disabled]="saving() || !selected().length" (click)="save(profile.checked, membership.checked)">Save</button>
+          <button [disabled]="saving() || !selected().length || !!picker.pending()" (click)="save(profile.checked, membership.checked)">Save</button>
           <button class="secondary" [disabled]="saving()" (click)="editing.set(false)">Cancel</button>
         </div>
-      </section>
+      </fieldset>
     } @else {
       @if (!people.mine.instruments.length) { <p>What do you play in this band?</p> }
       <button (click)="edit(people)">{{ people.mine.instruments.length ? 'Edit instruments and privacy' : 'Add instruments' }}</button>

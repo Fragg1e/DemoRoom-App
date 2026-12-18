@@ -12,6 +12,7 @@ import { AuthService } from './services/auth';
   styles: `
     main { max-width: 48rem; margin: auto; overflow-wrap: anywhere }
     .card { display: grid; gap: .55rem; margin: .85rem 0 }
+    fieldset { min-width: 0 }
     .member { grid-template-columns: 3rem 1fr auto; align-items: center; gap: 1rem;
       color: inherit; text-decoration: none }
     .member:hover, .member:focus-visible { border-color: var(--link) }
