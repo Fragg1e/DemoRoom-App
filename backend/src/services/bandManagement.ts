@@ -36,6 +36,13 @@ export async function setFavourite(userId: string, favouriteBandId: string | nul
     });
 }
 
+export async function rename(id: string, ownerId: string, name: string) {
+    const band = await BandModel.findOneAndUpdate(owned(id, ownerId), { $set: { name } },
+        { returnDocument: "after" });
+    if (!band) throw new NotFoundError("Band unavailable");
+    return band;
+}
+
 export function invitations(userId: string) {
     return BandModel.find(invited(userId)).select("_id name").lean();
 }

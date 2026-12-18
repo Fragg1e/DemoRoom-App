@@ -35,6 +35,32 @@ describe.skipIf(!uri)("Band management", () => {
         await mongoose.disconnect();
     });
 
+    it("only lets the owner rename a named band without changing relationships", async () => {
+        const owner = await account("leader");
+        const member = await account("drummer");
+        const outsider = await account("visitor");
+        const band = await BandModel.create({ name: "Original", ownerId: owner.id,
+            memberIds: [owner.id, member.id], invitationIds: [outsider.id] });
+        const path = base + "/" + band.id;
+        const auth = "Authorization";
+        await api.patch(path).send({ name: "New" }).expect(401);
+        for (const user of [member, outsider]) {
+            await api.patch(path).set(auth, user.token).send({ name: "New" }).expect(404);
+        }
+        const personal = await api.put(base + "/personal").set(auth, owner.token).expect(200);
+        await api.patch(base + "/" + personal.body._id).set(auth, owner.token).send({ name: "New" }).expect(404);
+        for (const body of [{}, { name: " " }, { name: "x".repeat(61) },
+            ...["ownerId", "memberIds", "invitationIds", "personal"].map(key => ({ name: "New", [key]: true }))]) {
+            await api.patch(path).set(auth, owner.token).send(body).expect(400);
+        }
+        expect((await BandModel.findById(band.id))?.name).toBe("Original");
+        const result = await api.patch(path).set(auth, owner.token).send({ name: "  New  " }).expect(200);
+        expect(result.body).toMatchObject({ _id: band.id, name: "New", ownerId: owner.id,
+            memberIds: [owner.id, member.id] });
+        expect(result.body.invitationIds).toBeUndefined();
+        expect((await api.get(inbox).set(auth, outsider.token)).body).toEqual([{ _id: band.id, name: "New" }]);
+    });
+
     it("enforces owner and invitation identity, protects private fields and revokes membership", async () => {
         const owner = await account("owner");
         const guest = await account("guest");

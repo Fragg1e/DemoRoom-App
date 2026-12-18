@@ -33,6 +33,12 @@ router.put("/favourite", favourite, async (req, res) => {
 router.get("/invitations", async (req, res) => {
     res.json(await management.invitations(req.user!.sub));
 });
+const rename = validate(bandParamsSchema.extend({
+    body: createBandSchema.shape.body.strict()
+}));
+router.patch("/:id", rename, async (req: Request<{ id: string }>, res) => {
+    res.json(await management.rename(req.params.id, req.user!.sub, req.body.name));
+});
 router.get("/:id/members", band, async (req: Request<{ id: string }>, res) => {
     res.json(await management.roster(req.params.id, req.user!.sub));
 });

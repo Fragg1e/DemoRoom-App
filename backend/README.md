@@ -28,3 +28,11 @@ npm run test:integration
 ```
 
 The [REST Client examples](requests/api.http) include API setup instructions.
+
+## Rename a band
+
+`PATCH /api/bands/:id` requires a bearer token and a JSON body such as `{"name":"Blue Hour"}`.
+Only the current owner of a non-personal band can rename it. A successful request returns
+the updated band (200) with the same ID. The name must contain 1–60 characters after
+trimming. Invalid names, extra fields and malformed IDs return 400. Missing authentication
+returns 401. Personal, unavailable and other owners’ bands return 404.

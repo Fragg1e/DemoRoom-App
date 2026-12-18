@@ -1,13 +1,23 @@
 <main>
-  <h1>Bands</h1>
-  <form class="row" (submit)="$event.preventDefault(); change(api.createBand(name.value.trim()), name)">
-    <label>New band name
-      <input #name maxlength="60" required pattern=".*\S.*" />
-    </label>
-    <button [disabled]="pending()">Create band</button>
-  </form>
+  <div class="row heading">
+    <h1>Bands</h1>
+    <button #create [disabled]="pending()" (click)="openEditor(create)">Create band</button>
+  </div>
+  <dialog #editor aria-labelledby="editor-title" (cancel)="$event.preventDefault(); dismiss()">
+    <form (submit)="$event.preventDefault(); save(name.value.trim())">
+      <h2 id="editor-title">{{ editing ? 'Edit band' : 'Create band' }}</h2>
+      <label>Band name
+        <input #name maxlength="60" required pattern=".*\S.*" autofocus [readOnly]="pending()" />
+      </label>
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <div class="actions">
+        <button type="button" class="secondary" [disabled]="pending()" (click)="dismiss()">Cancel</button>
+        <button [disabled]="pending()">Save</button>
+      </div>
+    </form>
+  </dialog>
   @if (pending()) { <span role="status">Updating bands…</span> }
-  @if (error()) {
+  @if (error() && !editor.open) {
     <div role="alert">{{ error() }} <button (click)="refresh()">Refresh bands</button></div>
   }
   @if (invitations().length) {
@@ -35,6 +45,7 @@
           {{ favourite() === band._id ? '★ Favourite' : '☆ Favourite' }}
         </button>
         @if (user()?.id === band.ownerId) {
+          <button #edit class="secondary" [disabled]="pending()" (click)="openEditor(edit, band)">Edit band</button>
           <button class="secondary" [disabled]="pending()" [attr.aria-expanded]="managing() === band._id"
                   (click)="managing() === band._id ? managing.set(null) : manage(band._id)">Manage members</button>
         } @else {

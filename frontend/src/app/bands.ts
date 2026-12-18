@@ -1,5 +1,5 @@
 import { Playback } from './player';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
@@ -58,11 +58,42 @@ export class Bands {
       });
   }
 
-  change(action: Observable<unknown>, input?: HTMLInputElement) {
-    this.run(action, () => {
-      if (input) input.value = '';
-      this.refresh();
+  @ViewChild('editor') editor!: ElementRef<HTMLDialogElement>;
+  @ViewChild('name') name!: ElementRef<HTMLInputElement>;
+  editing?: Band;
+  private trigger?: HTMLButtonElement;
+
+  openEditor(trigger: HTMLButtonElement, band?: Band) {
+    this.trigger = trigger;
+    this.editing = band;
+    this.error.set('');
+    this.name.nativeElement.value = band?.name ?? '';
+    this.editor.nativeElement.showModal();
+    this.name.nativeElement.focus();
+  }
+
+  dismiss() {
+    if (this.pending()) return;
+    this.editor.nativeElement.close();
+    this.error.set('');
+    this.trigger?.focus();
+  }
+
+  save(name: string) {
+    if (!name || name.length > 60 || this.pending()) return;
+    const action = this.editing
+      ? this.api.updateBand(this.editing._id, { name })
+      : this.api.createBand(name);
+    this.run(action, saved => {
+      this.bands.update(bands => this.editing
+        ? bands.map(b => b._id === saved._id ? saved : b)
+        : [...bands, saved]);
+      this.dismiss();
     });
+  }
+
+  change(action: Observable<unknown>) {
+    this.run(action, () => this.refresh());
   }
 
   toggleFavourite(id: string) {

@@ -216,15 +216,80 @@ describe('Workspace', () => {
     expect(!!playback.track()).toBe(status === 200);
   });
 
+  function mockDialog() {
+    // jsdom exposes the element but does not implement modal methods.
+    const dialog = page().querySelector('dialog')!;
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    return dialog;
+  }
+
+  it('allows creation from an empty list and restores focus on Escape', async () => {
+    await harness.navigateByUrl('/bands');
+    request('bands').flush([personal]);
+    request('bands/favourite').flush({ favouriteBandId: null });
+    request('bands/invitations').flush([]);
+    harness.detectChanges();
+    const dialog = mockDialog();
+    click('Create band');
+    expect(dialog.open).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelector('input'));
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement?.textContent).toContain('Create band');
+  });
+
+  it('offers editing only for owned bands and keeps drafts on failure', async () => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    expect(page().textContent?.match(/Edit band/g)).toHaveLength(1);
+    mockDialog();
+    const open = () => {
+      click('Edit band');
+      harness.detectChanges();
+      const input = page().querySelector('dialog input') as HTMLInputElement;
+      expect(input.value).toBe('Quartet');
+      expect(document.activeElement).toBe(input);
+      return input;
+    };
+    open().value = 'discard';
+    click('Cancel');
+    harness.detectChanges();
+    expect(document.activeElement?.textContent).toContain('Edit band');
+    const input = open();
+    input.value = '   ';
+    click('Save');
+    http.expectNone(api + 'bands/a');
+    input.value = ' Five ';
+    click('Save');
+    click('Save');
+    const patch = request('bands/a');
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ name: 'Five' });
+    patch.flush({ message: 'Unavailable' }, { status: 404, statusText: 'Missing' });
+    harness.detectChanges();
+    expect(input.value).toBe(' Five ');
+    expect(page().querySelector('dialog')?.textContent).toContain('Unavailable');
+    click('Save');
+    request('bands/a').flush({ ...band, name: 'Five' });
+    harness.detectChanges();
+    expect(page().querySelector('h2 a')?.textContent).toContain('Five');
+  });
+
   it('creates a band, selects a favourite, declines an invite and leaves a band', async () => {
     await harness.navigateByUrl('/bands');
     directory();
-    page().querySelector('input')!.value = '  New band ';
+    mockDialog();
+    expect(page().querySelector('dialog[open]')).toBeNull();
     click('Create band');
+    harness.detectChanges();
+    page().querySelector('input')!.value = '  New band ';
+    click('Save');
     const create = request('bands');
     expect(create.request.body).toEqual({ name: 'New band' });
-    create.flush(band);
-    directory();
+    create.flush({ ...band, _id: 'new', name: 'New band' });
+    harness.detectChanges();
+    expect(page().textContent).toContain('New band');
     page().querySelector<HTMLButtonElement>('[aria-pressed=false]')!.click();
     const put = request('bands/favourite');
     expect(put.request.body).toEqual({ favouriteBandId: 'b' });
