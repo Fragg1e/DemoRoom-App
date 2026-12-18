@@ -23,7 +23,7 @@
       <app-demo-share [demoId]="selectedDemo._id" />
     }
 
-    <app-demo-versions [demoId]="selectedDemo._id">
+    <app-demo-versions [title]="selectedDemo.title" [demoId]="selectedDemo._id">
       @if (canEditDemo()) {
         <details class="edit-panel">
           <summary>Edit demo details</summary>

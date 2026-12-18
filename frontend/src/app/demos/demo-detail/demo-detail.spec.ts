@@ -1,3 +1,4 @@
+import { Player } from '../../player';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -63,7 +64,7 @@ describe('DemoDetail', () => {
     expect(component.router.navigate).toHaveBeenCalledWith(['/']);
   });
 
-  it('disposes of a loaded player as soon as the route changes demos', async () => {
+  it('keeps a loaded player across demo routes and visibility changes', async () => {
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', class extends URL {
       static override createObjectURL = vi.fn().mockReturnValue('blob:first-take');
@@ -83,14 +84,21 @@ describe('DemoDetail', () => {
     button?.click();
     http.expectOne(`${versionsUrl}/1/audio`).flush(new Blob(['sample'], { type: 'audio/mpeg' }));
     harness.detectChanges();
-    expect(harness.routeNativeElement?.querySelector('audio')).toBeTruthy();
+    const shell = TestBed.createComponent(Player);
+    shell.detectChanges();
+    const player = shell.nativeElement.querySelector('audio');
+    player.currentTime = 14;
+    document.dispatchEvent(new Event('visibilitychange'));
 
     expect(await harness.navigateByUrl('/demos/def', DemoDetail)).toBe(component);
 
     expect(component.demo()).toBeNull();
     expect(harness.routeNativeElement?.textContent).toContain('Loading demo');
     expect(harness.routeNativeElement?.querySelector('audio')).toBeNull();
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:first-take');
+    shell.detectChanges();
+    expect(shell.nativeElement.querySelector('audio')).toBe(player);
+    expect(player.currentTime).toBe(14);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
     http.expectOne(`${demosUrl}/def`).flush({ _id: 'def', title: 'Second demo', description: 'Different take' });
     harness.detectChanges();
     http.expectOne(`${demosUrl}/def/versions`).flush([]);

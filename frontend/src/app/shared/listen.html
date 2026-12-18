@@ -25,9 +25,13 @@
       <code>{{ user()?.id }}</code>
     </section>
   }
-  @if (source(); as url) {
+  @if (mix() && hasListened()) {
     <section class="card">
-      <audio controls controlslist="nodownload" [src]="url" aria-label="Shared demo"></audio>
+      @if (source()) {
+        <span>Ready in the player</span>
+      } @else if (!newer()) {
+        <button (click)="load(mix()!)" [disabled]="loadingVersion() !== null">Load recording</button>
+      }
       @if (newer(); as next) {
         <p role="status">Version {{ next.versionNumber }} is ready.</p>
         <button (click)="load(next)" [disabled]="loadingVersion() !== null">
@@ -37,6 +41,8 @@
     </section>
     <app-feedback class="card" [api]="api" [version]="mix()!.versionNumber"
       (stale)="refresh()" (denied)="handleError($event)" />
+  } @else if (mix() && !loadingVersion() && !failed()) {
+    <button (click)="load(mix()!)">Load recording</button>
   } @else if (!failed() && (access() === 'checking' || access() === 'approved')) {
     <p role="status">Loading demo…</p>
   }

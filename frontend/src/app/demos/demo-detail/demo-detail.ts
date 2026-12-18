@@ -1,3 +1,5 @@
+import { Playback } from '../../player';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -18,6 +20,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 })
 export class DemoDetail {
 
+  private readonly playback = inject(Playback);
   demoService = inject(DemoService);
   route = inject(ActivatedRoute);
   router = inject(Router);
@@ -94,6 +97,7 @@ export class DemoDetail {
     this.requests.add(this.demoService.deleteDemo(demo._id).subscribe({
       next: () => {
         this.saving.set(false);
+        this.playback.stop('http://localhost:3000/api/demos/' + demo._id);
         this.saveMessage.set('Demo deleted successfully.');
         this.demo.set(null);
         this.editForm.reset();
@@ -148,7 +152,10 @@ export class DemoDetail {
           this.loading.set(false);
           this.editForm.patchValue({ title: data.title, description: data.description });
         },
-        error: (error: Error) => {
+        error: (error: HttpErrorResponse) => {
+          if ([401, 403, 404].includes(error.status)) {
+            this.playback.stop('http://localhost:3000/api/demos/' + demoId);
+          }
           console.error('Error fetching demo:', error);
           this.errorMessage.set('Error fetching demo.');
           this.loading.set(false);

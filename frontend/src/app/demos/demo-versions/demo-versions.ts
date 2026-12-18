@@ -1,3 +1,4 @@
+import { Playback } from '../../player';
 import { Feedback } from '../../shared/feedback';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -27,7 +28,13 @@ export class DemoVersions {
   uploading = signal(false);
   uploadError = signal<string | null>(null);
 
-  protected readonly audioUrls = signal<Partial<Record<number, string>>>({});
+  readonly title = input('Recording');
+  protected readonly playback = inject(Playback);
+  protected readonly api = computed(() => 'http://localhost:3000/api/demos/' + this.demoId());
+  protected readonly selected = computed(() => {
+    const track = this.playback.track();
+    return track?.api === this.api() ? track.mix.versionNumber : null;
+  });
   protected readonly audioStatus = signal<Partial<Record<number, 'pending' | 'failed'>>>({});
   protected readonly downloadStatus = signal<Partial<Record<number, 'pending' | 'denied' | 'failed'>>>({});
   private session?: { demoId: string; token: string; requests: Subscription };
@@ -43,10 +50,6 @@ export class DemoVersions {
       onCleanup(() => {
         requests.unsubscribe();
         this.session = undefined;
-        for (const url of Object.values(this.audioUrls())) {
-          if (url) URL.revokeObjectURL(url);
-        }
-        this.audioUrls.set({});
         this.audioStatus.set({});
         this.downloadStatus.set({});
         this.versions.set([]);
@@ -61,7 +64,8 @@ export class DemoVersions {
           this.versions.set(data);
           this.loading.set(false);
         },
-        error: () => {
+        error: error => {
+        if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
           this.errorMessage.set('Error fetching versions.');
           this.loading.set(false);
         },
@@ -92,6 +96,7 @@ export class DemoVersions {
         this.downloadStatus.update(status => ({ ...status, [version]: undefined }));
       },
       error: error => {
+        if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
         this.downloadStatus.update(status => ({
           ...status, [version]: error.status === 403 ? 'denied' : 'failed',
         }));
@@ -101,18 +106,21 @@ export class DemoVersions {
 
   protected loadAudio(versionNumber: number) {
     const session = this.activeSession();
-    if (!session || this.audioUrls()[versionNumber] || this.audioStatus()[versionNumber] === 'pending') {
+    if (!session || this.selected() === versionNumber || this.audioStatus()[versionNumber] === 'pending') {
       return;
     }
 
+    const previous = this.playback.track();
     this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'pending' }));
     session.requests.add(this.versionService.getAudio(session.demoId, versionNumber).subscribe({
       next: (recording) => {
-        const url = URL.createObjectURL(recording);
-        this.audioUrls.update((urls) => ({ ...urls, [versionNumber]: url }));
+        if (previous === this.playback.track()) {
+          this.playback.select(this.api(), { title: this.title(), versionNumber }, false, recording);
+        }
         this.audioStatus.update((status) => ({ ...status, [versionNumber]: undefined }));
       },
-      error: () => {
+      error: error => {
+        if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
         this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'failed' }));
       },
     }));
@@ -141,7 +149,8 @@ export class DemoVersions {
         noteInput.value = '';
         this.uploading.set(false);
       },
-      error: () => {
+      error: error => {
+        if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
         this.uploadError.set('Could not upload version. Please try again.');
         this.uploading.set(false);
       },

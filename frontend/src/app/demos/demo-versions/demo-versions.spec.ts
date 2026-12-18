@@ -1,3 +1,4 @@
+import { Player } from '../../player';
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -15,6 +16,11 @@ describe('DemoVersions', () => {
   ];
   const recording = new Blob(['sample'], { type: 'audio/mpeg' });
   let fixture: ComponentFixture<DemoVersions>;
+  let shell: import('@angular/core/testing').ComponentFixture<Player>;
+  function audio() {
+    shell.detectChanges();
+    return shell.nativeElement.querySelector('audio') as HTMLAudioElement | null;
+  }
   let http: HttpTestingController;
   let auth: AuthService;
   let root: HTMLElement;
@@ -42,6 +48,8 @@ describe('DemoVersions', () => {
 
     http = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
+    shell = TestBed.createComponent(Player);
+    shell.detectChanges();
     auth.login('member@example.com', 'password').subscribe();
     http.expectOne('http://localhost:3000/api/users/login').flush({
       token: 'token',
@@ -97,23 +105,23 @@ describe('DemoVersions', () => {
 
   it('only loads recording audio when requested', () => {
     http.expectNone(request => request.url.endsWith('/audio'));
-    expect(root.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
     loadButton(2).click();
     fixture.detectChanges();
     expect(loadButton(2).disabled).toBe(true);
     http.expectOne({ method: 'GET', url: audioUrl(2) }).flush(recording);
     fixture.detectChanges();
-    const player = root.querySelector('audio');
+    const player = audio();
     expect(player?.getAttribute('src')).toBe('blob:mix2');
     expect(player?.controls).toBe(true);
     expect(createObjectURL).toHaveBeenCalledWith(recording);
   });
 
-  it('revokes the recording URL when destroyed', () => {
+  it('keeps the recording when leaving the route', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     fixture.destroy();
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 
   it('re-enables the load button after a failed request', () => {
@@ -130,20 +138,21 @@ describe('DemoVersions', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     fixture.detectChanges();
-    const player = root.querySelector('audio[aria-label="Recording for version 2"]');
+    const player = audio();
 
     loadButton(1).click();
     http.expectOne(audioUrl(1)).flush(recording);
     fixture.detectChanges();
-    expect(root.querySelector('audio[aria-label="Recording for version 2"]')).toBe(player);
-    expect(revokeObjectURL).not.toHaveBeenCalled();
+    expect(audio()).toBe(player);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+    expect(player?.src).toBe('blob:mix1');
   });
 
   it('keeps a loaded player mounted when a new version is uploaded', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     fixture.detectChanges();
-    const player = root.querySelector('audio[aria-label="Recording for version 2"]');
+    const player = audio();
 
     const audioInput = root.querySelector<HTMLInputElement>('input[type="file"]')!;
     const noteInput = root.querySelector<HTMLTextAreaElement>('textarea[maxlength="2000"]')!;
@@ -155,7 +164,7 @@ describe('DemoVersions', () => {
     });
     fixture.detectChanges();
     http.expectOne(`${versionsUrl}/3/comments`).flush([]);
-    expect(root.querySelector('audio[aria-label="Recording for version 2"]')).toBe(player);
+    expect(audio()).toBe(player);
     expect(revokeObjectURL).not.toHaveBeenCalled();
     http.expectNone(audioUrl(3));
   });
@@ -171,10 +180,10 @@ describe('DemoVersions', () => {
 
     expect(pending.cancelled).toBe(true);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
-    expect(root.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
   });
 
-  it('clears loaded and pending audio when the demo input changes', () => {
+  it('keeps loaded audio and cancels pending requests when the demo input changes', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     loadButton(1).click();
@@ -186,7 +195,7 @@ describe('DemoVersions', () => {
     fixture.detectChanges();
 
     expect(pending.cancelled).toBe(true);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
-    expect(root.querySelector('audio')).toBeNull();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    expect(audio()?.src).toBe('blob:mix2');
   });
 });

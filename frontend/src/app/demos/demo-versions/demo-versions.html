@@ -18,12 +18,8 @@
             }
           </div>
           <p class="change-note">{{ version.changeNote }}</p>
-          @if (audioUrls()[version.versionNumber]; as url) {
-            <audio
-              controls controlslist="nodownload"
-              [src]="url"
-              [attr.aria-label]="'Recording for version ' + version.versionNumber"
-            ></audio>
+          @if (selected() === version.versionNumber) {
+            <p role="status">In the player</p>
           } @else {
             <button
               type="button"
@@ -57,7 +53,7 @@
           <details #listeners (toggle)="listeners.open">
             <summary>Listener comments</summary>
             @if (listeners.open) {
-              <app-feedback [history]="true" [api]="'http://localhost:3000/api/demos/' + demoId()"
+              <app-feedback [history]="true" [api]="api()" (denied)="playback.stop(api())"
                 [version]="version.versionNumber" />
             }
           </details>

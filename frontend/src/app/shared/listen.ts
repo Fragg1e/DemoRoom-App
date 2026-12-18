@@ -7,11 +7,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../services/auth';
 
-interface Mix {
-  title: string;
-  versionNumber: number;
-  createdAt: string;
-}
+import { Playback, Mix } from '../player';
 
 @Component({
   selector: 'app-listen',
@@ -34,7 +30,12 @@ export class Listen {
   readonly access = signal<'checking' | 'request' | 'pending' | 'unavailable' | 'approved'>('checking');
   readonly mix = signal<Mix | null>(null);
   readonly newer = signal<Mix | null>(null);
-  readonly source = signal<string | null>(null);
+  readonly hasListened = signal(false);
+  readonly playback = inject(Playback);
+  source() {
+    const track = this.playback.track();
+    return track?.api === this.api ? track.url : null;
+  }
   readonly loadingVersion = signal<number | null>(null);
   readonly busy = signal(false);
   readonly failed = signal(false);
@@ -55,7 +56,7 @@ export class Listen {
       onCleanup(() => {
         this.api = '';
         this.request?.unsubscribe();
-        this.clearPlayer();
+        this.clearPlayer(false);
         this.failed.set(false);
         this.access.set('checking');
       });
@@ -64,21 +65,26 @@ export class Listen {
 
   refresh(staleVersion?: number): void {
     if (!this.api || !this.user() || this.busy()) return;
+    const retry = this.failed() || staleVersion !== undefined;
     this.failed.set(false);
     this.busy.set(true);
     this.request = this.http.get<Mix>(this.api).subscribe({
       next: current => {
         this.busy.set(false);
         this.access.set('approved');
-        const displayed = this.mix();
-        if (this.source() && displayed && displayed.versionNumber !== current.versionNumber) {
+        const active = this.playback.track();
+        const displayed = active?.api === this.api ? active.mix : this.mix();
+        if (this.source()) this.hasListened.set(true);
+        if (this.hasListened() && displayed && displayed.versionNumber !== current.versionNumber) {
+          this.mix.set(displayed);
           this.newer.set(current);
           return;
         }
+        this.newer.set(null);
         this.mix.set(current);
         if (this.loadingVersion() === current.versionNumber) return;
         if (staleVersion === current.versionNumber) this.failed.set(true);
-        else if (!this.source()) this.load(current);
+        else if (!active && (!displayed || retry || this.loadingVersion() !== null)) this.load(current);
       },
       error: error => this.handleError(error),
     });
@@ -101,13 +107,15 @@ export class Listen {
     this.audio?.unsubscribe();
     this.loadingVersion.set(next.versionNumber);
     this.failed.set(false);
+    const previous = this.playback.track();
     this.audio = this.http.get(this.api + '/audio/' + next.versionNumber, {responseType: 'blob'}).subscribe({
       next: bytes => {
         this.loadingVersion.set(null);
-        this.revoke();
+        if (previous !== this.playback.track()) return;
+        this.hasListened.set(true);
         this.mix.set(next);
         if (this.newer()?.versionNumber === next.versionNumber) this.newer.set(null);
-        this.source.set(URL.createObjectURL(bytes));
+        this.playback.select(this.api, next, true, bytes);
       },
       error: (error: HttpErrorResponse) => {
         this.loadingVersion.set(null);
@@ -140,18 +148,13 @@ export class Listen {
     }
   }
 
-  private clearPlayer(): void {
+  private clearPlayer(stop = true): void {
     this.audio?.unsubscribe();
     this.loadingVersion.set(null);
-    this.revoke();
+    if (stop) this.playback.stop(this.api);
+    this.hasListened.set(false);
     this.mix.set(null);
     this.newer.set(null);
     this.busy.set(false);
-  }
-
-  private revoke(): void {
-    const url = this.source();
-    if (url) URL.revokeObjectURL(url);
-    this.source.set(null);
   }
 }

@@ -1,3 +1,4 @@
+import { Player } from '../player';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
@@ -14,6 +15,11 @@ describe('Shared demo', () => {
   const mix = { title: 'Moonrise', versionNumber: 1, createdAt: '2026-01-01' };
   const denied = { status: 403, statusText: 'Forbidden' };
   const missing = { status: 404, statusText: 'Not Found' };
+  let shell: import('@angular/core/testing').ComponentFixture<Player>;
+  function audio() {
+    shell.detectChanges();
+    return shell.nativeElement.querySelector('audio') as HTMLAudioElement | null;
+  }
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
   let host: HTMLElement;
@@ -31,6 +37,8 @@ describe('Shared demo', () => {
     });
     http = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
+    shell = TestBed.createComponent(Player);
+    shell.detectChanges();
     auth.login('user', 'password').subscribe();
     http.expectOne(r => /users\/login/.test(r.url)).flush({ token: 'jwt', user: { id: 'my-account' } });
     harness = await RouterTestingHarness.create('/s/' + token);
@@ -44,22 +52,67 @@ describe('Shared demo', () => {
 
   function play() {
     http.expectOne(api).flush(mix);
-    const audio = http.expectOne(api + '/audio/1');
-    expect(audio.request.headers.get('Authorization')).toBe('Bearer jwt');
-    audio.flush(new Blob());
+    const request = http.expectOne(api + '/audio/1');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt');
+    request.flush(new Blob());
     harness.detectChanges();
     http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(host.querySelector('a[download]')).toBeNull();
     expect(host.textContent).not.toMatch(/download/i);
-    expect(host.querySelector('audio')?.getAttribute('controlslist')).toBe('nodownload');
-    return host.querySelector('audio')!;
+    expect(audio()?.getAttribute('controlslist')).toBe('nodownload');
+    return audio()!;
   }
+
+  it('keeps the active mix when opening another link and returning', async () => {
+    const player = play();
+    player.currentTime = 12;
+    await harness.navigateByUrl('/s/' + 'b'.repeat(43));
+    http.expectOne(r => /shared\/b+$/.test(r.url)).flush({ ...mix, title: 'Second' });
+    harness.detectChanges();
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(r => r.url.includes('/audio/'));
+    expect(revoke).not.toHaveBeenCalled();
+    await harness.navigateByUrl('/s/' + token);
+    http.expectOne(api).flush({ ...mix, versionNumber: 2 });
+    harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(api + '/versions/1/comments').flush([]);
+    expect(audio()).toBe(player);
+    expect(player.currentTime).toBe(12);
+    expect(host.textContent).toContain('Play new version');
+  });
+
+  it('stops on a denied background check without requesting more audio', async () => {
+    play();
+    await harness.navigateByUrl('/s/' + 'b'.repeat(43));
+    http.expectOne(r => /shared\/b+$/.test(r.url)).flush({}, missing);
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(r => /shared\/b+$/.test(r.url)).flush({}, missing);
+    http.expectOne(api).flush({}, denied);
+    expect(audio()).toBeNull();
+    expect(revoke).toHaveBeenCalledWith('blob:first');
+  });
+
+  it('releases the recording when stopped and stays stopped on focus', () => {
+    play();
+    const draft = host.querySelector('textarea')!;
+    draft.value = 'Leave the intro';
+    draft.dispatchEvent(new Event('input'));
+    shell.nativeElement.querySelector('button').click();
+    expect(audio()).toBeNull();
+    expect(revoke).toHaveBeenCalledWith('blob:first');
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(api).flush(mix);
+    harness.detectChanges();
+    expect(host.textContent).toContain('Load recording');
+    expect(host.querySelector('textarea')?.value).toBe('Leave the intro');
+  });
 
   it('only requests access on click and checks pending access on focus', () => {
     http.expectOne(api).flush({ pending: false }, denied);
     harness.detectChanges();
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
     expect(host.textContent).toContain('my-account');
     expect(host.textContent).toContain('Request access');
     http.expectNone(api + '/request');
@@ -71,7 +124,7 @@ describe('Shared demo', () => {
     http.expectOne(api).flush({ pending: true }, denied);
     harness.detectChanges();
     expect(host.textContent).toContain('Pending');
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
   });
 
   it('keeps the player and source until the listener accepts a new version', () => {
@@ -82,14 +135,14 @@ describe('Shared demo', () => {
     http.expectOne(api).flush({ ...mix, versionNumber: 2 });
     harness.detectChanges();
     expect(host.textContent).toContain('Play new version');
-    expect(host.querySelector('audio')).toBe(player);
+    expect(audio()).toBe(player);
     expect(player.src).toBe('blob:first');
     host.querySelector('button')!.click();
     http.expectOne(api + '/audio/2').flush(new Blob());
     harness.detectChanges();
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(revoke).toHaveBeenCalledWith('blob:first');
-    expect(host.querySelector('audio')!.src).toBe('blob:next');
+    expect(audio()!.src).toBe('blob:next');
   });
 
   it('rechecks metadata after a publication race and clears revoked audio', () => {
@@ -106,7 +159,7 @@ describe('Shared demo', () => {
     expect(revoke).toHaveBeenCalledWith('blob:first');
     expect(host.textContent).toContain('Demo unavailable');
     expect(host.textContent).not.toContain(mix.title);
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
   });
 
   it('cancels the previous link on reused routes and clears on logout', async () => {
@@ -121,7 +174,7 @@ describe('Shared demo', () => {
     auth.logout();
     harness.detectChanges();
     expect(revoke).toHaveBeenCalledWith('blob:first');
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
   });
 
   it('updates a still-loading mix on focus and ignores the earlier request', () => {
@@ -147,7 +200,7 @@ describe('Shared demo', () => {
     harness.detectChanges();
     http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
-    expect(host.querySelector('audio')).toBeTruthy();
+    expect(audio()).toBeTruthy();
   });
 
   it('removes loaded metadata and audio on denied refresh', () => {
@@ -155,7 +208,7 @@ describe('Shared demo', () => {
     window.dispatchEvent(new Event('focus'));
     http.expectOne(api).flush({pending: false}, denied);
     harness.detectChanges();
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
     expect(host.textContent).not.toContain(mix.title);
     expect(revoke).toHaveBeenCalledWith('blob:first');
   });
@@ -169,7 +222,7 @@ describe('Shared demo', () => {
     http.expectOne(api + '/audio/2').flush(new Blob(['{"pending":true}']), denied);
     harness.detectChanges();
     expect(revoke).toHaveBeenCalledWith('blob:first');
-    expect(host.querySelector('audio')).toBeNull();
+    expect(audio()).toBeNull();
     expect(host.textContent).not.toContain(mix.title);
     http.expectOne(api).flush({pending: true}, denied);
     harness.detectChanges();

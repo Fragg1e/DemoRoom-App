@@ -44,7 +44,7 @@ describe('App', () => {
   });
 
   it('identifies only the selected navigation link', async () => {
-    TestBed.overrideProvider(AuthService, { useValue: { currentUser: () => ({ username: 'Alice' }) } });
+    TestBed.overrideProvider(AuthService, { useValue: { token: () => 'jwt', currentUser: () => ({ username: 'Alice' }) } });
     const router = TestBed.inject(Router);
     router.resetConfig([{ path: 'bands', children: [] }]);
     const fixture = TestBed.createComponent(App);
