@@ -39,8 +39,15 @@
             }
           }
           <details>
-            <summary>Comments</summary>
+            <summary>Band comments</summary>
             <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+          </details>
+          <details #listeners (toggle)="listeners.open">
+            <summary>Listener comments</summary>
+            @if (listeners.open) {
+              <app-feedback [history]="true" [api]="'http://localhost:3000/api/demos/' + demoId()"
+                [version]="version.versionNumber" />
+            }
           </details>
         </article>
       } @empty {

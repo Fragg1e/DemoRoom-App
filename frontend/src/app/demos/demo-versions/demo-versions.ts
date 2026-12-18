@@ -1,3 +1,4 @@
+import { Feedback } from '../../shared/feedback';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
@@ -7,7 +8,7 @@ import type { Version } from '../../models/version';
 
 @Component({
   selector: 'app-demo-versions',
-  imports: [CommentList],
+  imports: [CommentList, Feedback],
   styleUrl: './demo-versions.css',
   templateUrl: './demo-versions.html',
 })

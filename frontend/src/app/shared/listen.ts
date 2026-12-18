@@ -1,3 +1,4 @@
+import { Feedback } from './feedback';
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
@@ -14,7 +15,7 @@ interface Mix {
 
 @Component({
   selector: 'app-listen',
-  imports: [DatePipe],
+  imports: [DatePipe, Feedback],
   templateUrl: './listen.html',
   host: { '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()' },
   styles: `
@@ -37,7 +38,7 @@ export class Listen {
   readonly loadingVersion = signal<number | null>(null);
   readonly busy = signal(false);
   readonly failed = signal(false);
-  private api = '';
+  protected api = '';
   private request?: Subscription;
   private audio?: Subscription;
 
@@ -128,7 +129,7 @@ export class Listen {
     });
   }
 
-  private handleError(error: HttpErrorResponse, fromAudio = false): void {
+  protected handleError(error: HttpErrorResponse, fromAudio = false): void {
     if (!fromAudio) this.busy.set(false);
     if ([401, 403, 404].includes(error.status)) {
       this.request?.unsubscribe();

@@ -65,6 +65,17 @@ describe('DemoVersions', () => {
     vi.unstubAllGlobals();
   });
 
+  it('opens the historical listener thread without a composer or reactions', () => {
+    const details = root.querySelector<HTMLDetailsElement>('article:last-child details:last-child')!;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    http.expectOne(versionsUrl + '/1/listener-comments').flush([{ id: 'one', authorName: 'Sam', text: 'Love it' }]);
+    fixture.detectChanges();
+    expect(details.textContent).toContain('Love it');
+    expect(details.querySelector('button, textarea')).toBeNull();
+  });
+
   it('only loads recording audio when requested', () => {
     http.expectNone(request => request.url.endsWith('/audio'));
     expect(root.querySelector('audio')).toBeNull();

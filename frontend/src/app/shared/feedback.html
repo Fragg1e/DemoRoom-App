@@ -1,0 +1,49 @@
+@if (blocked()) {
+  <p role="alert">Listener comments unavailable.</p>
+} @else {
+  @if (!history()) {
+    <div class="choices" role="group" aria-label="React to this song">
+      @for (choice of choices; track choice[0]) {
+        <button type="button" [attr.aria-pressed]="reactions()?.mine === choice[0]"
+          [disabled]="reacting() || !reactions()" (click)="react(choice[0])">
+          {{ choice[1] }} <strong>{{ reactions()?.counts?.[choice[0]] ?? '–' }}</strong>
+        </button>
+      }
+    </div>
+    @if (reactionError()) {
+      <p role="alert">Couldn’t update reactions. <button (click)="react()">Retry loading</button></p>
+    }
+    <h2>Listener comments · Version {{ version() }}</h2>
+  }
+  @for (note of notes(); track note.id) {
+    <article>
+      <strong>{{ note.authorName }}</strong>
+      <time class="muted">{{ note.createdAt | date:'medium' }}</time>
+      <p>{{ note.text }}</p>
+    </article>
+  } @empty {
+    @if (notes()) { <p class="muted">No listener comments yet.</p> }
+  }
+  @if (threadError()) {
+    @if (notes()) { <p role="alert">Couldn’t post. Please try again.</p> }
+    @else { <p role="alert">Couldn’t load comments. <button (click)="load()">Retry</button></p> }
+  }
+  @if (!history()) {
+    <p class="muted" id="audience">Everyone with approved access can see your name and comment.</p>
+    <textarea #area aria-label="Listener comment" aria-describedby="audience" maxlength="5000"
+      placeholder="What stood out?" [value]="draft()" (input)="draft.set(area.value)"
+      [readOnly]="posting() || conflict() || reuse()"></textarea>
+    @if (conflict()) {
+      <p role="alert">A new mix is ready. Listen again before posting. Your draft is saved here.</p>
+    } @else if (reuse()) {
+      <p role="status">Listen to version {{ version() }} before deciding whether to reuse your earlier draft.</p>
+      <div class="choices">
+        <button (click)="reuse.set(false)">Reuse draft</button>
+        <button (click)="draft.set(''); reuse.set(false)">Discard draft</button>
+      </div>
+    }
+    <button (click)="post()" [disabled]="!notes() || posting() || conflict() || reuse() || !draft().trim()">
+      {{ posting() ? 'Posting…' : 'Post comment' }}
+    </button>
+  }
+}

@@ -35,6 +35,8 @@
         </button>
       }
     </section>
+    <app-feedback class="card" [api]="api" [version]="mix()!.versionNumber"
+      (stale)="refresh()" (denied)="handleError($event)" />
   } @else if (!failed() && (access() === 'checking' || access() === 'approved')) {
     <p role="status">Loading demo…</p>
   }

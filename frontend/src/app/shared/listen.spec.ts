@@ -48,6 +48,8 @@ describe('Shared demo', () => {
     expect(audio.request.headers.get('Authorization')).toBe('Bearer jwt');
     audio.flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     return host.querySelector('audio')!;
   }
 
@@ -82,6 +84,7 @@ describe('Shared demo', () => {
     host.querySelector('button')!.click();
     http.expectOne(api + '/audio/2').flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(revoke).toHaveBeenCalledWith('blob:first');
     expect(host.querySelector('audio')!.src).toBe('blob:next');
   });
@@ -92,6 +95,8 @@ describe('Shared demo', () => {
     http.expectOne(api).flush({ ...mix, versionNumber: 2 });
     http.expectOne(api + '/audio/2').flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     window.dispatchEvent(new Event('focus'));
     http.expectOne(api).flush({}, missing);
     harness.detectChanges();
@@ -108,6 +113,8 @@ describe('Shared demo', () => {
     http.expectOne(r => /shared\/b+$/.test(r.url)).flush(mix);
     http.expectOne(r => /audio\/1/.test(r.url)).flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     auth.logout();
     harness.detectChanges();
     expect(revoke).toHaveBeenCalledWith('blob:first');
@@ -122,6 +129,8 @@ describe('Shared demo', () => {
     expect(old.cancelled).toBe(true);
     http.expectOne(api + '/audio/2').flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(host.textContent).toContain('Version 2');
   });
 
@@ -133,6 +142,8 @@ describe('Shared demo', () => {
     http.expectOne(api).flush({ ...mix, versionNumber: 2 });
     http.expectOne(api + '/audio/2').flush(new Blob());
     harness.detectChanges();
+    http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
+    http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(host.querySelector('audio')).toBeTruthy();
   });
 
