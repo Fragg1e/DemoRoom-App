@@ -39,7 +39,7 @@
 - [x] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands. 4cf1d37. Both reviews, 75 backend and 81 frontend tests and builds passed. Verified list-first layout, create dialog, rename, invitation, favourite and upload destination on sample accounts.
 - [x] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile. 8ee1d88. Both reviews, 81 frontend tests, build and computed styles at 390 and 1366 px passed.
 - [x] Task 9h — Add an optional bio and instrument selection to Account. 9927cb5 and 104d64f. Both reviews, 76 backend and 83 frontend tests, builds and keyboard, mobile, custom instrument and re-login checks passed.
-- [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
+- [x] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles. e76593a, 0d88c6e, b34f54c and fae6cec. Both reviews, 77 backend and 85 frontend tests and builds passed. Verified two bands, three accounts, opt-ins, keyboard navigation, acceptance and removal.
 - [ ] Task 9j — Create and save private single, EP and album drafts.
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
@@ -514,15 +514,15 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — Open a band to see its current lineup. Select a musician to see their bands and the instruments they play in each. A musician can play bass in one band and sing and play guitar in another.
 
-- [ ] Write failing API and UI tests for joining, creating a band, multiple instruments per membership, existing members, editing, profile visibility, leaving, removal and rejoining.
-- [ ] Ask “What do you play in this band?” when accepting an invitation or creating a band. Require at least one selection to complete the action. Suggest instruments from Account, include vocals and allow custom entries. Save the choices with membership atomically. Keep them independent of the private profile list.
-- [ ] Let each member edit their own instruments per band. Prompt existing members to fill in missing instruments without interrupting access. Show “Not specified” until they do. Remove the association when membership ends and ask again on rejoining.
-- [ ] Give every current band member a read-only lineup showing each member and their instruments, including the owner. Keep invitation details and management controls restricted to the owner.
-- [ ] Make each current member card, including the owner’s, a full-card link to that musician’s profile. Support click, tap and keyboard activation with visible focus. Keep management buttons separate so they never open the profile. Provide a way back to the band lineup.
-- [ ] Show the selected musician’s display name, instruments in this band, visible memberships and instruments per band. Include their bio and general instruments only if they choose to share them with bandmates. Keep email, account settings and private fields off other members’ views. Use a stable account identifier so duplicate names open the right profile.
-- [ ] Test card navigation on desktop and mobile, keyboard access, duplicate names, returning to the lineup, separate management actions and direct profile links after membership removal.
-- [ ] Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
-- [ ] Verify with two bands and three accounts that different instruments appear in the right lineup, visibility updates on removal and private profile details stay private. Check desktop and mobile, run both suites and builds, commit and complete both reviews.
+- [x] Write failing API and UI tests for joining, creating a band, multiple instruments per membership, existing members, editing, profile visibility, leaving, removal and rejoining.
+- [x] Ask “What do you play in this band?” when accepting an invitation or creating a band. Require at least one selection to complete the action. Suggest instruments from Account, include vocals and allow custom entries. Save the choices with membership atomically. Keep them independent of the private profile list.
+- [x] Let each member edit their own instruments per band. Prompt existing members to fill in missing instruments without interrupting access. Show “Not specified” until they do. Remove the association when membership ends and ask again on rejoining.
+- [x] Give every current band member a read-only lineup showing each member and their instruments, including the owner. Keep invitation details and management controls restricted to the owner.
+- [x] Make each current member card, including the owner’s, a full-card link to that musician’s profile. Support click, tap and keyboard activation with visible focus. Keep management buttons separate so they never open the profile. Provide a way back to the band lineup.
+- [x] Show the selected musician’s display name, instruments in this band, visible memberships and instruments per band. Include their bio and general instruments only if they choose to share them with bandmates. Keep email, account settings and private fields off other members’ views. Use a stable account identifier so duplicate names open the right profile.
+- [x] Test card navigation on desktop and mobile, keyboard access, duplicate names, returning to the lineup, separate management actions and direct profile links after membership removal.
+- [x] Show mutual bands by default. Let musicians opt in per band to showing other memberships to their bandmates. Exclude personal workspaces and pending invitations. Enforce visibility on the server and keep demos and rosters restricted to members.
+- [x] Verify with two bands and three accounts that different instruments appear in the right lineup, visibility updates on removal and private profile details stay private. Check desktop and mobile, run both suites and builds, commit and complete both reviews.
 
 ### Task 9j · Create singles, EPs and albums
 
