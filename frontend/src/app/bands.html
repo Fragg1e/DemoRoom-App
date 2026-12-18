@@ -10,7 +10,7 @@
         <input #name maxlength="60" [disabled]="!!joining" required pattern=".*\S.*" autofocus [readOnly]="pending()" />
       </label>
       @if (picking()) {
-        <app-instrument-picker label="What do you play in this band?" [(selected)]="instruments"
+        <app-instrument-picker [disabled]="pending()" label="What do you play in this band?" [(selected)]="instruments"
           [suggestions]="suggestions()" />
       }
       @if (picker()?.pending()) { <p role="status">Add or clear the instrument before saving.</p> }

@@ -184,7 +184,11 @@ describe('Workspace', () => {
     harness.detectChanges();
     checkPendingInstrument('Join band');
     click('Join band');
-    request('bands/c/accept').flush(null);
+    const join = request('bands/c/accept');
+    harness.detectChanges();
+    expect(page().querySelector('app-instrument-picker input:disabled')).toBeTruthy();
+    expect(page().querySelector('app-instrument-picker button:enabled')).toBeNull();
+    join.flush(null);
     directory();
   });
 
@@ -417,6 +421,9 @@ describe('Workspace', () => {
     checkPendingInstrument('Save');
     click('Save');
     const create = request('bands');
+    harness.detectChanges();
+    expect(page().querySelector('app-instrument-picker input:disabled')).toBeTruthy();
+    expect(page().querySelector('app-instrument-picker button:enabled')).toBeNull();
     expect(create.request.body).toEqual({ name: 'New band', instruments: ['Bass','Vocals'] });
     create.flush({ ...band, _id: 'new', name: 'New band' });
     harness.detectChanges();

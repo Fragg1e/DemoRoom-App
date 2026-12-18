@@ -3,7 +3,7 @@ import { Component, computed, input, model, signal } from '@angular/core';
 @Component({
   selector: 'app-instrument-picker',
   template: `
-    <fieldset>
+    <fieldset [disabled]="disabled()">
       <legend>{{ label() }}</legend>
       <div>
         @for (name of options(); track name) {
@@ -33,6 +33,7 @@ import { Component, computed, input, model, signal } from '@angular/core';
   `,
 })
 export class InstrumentPicker {
+  disabled = input(false);
   label = input('Instruments');
   suggestions = input<string[]>([]);
   selected = model.required<string[]>();
