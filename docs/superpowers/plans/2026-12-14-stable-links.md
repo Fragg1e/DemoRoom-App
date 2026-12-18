@@ -35,7 +35,7 @@
 - [x] Task 9b — Store song-level reactions. 2720a74. Both reviews, 72 backend tests and build passed. Two approved sample accounts verified persisted reactions and separate v2 thread.
 - [x] Task 9c — Add feedback to the player and library. 665c46f. Both reviews, 70 frontend tests, build and two-listener sample pilot including draft conflict and removal passed.
 - [x] Task 9d — Expose explicit original downloads in the band library. f81d76b. Both reviews, 74 backend and 71 frontend tests and builds passed. Verified both original downloads byte-for-byte, 403 on removal in the same tab and continued approved playback.
-- [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
+- [x] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches. 7444512, 2720def and 33b94e8. Both reviews, 79 frontend tests, build and Chromium tab, Account, return and leave checks at desktop or phone widths passed. Physical phone background suspension remains a pilot check.
 - [ ] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
@@ -483,11 +483,11 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — A musician or approved listener can start a recording, visit Account, Bands or another DemoRoom screen, or switch to another browser tab and keep listening from the same position. The original tab stays open. Browser or operating system suspension may interrupt background playback.
 
-- [ ] Write failing tests for library and shared playback across route changes, tab visibility changes and return to the original screen. Verify elapsed time advances without a restart, duplicate audio request or second player.
-- [ ] Keep the active audio element and its object URL alive in the application shell across route changes. Provide accessible compact controls with title, version, play/pause, seek and stop on other signed-in screens. Opening another demo must not interrupt playback until the user chooses to play it.
-- [ ] Preserve paused state and playback position on return. Recheck shared access on focus and offer a newer version without interrupting the current take. Keep listener drafts tied to their original version.
-- [ ] Stop and release audio on explicit stop, sign-out, session expiry, account switch or confirmed access loss. Revoke replaced object URLs. Keep shared playback on listening copies and keep tokens out of navigation URLs outside the shared page.
-- [ ] Run both suites and builds. With sample audio, verify Account navigation and switching to a second browser tab and back on desktop and mobile. Check pause, resume, replacement, revocation and logout. Record platform limitations, commit and complete both reviews.
+- [x] Write failing tests for library and shared playback across route changes, tab visibility changes and return to the original screen. Verify elapsed time advances without a restart, duplicate audio request or second player.
+- [x] Keep the active audio element and its object URL alive in the application shell across route changes. Provide accessible compact controls with title, version, play/pause, seek and stop on other signed-in screens. Opening another demo must not interrupt playback until the user chooses to play it.
+- [x] Preserve paused state and playback position on return. Recheck shared access on focus and offer a newer version without interrupting the current take. Keep listener drafts tied to their original version.
+- [x] Stop and release audio on explicit stop, sign-out, session expiry, account switch or confirmed access loss. Revoke replaced object URLs. Keep shared playback on listening copies and keep tokens out of navigation URLs outside the shared page.
+- [x] Run both suites and builds. With sample audio, verify Account navigation and switching to a second browser tab and back on desktop and mobile. Check pause, resume, replacement, revocation and logout. Record platform limitations, commit and complete both reviews.
 
 ### Task 9f · Browse, create and rename bands
 
