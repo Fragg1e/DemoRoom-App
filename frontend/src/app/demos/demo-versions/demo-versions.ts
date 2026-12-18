@@ -29,6 +29,7 @@ export class DemoVersions {
 
   protected readonly audioUrls = signal<Partial<Record<number, string>>>({});
   protected readonly audioStatus = signal<Partial<Record<number, 'pending' | 'failed'>>>({});
+  protected readonly downloadStatus = signal<Partial<Record<number, 'pending' | 'denied' | 'failed'>>>({});
   private session?: { demoId: string; token: string; requests: Subscription };
 
   constructor() {
@@ -47,6 +48,7 @@ export class DemoVersions {
         }
         this.audioUrls.set({});
         this.audioStatus.set({});
+        this.downloadStatus.set({});
         this.versions.set([]);
         this.loading.set(true);
         this.errorMessage.set(null);
@@ -73,6 +75,28 @@ export class DemoVersions {
       return session;
     }
     return undefined;
+  }
+
+  protected downloadOriginal(version: number) {
+    const session = this.activeSession();
+    if (!session || this.downloadStatus()[version] === 'pending') return;
+
+    this.downloadStatus.update(status => ({ ...status, [version]: 'pending' }));
+    session.requests.add(this.versionService.downloadOriginal(session.demoId, version).subscribe({
+      next: recording => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(recording);
+        link.download = `demo-v${version}.mp3`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 0);
+        this.downloadStatus.update(status => ({ ...status, [version]: undefined }));
+      },
+      error: error => {
+        this.downloadStatus.update(status => ({
+          ...status, [version]: error.status === 403 ? 'denied' : 'failed',
+        }));
+      },
+    }));
   }
 
   protected loadAudio(versionNumber: number) {

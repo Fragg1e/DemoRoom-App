@@ -25,6 +25,10 @@ export class VersionService {
         return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/audio`, { responseType: 'blob' });
     }
 
+    downloadOriginal(demoId: string, versionNumber: number): Observable<Blob> {
+        return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/download`, { responseType: 'blob' });
+    }
+
     addVersion(demoId: string, audio: File, changeNote: string) {
         const formData = new FormData();
         formData.append('audio', audio);

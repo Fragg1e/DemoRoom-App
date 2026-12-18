@@ -422,6 +422,28 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             writeFileSync("listening-copies/" + versionId + ".mp3", copy);
         });
 
+        it.each(["audio", "download"])("limits original %s to current members", async route => {
+            const original = Buffer.from("ID3 original");
+            writeFileSync(version.audioPath, original);
+            services.getVersionById.mockResolvedValue(version);
+            services.getBandsByUserId.mockResolvedValue([{ _id: otherBandId }]);
+            const read = () => request(app).get(audioUrl.replace("/audio", "/" + route));
+            await read().expect(401);
+            await read().set(guest).expect(403);
+            await DemoModel.updateOne({ _id: demoId }, { listenerIds: [otherUserId] });
+            await read().set(guest).set("Range", "bytes=0-2").expect(403);
+            const response = await read().set(owner).expect(200).expect("Cache-Control", "private, no-store");
+            expect(response.body).toEqual(original);
+            expect(services.getVersionById).toHaveBeenCalledWith(demoId, 1);
+            if (route === "download") expect(response.headers["content-disposition"]).toBe('attachment; filename="demo-v1.mp3"');
+            const part = await read().set(owner).set("Range", "bytes=0-2").expect(206);
+            expect(part.body).toEqual(original.subarray(0, 3));
+            services.getBandById.mockResolvedValue({ memberIds: [] });
+            await read().set(owner).expect(403);
+            const shared = await request(app).get(link + "/audio/1").set(guest).expect(200);
+            expect(shared.body).toEqual(copy);
+        });
+
         it("keeps one reaction per account through retries, changes and new mixes", async () => {
             const url = link + "/reaction";
             const counts = { like: 0, fire: 0, applause: 0, mindBlown: 0 };

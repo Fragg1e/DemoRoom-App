@@ -76,6 +76,25 @@ describe('DemoVersions', () => {
     expect(details.querySelector('button, textarea')).toBeNull();
   });
 
+  it('requests a fresh original each time and handles lost membership', async () => {
+    const button = root.querySelector<HTMLButtonElement>('button[aria-label="Download MP3 for version 2"]')!;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    button.click();
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    http.expectOne(versionsUrl + '/2/download').flush(recording);
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('demo-v2.mp3');
+    click.mockRestore();
+    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2'));
+    fixture.detectChanges();
+    button.click();
+    http.expectOne(versionsUrl + '/2/download').flush(null, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Only current band members');
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
   it('only loads recording audio when requested', () => {
     http.expectNone(request => request.url.endsWith('/audio'));
     expect(root.querySelector('audio')).toBeNull();

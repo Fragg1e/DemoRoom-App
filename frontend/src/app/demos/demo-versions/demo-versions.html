@@ -20,7 +20,7 @@
           <p class="change-note">{{ version.changeNote }}</p>
           @if (audioUrls()[version.versionNumber]; as url) {
             <audio
-              controls
+              controls controlslist="nodownload"
               [src]="url"
               [attr.aria-label]="'Recording for version ' + version.versionNumber"
             ></audio>
@@ -37,6 +37,18 @@
             @if (audioStatus()[version.versionNumber] === 'failed') {
               <p role="alert">Could not load recording. Please try again.</p>
             }
+          }
+          @let download = downloadStatus()[version.versionNumber];
+          <button type="button" class="secondary" [disabled]="download === 'pending'"
+            [attr.aria-label]="'Download MP3 for version ' + version.versionNumber"
+            (click)="downloadOriginal(version.versionNumber)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+            {{ download === 'pending' ? 'Downloading…' : 'Download MP3' }}
+          </button>
+          @if (download === 'denied') {
+            <p role="alert">Only current band members can download originals.</p>
+          } @else if (download === 'failed') {
+            <p role="alert">Could not download the MP3. Please try again.</p>
           }
           <details>
             <summary>Band comments</summary>

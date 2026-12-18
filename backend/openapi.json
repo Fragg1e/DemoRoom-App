@@ -1750,6 +1750,157 @@
         ]
       }
     },
+    "/api/demos/{id}/versions/{versionId}/download": {
+      "get": {
+        "tags": [
+          "Versions"
+        ],
+        "summary": "Download the original MP3 as an attachment (current band members only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Demo MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "Version number within this demo (not the MongoDB version _id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "Optional byte range for seeking within the MP3.",
+            "schema": {
+              "type": "string",
+              "example": "bytes=0-1023"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP3 audio",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string", "example": "attachment; filename=demo-v1.mp3" }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial MP3 audio for a byte-range request",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "description": "Byte range included in this response and the total size.",
+                "schema": {
+                  "type": "string",
+                  "example": "bytes 0-1023/8192"
+                }
+              },
+              "Content-Disposition": {
+                "schema": { "type": "string", "example": "attachment; filename=demo-v1.mp3" }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Demo, version or audio file not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/demos/{id}/versions/{versionId}/comments": {
       "get": {
         "tags": [

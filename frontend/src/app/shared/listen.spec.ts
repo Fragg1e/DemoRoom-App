@@ -50,6 +50,9 @@ describe('Shared demo', () => {
     harness.detectChanges();
     http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
+    expect(host.querySelector('a[download]')).toBeNull();
+    expect(host.textContent).not.toMatch(/download/i);
+    expect(host.querySelector('audio')?.getAttribute('controlslist')).toBe('nodownload');
     return host.querySelector('audio')!;
   }
 

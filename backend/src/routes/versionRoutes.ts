@@ -21,6 +21,8 @@ router.get<{ id: string, versionId: string }>("/:versionId", authenticateJWT, va
 
 router.get<{ id: string, versionId: string }>("/:versionId/audio", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionAudio);
 
+router.get<{ id: string, versionId: string }>("/:versionId/download", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.downloadVersion);
+
 router.get<{ id: string, versionId: string }>("/:versionId/listener-comments", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, listenerHistory);
 
 export default router;

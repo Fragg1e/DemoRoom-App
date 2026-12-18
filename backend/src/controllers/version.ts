@@ -90,7 +90,7 @@ export class VersionController {
         next();
     };
 
-    getVersionAudio = async (req: Request<{ id: string, versionId: string }>, res: Response): Promise<void> => {
+    private sendOriginal = (download: boolean) => async (req: Request<{ id: string, versionId: string }>, res: Response): Promise<void> => {
         const demoId = req.params.id;
         const versionId = Number(req.params.versionId);
         const version = await demoVersionService.getVersionById(demoId, versionId);
@@ -104,11 +104,13 @@ export class VersionController {
 
         const audioPath = relativeAudioPath(version.audioPath);
         if (!audioPath) throw new NotFoundError("Audio file not found");
+        if (download) res.attachment(`demo-v${versionId}.mp3`);
         res.sendFile(audioPath, {
             root: process.cwd(),
             headers: { "Cache-Control": "private, no-store" }
         });
     };
 
-
+    getVersionAudio = this.sendOriginal(false);
+    downloadVersion = this.sendOriginal(true);
 }
