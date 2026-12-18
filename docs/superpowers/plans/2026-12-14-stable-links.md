@@ -38,7 +38,7 @@
 - [x] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches. 7444512, 2720def and 33b94e8. Both reviews, 79 frontend tests, build and Chromium tab, Account, return and leave checks at desktop or phone widths passed. Physical phone background suspension remains a pilot check.
 - [x] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands. 4cf1d37. Both reviews, 75 backend and 81 frontend tests and builds passed. Verified list-first layout, create dialog, rename, invitation, favourite and upload destination on sample accounts.
 - [x] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile. 8ee1d88. Both reviews, 81 frontend tests, build and computed styles at 390 and 1366 px passed.
-- [ ] Task 9h — Add an optional bio and instrument selection to Account.
+- [x] Task 9h — Add an optional bio and instrument selection to Account. 9927cb5 and 104d64f. Both reviews, 76 backend and 83 frontend tests, builds and keyboard, mobile, custom instrument and re-login checks passed.
 - [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
 - [ ] Task 9j — Create and save private single, EP and album drafts.
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
@@ -505,10 +505,10 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — From Account, add a short About me bio and select the instruments you play. Both fields are optional and private to the account by default.
 
-- [ ] Write failing API and UI tests for existing accounts with no profile, selecting several instruments, custom entries, editing, clearing, cancelling, saving across sign-ins and preventing cross-account access.
-- [ ] Store the bio and instruments on the user record. Read and update only the signed-in account through an authenticated profile endpoint. Validate lengths, trim entries, remove duplicates and reject unrelated fields. Keep these details out of band rosters and shared pages.
-- [ ] Show Edit profile on Account. Offer accessible multi-select options such as guitar, bass, drums, piano, vocals and violin, plus a way to enter an unlisted instrument. Allow removing selections, saving or cancelling. Preserve unsaved edits if saving fails.
-- [ ] Verify keyboard and mobile use, both themes and persistence after signing back in. Run both test suites and builds, commit and complete both reviews.
+- [x] Write failing API and UI tests for existing accounts with no profile, selecting several instruments, custom entries, editing, clearing, cancelling, saving across sign-ins and preventing cross-account access.
+- [x] Store the bio and instruments on the user record. Read and update only the signed-in account through an authenticated profile endpoint. Validate lengths, trim entries, remove duplicates and reject unrelated fields. Keep these details out of band rosters and shared pages.
+- [x] Show Edit profile on Account. Offer accessible multi-select options such as guitar, bass, drums, piano, vocals and violin, plus a way to enter an unlisted instrument. Allow removing selections, saving or cancelling. Preserve unsaved edits if saving fails.
+- [x] Verify keyboard and mobile use, both themes and persistence after signing back in. Run both test suites and builds, commit and complete both reviews.
 
 ### Task 9i · Show who plays what in each band
 
