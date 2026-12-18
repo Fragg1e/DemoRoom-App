@@ -36,7 +36,7 @@
 - [x] Task 9c — Add feedback to the player and library. 665c46f. Both reviews, 70 frontend tests, build and two-listener sample pilot including draft conflict and removal passed.
 - [x] Task 9d — Expose explicit original downloads in the band library. f81d76b. Both reviews, 74 backend and 71 frontend tests and builds passed. Verified both original downloads byte-for-byte, 403 on removal in the same tab and continued approved playback.
 - [x] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches. 7444512, 2720def and 33b94e8. Both reviews, 79 frontend tests, build and Chromium tab, Account, return and leave checks at desktop or phone widths passed. Physical phone background suspension remains a pilot check.
-- [ ] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands.
+- [x] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands. 4cf1d37. Both reviews, 75 backend and 81 frontend tests and builds passed. Verified list-first layout, create dialog, rename, invitation, favourite and upload destination on sample accounts.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
 - [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
@@ -493,13 +493,13 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — Make the band list the main content of the Bands screen. The owner can rename a band from this screen. The band name is currently the only editable profile field.
 
-- [ ] Test that Bands opens with the membership list and no visible name field. Place a **Create band** button to the right of the Bands heading, keeping it accessible on small screens and when the list is empty.
-- [ ] Open the creation form in a dialog only when the button is activated. Focus the name field, support Cancel and Escape, return focus to the button on cancellation and show the new band in the list after creation.
-- [ ] Write failing API and UI tests for owner edits, cancellation, invalid names, denied edits by other members and outsiders, and protection of the personal workspace.
-- [ ] Add authenticated PATCH /api/bands/:id. Require the current owner and a non-personal band in the update filter. Accept only name, trimmed to 1–60 characters. Reject attempts to change ownership, membership, invitations or personal status. Document the endpoint.
-- [ ] Show Edit band only to the owner. Prefill the current name, provide Save and Cancel, prevent duplicate submissions and preserve the draft on errors.
-- [ ] Verify the saved name appears in Bands, invitations, the band library, the favourite homepage and upload destinations. Preserve the band ID, favourites, members, demos and existing links.
-- [ ] Run both suites and builds, check owner and member views on desktop and mobile, commit and complete both reviews.
+- [x] Test that Bands opens with the membership list and no visible name field. Place a **Create band** button to the right of the Bands heading, keeping it accessible on small screens and when the list is empty.
+- [x] Open the creation form in a dialog only when the button is activated. Focus the name field, support Cancel and Escape, return focus to the button on cancellation and show the new band in the list after creation.
+- [x] Write failing API and UI tests for owner edits, cancellation, invalid names, denied edits by other members and outsiders, and protection of the personal workspace.
+- [x] Add authenticated PATCH /api/bands/:id. Require the current owner and a non-personal band in the update filter. Accept only name, trimmed to 1–60 characters. Reject attempts to change ownership, membership, invitations or personal status. Document the endpoint.
+- [x] Show Edit band only to the owner. Prefill the current name, provide Save and Cancel, prevent duplicate submissions and preserve the draft on errors.
+- [x] Verify the saved name appears in Bands, invitations, the band library, the favourite homepage and upload destinations. Preserve the band ID, favourites, members, demos and existing links.
+- [x] Run both suites and builds, check owner and member views on desktop and mobile, commit and complete both reviews.
 
 ### Task 9h · Edit your musician profile
 
