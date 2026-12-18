@@ -37,7 +37,7 @@
 - [x] Task 9d — Expose explicit original downloads in the band library. f81d76b. Both reviews, 74 backend and 71 frontend tests and builds passed. Verified both original downloads byte-for-byte, 403 on removal in the same tab and continued approved playback.
 - [x] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches. 7444512, 2720def and 33b94e8. Both reviews, 79 frontend tests, build and Chromium tab, Account, return and leave checks at desktop or phone widths passed. Physical phone background suspension remains a pilot check.
 - [x] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands. 4cf1d37. Both reviews, 75 backend and 81 frontend tests and builds passed. Verified list-first layout, create dialog, rename, invitation, favourite and upload destination on sample accounts.
-- [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
+- [x] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile. 8ee1d88. Both reviews, 81 frontend tests, build and computed styles at 390 and 1366 px passed.
 - [ ] Task 9h — Add an optional bio and instrument selection to Account.
 - [ ] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles.
 - [ ] Task 9j — Create and save private single, EP and album drafts.
