@@ -74,8 +74,47 @@ describe('Workspace', () => {
     request('demos').flush(demos);
   });
 
+  it('edits multiple instruments, retains failed drafts and cancels changes', async () => {
+    await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
+    const press = (label: string) => { harness.detectChanges(); click(label); harness.detectChanges(); };
+    press('Edit profile');
+    const bio = page().querySelector('textarea')!;
+    bio.value = 'Jazz';
+    bio.dispatchEvent(new Event('input'));
+    press('Bass');
+    press('Vocals');
+    const custom = page().querySelector<HTMLInputElement>('input[maxlength="40"]')!;
+    custom.value = 'Kora';
+    custom.dispatchEvent(new Event('input'));
+    press('Add instrument');
+    press('Save profile');
+    const put = request('users/profile');
+    const saved = { bio: 'Jazz', instruments: ['Bass', 'Vocals', 'Kora'] };
+    expect(put.request.body).toEqual(saved);
+    put.flush(null, {status: 500, statusText: 'Error'});
+    press('Save profile');
+    const retry = request('users/profile');
+    expect(retry.request.body).toEqual(saved);
+    retry.flush(saved);
+    press('Edit profile');
+    press('Kora');
+    press('Cancel');
+    expect(page().textContent).toContain('Kora');
+    press('Edit profile');
+    for (const instrument of saved.instruments) press(instrument);
+    const field = page().querySelector('textarea')!;
+    field.value = '';
+    field.dispatchEvent(new Event('input'));
+    press('Save profile');
+    const clear = request('users/profile');
+    expect(clear.request.body).toEqual({bio: '', instruments: []});
+    clear.flush(clear.request.body);
+  });
+
   it('displays the current identity and selectable account ID', async () => {
     await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
     expect(page().textContent).toContain('Alice');
     expect(page().textContent).toContain('a@b.c');
     expect(page().querySelector('input')!.value).toBe('me');
@@ -176,6 +215,7 @@ describe('Workspace', () => {
 
   it('selects the account ID for manual copy when clipboard access fails', async () => {
     await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
     const writeText = vi.fn().mockRejectedValue(new Error('Permission denied'));
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     try {
@@ -194,6 +234,7 @@ describe('Workspace', () => {
 
   it('signs out from the account page', async () => {
     await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
     click('Log out');
     await harness.fixture.whenStable();
     expect(TestBed.inject(AuthService).currentUser()).toBeNull();

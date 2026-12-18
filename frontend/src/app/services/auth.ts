@@ -4,6 +4,11 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { tap } from 'rxjs';
 
 
+export interface MusicianProfile {
+    bio: string;
+    instruments: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
     private http = inject(HttpClient);
@@ -36,6 +41,14 @@ export class AuthService {
                 this.account.set(response.user);
             })
         );
+    }
+
+    profile() {
+        return this.http.get<MusicianProfile>(this.baseUrl + '/profile');
+    }
+
+    saveProfile(profile: MusicianProfile) {
+        return this.http.put<MusicianProfile>(this.baseUrl + '/profile', profile);
     }
 
     logout() {

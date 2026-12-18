@@ -1,9 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from './services/auth';
+import { InstrumentPicker } from './instrument-picker';
+import { MusicianProfile, AuthService } from './services/auth';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, InstrumentPicker],
   template: `
     @if (auth.currentUser(); as account) {
       <main class="account-page">
@@ -16,6 +17,36 @@ import { AuthService } from './services/auth';
               <span class="muted">{{ account.email }}</span>
             </div>
           </header>
+          <section class="profile">
+            <h2>Musician profile</h2>
+            <p class="muted">Only you can see your bio and instruments.</p>
+            @if (profile(); as saved) {
+              @if (editing()) {
+                <fieldset [disabled]="saving()">
+                  <label>About me
+                    <textarea #bio maxlength="500" [value]="saved.bio" rows="3"></textarea>
+                  </label>
+                  <app-instrument-picker #picker [(selected)]="instruments" />
+                  <div class="actions">
+                    <button [disabled]="!!picker.pending()" (click)="save(bio.value)">
+                      {{ saving() ? 'Saving...' : 'Save profile' }}
+                    </button>
+                    <button class="secondary" (click)="editing.set(false); error.set('')">Cancel</button>
+                  </div>
+                  @if (picker.pending()) { <p role="status">Add or clear the instrument before saving.</p> }
+                </fieldset>
+              } @else {
+                @if (saved.bio) { <p class="bio">{{ saved.bio }}</p> }
+                @if (saved.instruments.length) { <p>{{ saved.instruments.join(' / ') }}</p> }
+                <button class="secondary" (click)="instruments.set(saved.instruments); editing.set(true)">Edit profile</button>
+              }
+            } @else if (error()) {
+              <button class="secondary" (click)="load()">Try again</button>
+            } @else {
+              <p role="status">Loading profile...</p>
+            }
+            @if (error()) { <p role="alert">{{ error() }}</p> }
+          </section>
           <label>Account ID
             <input #identifier readonly [value]="account.id" (focus)="identifier.select()" />
           </label>
@@ -30,6 +61,10 @@ import { AuthService } from './services/auth';
     }
   `,
   styles: `
+    .profile { border-block: 1px solid var(--border); padding-block: 1.25rem; margin-bottom: 1.25rem; overflow-wrap: anywhere }
+    .bio { white-space: pre-wrap }
+    fieldset { border: none; padding: 0; min-width: 0; margin: 0 }
+    .actions { display: flex; flex-wrap: wrap; gap: .75rem }
     header, footer { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap }
     header { margin-bottom: 2rem }
     header div { flex: 1 1 10rem; min-width: 0 }
@@ -48,6 +83,40 @@ export class AccountPage {
   auth = inject(AuthService);
   private router = inject(Router);
   message = signal('');
+
+  profile = signal<MusicianProfile | null>(null);
+  instruments = signal<string[]>([]);
+  editing = signal(false);
+  saving = signal(false);
+  error = signal('');
+
+  constructor() {
+    this.load();
+  }
+
+  load() {
+    this.error.set('');
+    this.auth.profile().subscribe({
+      next: profile => this.profile.set(profile),
+      error: () => this.error.set('Could not load your profile.'),
+    });
+  }
+
+  save(bio: string) {
+    this.saving.set(true);
+    this.error.set('');
+    this.auth.saveProfile({ bio, instruments: this.instruments() }).subscribe({
+      next: profile => {
+        this.profile.set(profile);
+        this.editing.set(false);
+        this.saving.set(false);
+      },
+      error: () => {
+        this.saving.set(false);
+        this.error.set('Could not save your profile. Please try again.');
+      },
+    });
+  }
 
   async copy(input: HTMLInputElement) {
     try {

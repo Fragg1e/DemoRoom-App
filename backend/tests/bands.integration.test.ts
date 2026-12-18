@@ -35,6 +35,32 @@ describe.skipIf(!uri)("Band management", () => {
         await mongoose.disconnect();
     });
 
+    it("keeps musician profiles private across sign-ins", async () => {
+        const path = "/api/users/profile";
+        const auth = "Authorization";
+        const other = await account("othermusician");
+        const credentials = { email: "solo@example.test", password: "my-private-password" };
+        await api.post("/api/users/register").send({ username: "Solo", ...credentials }).expect(201);
+        const login = async () => "Bearer " + (await api.post("/api/users/login").send(credentials).expect(200)).body.token;
+        const token = await login();
+        const empty = { bio: "", instruments: [] };
+        await api.get(path).expect(401);
+        await api.put(path).send(empty).expect(401);
+        await api.get(path).set(auth, token).expect(200, empty);
+        for (const fields of [{ userId: other.id }, { bio: "x".repeat(501) }, { instruments: [" "] },
+            { instruments: ["x".repeat(41)] }, { instruments: Array(21).fill("a") }]) {
+            await api.put(path).set(auth, token).send({ ...empty, ...fields }).expect(400);
+        }
+        const profile = { bio: "Jazz", instruments: ["Bass", "Kora"] };
+        await api.put(path).set(auth, token).send({ bio: " Jazz ", instruments: [" Bass ", "Kora", "bass"] })
+            .expect(200, profile);
+        const renewed = await login();
+        await api.get(path).set(auth, renewed).expect(200, profile);
+        await api.get(path).set(auth, other.token).expect(200, empty);
+        await api.put(path).set(auth, token).send(empty).expect(200, empty);
+        await api.get(path).set(auth, token).expect(200, empty);
+    });
+
     it("only lets the owner rename a named band without changing relationships", async () => {
         const owner = await account("leader");
         const member = await account("drummer");

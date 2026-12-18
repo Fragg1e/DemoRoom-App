@@ -18,7 +18,17 @@ export const loginSchema = z.object({
     })
 });
 
+export const instrumentsSchema = z.array(z.string().trim().min(1).max(40)).max(20)
+    .transform(items => items.filter((item, index) =>
+        items.findIndex(other => other.toLowerCase() === item.toLowerCase()) === index));
+
+export const profileSchema = z.object({
+    body: z.strictObject({ bio: z.string().trim().max(500), instruments: instrumentsSchema })
+});
+
 const userSchema = new Schema<IUser>({
+    bio: { type: String, select: false },
+    instruments: { type: [String], default: undefined, select: false },
     favouriteBandId: { type: Schema.Types.ObjectId, ref: "Band", default: null },
     username: {
         type: String,
@@ -40,6 +50,8 @@ const userSchema = new Schema<IUser>({
 }, { timestamps: true });
 
 export interface IUser {
+    bio?: string;
+    instruments?: string[];
     favouriteBandId?: Types.ObjectId | null;
     username: string;
     email: string;

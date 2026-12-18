@@ -9,7 +9,6 @@ import { Register } from './register/register';
 import { authGuard } from './guards/auth.guard';
 
 import { Bands } from './bands';
-import { AccountPage } from './account';
 
 export const routes: Routes = [
   { path: 's/:token', component: Listen, canActivate: [authGuard] },
@@ -18,7 +17,7 @@ export const routes: Routes = [
   { path: 'all', component: DemoList, canActivate: [authGuard] },
   { path: 'bands', component: Bands, canActivate: [authGuard] },
   { path: 'bands/:id', component: DemoList, canActivate: [authGuard] },
-  { path: 'account', component: AccountPage, canActivate: [authGuard] },
+  { path: 'account', loadComponent: () => import('./account').then(m => m.AccountPage), canActivate: [authGuard] },
   { path: 'login', component: Login },
   { path: 'register', component: Register },
   { path: 'demos/new', component: DemoCreate, canActivate: [authGuard] },
