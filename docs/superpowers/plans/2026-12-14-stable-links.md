@@ -34,7 +34,7 @@
 - [x] Task 9a — Store version-specific listener comments. 0c0c2db. Both reviews, 70 backend tests and build passed. Concurrent sample upload accepted two v1 posts and rejected four stale drafts with 409.
 - [x] Task 9b — Store song-level reactions. 2720a74. Both reviews, 72 backend tests and build passed. Two approved sample accounts verified persisted reactions and separate v2 thread.
 - [x] Task 9c — Add feedback to the player and library. 665c46f. Both reviews, 70 frontend tests, build and two-listener sample pilot including draft conflict and removal passed.
-- [ ] Task 9d — Expose explicit original downloads in the band library.
+- [x] Task 9d — Expose explicit original downloads in the band library. f81d76b. Both reviews, 74 backend and 71 frontend tests and builds passed. Verified both original downloads byte-for-byte, 403 on removal in the same tab and continued approved playback.
 - [ ] Task 9e — Keep audio playing across DemoRoom screens and browser tab switches.
 - [ ] Task 9f — Lead with the band list, move creation behind a button and let owners rename bands.
 - [ ] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile.
@@ -460,7 +460,7 @@ expect(denied.querySelector('textarea')).toBeNull()
 
 **Contract** — GET /api/demos/:id/versions/:versionId/download returns the selected original as an attachment. The existing versionId parameter is the version number. Only the authenticated band library exposes Download MP3. All shared pages use listening copies.
 
-- [ ] Write API tests for both original endpoints (audio and download), including byte ranges, direct URLs, a different band's member and a removed creator. Use two distinct audio fixtures for original and listening copy. Test that the shared page has no download action.
+- [x] Write API tests for both original endpoints (audio and download), including byte ranges, direct URLs, a different band's member and a removed creator. Use two distinct audio fixtures for original and listening copy. Test that the shared page has no download action.
 
 ```ts
 expect(signedOut.status).toBe(401)
@@ -473,11 +473,11 @@ expect(shared.body).toEqual(listeningCopyBytes)
 expect(missingCopy.status).toBe(503)
 ```
 
-- [ ] Confirm failures with npm test in backend and npm test -- --watch=false in frontend.
-- [ ] Apply authenticateJWT, parameter validation and requireBandMember before both original routes. Resolve the recording by demo ID and version together. Reuse relativeAudioPath, send private no-store headers and name the attachment demo-v<number>.mp3. Never expose storage directories through static hosting.
-- [ ] Verify that shared playback continues to use the task 3 listening copy and returns 503 when it is missing, without serving the original.
-- [ ] Add VersionService.downloadOriginal(demoId:string, versionNumber:number):Observable<Blob>. Use an authenticated request on each click, save through a temporary object URL and revoke it. Disable duplicate clicks and handle denial. Suppress native download controls where supported. Treat this as presentation only.
-- [ ] Run both suites and builds. Verify membership removal with an already open tab. Commit as “Restrict original downloads to the owning band”.
+- [x] Confirm failures with npm test in backend and npm test -- --watch=false in frontend.
+- [x] Apply authenticateJWT, parameter validation and requireBandMember before both original routes. Resolve the recording by demo ID and version together. Reuse relativeAudioPath, send private no-store headers and name the attachment demo-v<number>.mp3. Never expose storage directories through static hosting.
+- [x] Verify that shared playback continues to use the task 3 listening copy and returns 503 when it is missing, without serving the original.
+- [x] Add VersionService.downloadOriginal(demoId:string, versionNumber:number):Observable<Blob>. Use an authenticated request on each click, save through a temporary object URL and revoke it. Disable duplicate clicks and handle denial. Suppress native download controls where supported. Treat this as presentation only.
+- [x] Run both suites and builds. Verify membership removal with an already open tab. Commit as “Restrict original downloads to the owning band”.
 
 ### Task 9e · Keep audio playing across navigation and browser tabs
 
