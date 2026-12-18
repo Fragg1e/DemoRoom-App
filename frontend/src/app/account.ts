@@ -19,7 +19,7 @@ import { MusicianProfile, AuthService } from './services/auth';
           </header>
           <section class="profile">
             <h2>Musician profile</h2>
-            <p class="muted">Only you can see your bio and instruments.</p>
+            <p class="muted">Your bio and instruments are private by default. Choose whether to share them with bandmates from each band's lineup.</p>
             @if (profile(); as saved) {
               @if (editing()) {
                 <fieldset [disabled]="saving()">

@@ -142,6 +142,14 @@ describe('Workspace', () => {
     expect(page().querySelector('input')!.value).toBe('me');
   });
 
+  it('explains per-band profile sharing on Account', async () => {
+    await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
+    harness.detectChanges();
+    expect(page().textContent).toContain('private by default');
+    expect(page().textContent).toContain("each band's lineup");
+  });
+
   it('excludes personal, toggles favourites and refreshes after accepting', async () => {
     await harness.navigateByUrl('/bands');
     directory();
