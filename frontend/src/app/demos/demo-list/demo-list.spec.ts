@@ -112,6 +112,28 @@ describe('Workspace', () => {
     clear.flush(clear.request.body);
   });
 
+  it('lets you clear pending text after the last preset fills the selection limit', async () => {
+    await harness.navigateByUrl('/account');
+    const instruments = Array.from({length: 19}, (_, i) => 'Keys ' + i);
+    request('users/profile').flush({ bio: '', instruments });
+    harness.detectChanges();
+    click('Edit profile');
+    harness.detectChanges();
+    const custom = page().querySelector<HTMLInputElement>('input[maxlength="40"]')!;
+    custom.value = 'Kora';
+    custom.dispatchEvent(new Event('input'));
+    click('Bass');
+    harness.detectChanges();
+    expect(custom.matches(':disabled')).toBe(false);
+    custom.value = '';
+    custom.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    click('Save profile');
+    const save = request('users/profile');
+    expect(save.request.body.instruments).toEqual([...instruments, 'Bass']);
+    save.flush(save.request.body);
+  });
+
   it('displays the current identity and selectable account ID', async () => {
     await harness.navigateByUrl('/account');
     request('users/profile').flush({ bio: '', instruments: [] });

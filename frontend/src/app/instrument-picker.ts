@@ -17,7 +17,7 @@ import { Component, computed, input, model, signal } from '@angular/core';
       @if (full()) { <p role="status">Remove a selection to add another (20 maximum).</p> }
       <div>
         <input #entry maxlength="40" aria-label="Other instrument" placeholder="Other instrument"
-          [disabled]="full()" (input)="pending.set(entry.value.trim())"
+          [disabled]="full() && !pending()" (input)="pending.set(entry.value.trim())"
           (keydown.enter)="$event.preventDefault(); add(entry)" />
         <button type="button" class="secondary" [disabled]="!pending() || full()"
           (click)="add(entry)">Add instrument</button>
