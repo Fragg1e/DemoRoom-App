@@ -109,6 +109,27 @@ describe('Shared demo', () => {
     expect(host.querySelector('textarea')?.value).toBe('Leave the intro');
   });
 
+  it('retries the chosen shared audio while preserving the previous track until success', async () => {
+    const player = play();
+    const other = 'b'.repeat(43);
+    const second = api.replace(token, other);
+    await harness.navigateByUrl('/s/' + other);
+    http.expectOne(second).flush({ ...mix, title: 'Second' });
+    harness.detectChanges();
+    host.querySelector('button')!.click();
+    http.expectOne(second + '/audio/1').error(new ProgressEvent('error'));
+    harness.detectChanges();
+    host.querySelector<HTMLButtonElement>('[role=alert] button')!.click();
+    http.expectOne(second).flush({ ...mix, title: 'Second' });
+    expect(audio()).toBe(player);
+    expect(player.src).toBe('blob:first');
+    http.expectOne(second + '/audio/1').flush(new Blob());
+    expect(audio()?.src).toBe('blob:next');
+    http.expectOne(second + '/reaction').flush({counts: {}, mine: null});
+    http.expectOne(second + '/versions/1/comments').flush([]);
+    expect(revoke).toHaveBeenCalledWith('blob:first');
+  });
+
   it('only requests access on click and checks pending access on focus', () => {
     http.expectOne(api).flush({ pending: false }, denied);
     harness.detectChanges();

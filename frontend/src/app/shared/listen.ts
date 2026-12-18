@@ -42,6 +42,7 @@ export class Listen {
   protected api = '';
   private request?: Subscription;
   private audio?: Subscription;
+  private audioFailed = false;
 
   constructor() {
     effect(onCleanup => {
@@ -63,8 +64,9 @@ export class Listen {
     });
   }
 
-  refresh(staleVersion?: number): void {
+  refresh(staleVersion?: number, explicitRetry = false): void {
     if (!this.api || !this.user() || this.busy()) return;
+    const retryAudio = explicitRetry && this.audioFailed;
     const retry = this.failed() || staleVersion !== undefined;
     this.failed.set(false);
     this.busy.set(true);
@@ -78,13 +80,14 @@ export class Listen {
         if (this.hasListened() && displayed && displayed.versionNumber !== current.versionNumber) {
           this.mix.set(displayed);
           this.newer.set(current);
+          if (retryAudio) this.load(current);
           return;
         }
         this.newer.set(null);
         this.mix.set(current);
         if (this.loadingVersion() === current.versionNumber) return;
         if (staleVersion === current.versionNumber) this.failed.set(true);
-        else if (!active && (!displayed || retry || this.loadingVersion() !== null)) this.load(current);
+        else if (retryAudio || (!active && (!displayed || retry || this.loadingVersion() !== null))) this.load(current);
       },
       error: error => this.handleError(error),
     });
@@ -104,6 +107,7 @@ export class Listen {
   }
 
   load(next: Mix): void {
+    this.audioFailed = false;
     this.audio?.unsubscribe();
     this.loadingVersion.set(next.versionNumber);
     this.failed.set(false);
@@ -119,6 +123,7 @@ export class Listen {
       },
       error: (error: HttpErrorResponse) => {
         this.loadingVersion.set(null);
+        this.audioFailed = true;
         if (error.status === 403) {
           // Blob requests hide the JSON pending flag. Check access again without the player.
           this.request?.unsubscribe();
@@ -149,6 +154,7 @@ export class Listen {
   }
 
   private clearPlayer(stop = true): void {
+    this.audioFailed = false;
     this.audio?.unsubscribe();
     this.loadingVersion.set(null);
     if (stop) this.playback.stop(this.api);

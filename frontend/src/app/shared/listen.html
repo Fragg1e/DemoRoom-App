@@ -47,6 +47,6 @@
     <p role="status">Loading demo…</p>
   }
   @if (failed()) {
-    <div role="alert">Couldn’t load the demo. <button (click)="refresh()">Retry</button></div>
+    <div role="alert">Couldn’t load the demo. <button (click)="refresh(undefined, true)">Retry</button></div>
   }
 </main>

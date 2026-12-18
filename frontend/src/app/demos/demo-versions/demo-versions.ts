@@ -37,6 +37,7 @@ export class DemoVersions {
   });
   protected readonly audioStatus = signal<Partial<Record<number, 'pending' | 'failed'>>>({});
   protected readonly downloadStatus = signal<Partial<Record<number, 'pending' | 'denied' | 'failed'>>>({});
+  private audioRequest?: Subscription;
   private session?: { demoId: string; token: string; requests: Subscription };
 
   constructor() {
@@ -110,9 +111,10 @@ export class DemoVersions {
       return;
     }
 
+    this.audioRequest?.unsubscribe();
     const previous = this.playback.track();
-    this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'pending' }));
-    session.requests.add(this.versionService.getAudio(session.demoId, versionNumber).subscribe({
+    this.audioStatus.set({ [versionNumber]: 'pending' });
+    this.audioRequest = this.versionService.getAudio(session.demoId, versionNumber).subscribe({
       next: (recording) => {
         if (previous === this.playback.track()) {
           this.playback.select(this.api(), { title: this.title(), versionNumber }, false, recording);
@@ -123,7 +125,8 @@ export class DemoVersions {
         if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
         this.audioStatus.update((status) => ({ ...status, [versionNumber]: 'failed' }));
       },
-    }));
+    });
+    session.requests.add(this.audioRequest);
   }
 
   //gets change note and audio from form and creates new version

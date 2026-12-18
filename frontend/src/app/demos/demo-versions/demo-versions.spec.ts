@@ -136,6 +136,18 @@ describe('DemoVersions', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
   });
 
+  it('cancels the superseded load when choosing another version', () => {
+    loadButton(1).click();
+    const first = http.expectOne(audioUrl(1));
+    loadButton(2).click();
+    const latest = http.expectOne(audioUrl(2));
+    expect(first.cancelled).toBe(true);
+    latest.flush(recording);
+    fixture.detectChanges();
+    expect(loadButton(1).disabled).toBe(false);
+    expect(audio()?.getAttribute('aria-label')).toContain('version 2');
+  });
+
   it('re-enables the load button after a failed request', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(null, { status: 500, statusText: 'Server error' });
