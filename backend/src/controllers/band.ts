@@ -43,9 +43,11 @@ export class BandController {
         const band = await bandService.createBand({
             name,
             ownerId,
+            lineup: new Map([[userId, { instruments: req.body.instruments }]]),
             memberIds: [ownerId]
         });
 
-        res.status(201).json(band);
+        const { lineup, ...created } = band.toObject();
+        res.status(201).json(created);
     };
 }

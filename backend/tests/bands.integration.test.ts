@@ -61,6 +61,49 @@ describe.skipIf(!uri)("Band management", () => {
         await api.get(path).set(auth, token).expect(200, empty);
     });
 
+    it("scopes instruments and profile sharing to active memberships", async () => {
+        const a = await account("singer");
+        const b = await account("viewer");
+        const c = await account("friend");
+        const auth = "Authorization";
+        await UserModel.updateOne({ _id: a.id }, { bio: "Private", instruments: ["Oboe"] });
+        await api.post(base).set(auth, b.token).send({ name: "One" }).expect(400);
+        const first = (await api.post(base).set(auth, b.token)
+            .send({ name: "One", instruments: ["Bass"] }).expect(201)).body;
+        const second = await BandModel.create({ name: "Two", ownerId: c.id, memberIds: [c.id, a.id] });
+        const path = base + "/" + first._id;
+        const other = base + "/" + second.id;
+        const join = async () => {
+            await api.post(path + "/invitations").set(auth, b.token).send({ accountId: a.id }).expect(204);
+            await api.post(path + "/accept").set(auth, a.token).send({ instruments: [] }).expect(400);
+            await api.post(path + "/accept").set(auth, a.token).send({ instruments: ["Vocals", "Guitar"] }).expect(204);
+        };
+        await join();
+        const profile = () => api.get(path + "/members/" + a.id).set(auth, b.token);
+        const roster = (await api.get(path + "/members").set(auth, a.token)).body;
+        expect(roster.members).toContainEqual({ _id: b.id, username: "viewer", instruments: ["Bass"] });
+        expect((await api.get(other + "/members").set(auth, a.token)).body.mine.instruments).toEqual([]);
+        const hidden = { _id: a.id, username: "singer", bands: [
+            { _id: first._id, name: "One", instruments: ["Vocals", "Guitar"] }
+        ] };
+        await profile().expect(200, hidden);
+        const edit = (url: string, instruments: string[]) => api.put(url + "/membership").set(auth, a.token)
+            .send({ instruments, shareMembership: true, shareProfile: true });
+        await edit(other, ["Keys"]).expect(204);
+        await edit(path, ["Lute"]).expect(204);
+        const shown = (await profile()).body;
+        expect(shown).toMatchObject({ bio: "Private", instruments: ["Oboe"] });
+        expect(shown.bands.map((x: any) => x.instruments)).toEqual([["Lute"], ["Keys"]]);
+        await api.get(other + "/members").set(auth, b.token).expect(404);
+        await api.post(other + "/leave").set(auth, a.token).expect(204);
+        expect((await profile()).body.bands).toHaveLength(1);
+        await api.delete(path + "/members/" + a.id).set(auth, b.token).expect(204);
+        await profile().expect(404);
+        await edit(path, ["Keys"]).expect(404);
+        await join();
+        await profile().expect(200, hidden);
+    });
+
     it("only lets the owner rename a named band without changing relationships", async () => {
         const owner = await account("leader");
         const member = await account("drummer");
@@ -93,14 +136,14 @@ describe.skipIf(!uri)("Band management", () => {
         const other = await account("other");
         const auth = "Authorization";
         await api.get(inbox).expect(401);
-        const { body } = await api.post(base).set(auth, owner.token).send({ name: "Test" }).expect(201);
+        const { body } = await api.post(base).set(auth, owner.token).send({ name: "Test", instruments: ["Bass"] }).expect(201);
         const id = body._id;
         const band = base + "/" + id;
         const invites = band + "/invitations";
         const members = band + "/members";
         const invite = (token = owner.token, accountId = guest.id) =>
             api.post(invites).set(auth, token).send({ accountId });
-        const accept = () => api.post(band + "/accept").set(auth, guest.token);
+        const accept = () => api.post(band + "/accept").set(auth, guest.token).send({ instruments: ["Vocals"] });
         const choose = (favouriteBandId: string | null) =>
             api.put(favourite).set(auth, guest.token).send({ favouriteBandId });
         await invite(owner.token, "bad").expect(400);
@@ -110,12 +153,12 @@ describe.skipIf(!uri)("Band management", () => {
         await invite().expect(409);
         await api.get(inbox).set(auth, other.token).expect(200, []);
         await api.get(inbox).set(auth, guest.token).expect(200, [{ _id: id, name: "Test" }]);
-        await api.get(members).set(auth, owner.token).expect(200, {
+        expect((await api.get(members).set(auth, owner.token).expect(200)).body).toMatchObject({
             members: [{ _id: owner.id, username: "owner" }],
             invitations: [{ _id: guest.id, username: "guest" }]
         });
         expect(JSON.stringify((await api.get(base).set(auth, owner.token)).body)).not.toContain(guest.id);
-        await api.post(band + "/accept").set(auth, other.token).expect(404);
+        await api.post(band + "/accept").set(auth, other.token).send({ instruments: ["Vocals"] }).expect(404);
         await choose(id).expect(404);
         await api.delete(invites + "/" + guest.id).set(auth, owner.token).expect(204);
         await accept().expect(404);
@@ -126,7 +169,7 @@ describe.skipIf(!uri)("Band management", () => {
         expect((await Promise.all([accept(), accept()])).map(r => r.status).sort()).toEqual([204, 404]);
         await invite().expect(409);
         await invite(guest.token, other.id).expect(404);
-        await api.get(members).set(auth, guest.token).expect(404);
+        expect((await api.get(members).set(auth, guest.token).expect(200)).body.invitations).toBeUndefined();
         await api.delete(members + "/" + owner.id).set(auth, owner.token).expect(404);
         await api.post(band + "/leave").set(auth, owner.token).expect(404);
         await choose(id).expect(200, { favouriteBandId: id });

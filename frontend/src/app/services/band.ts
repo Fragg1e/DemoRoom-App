@@ -4,7 +4,19 @@ import { Band } from '../models/band';
 
 interface Favourite { favouriteBandId: string | null }
 interface Member { _id: string; username: string }
-export interface Roster { members: Member[]; invitations: Member[] }
+export interface Membership { instruments: string[]; shareMembership: boolean; shareProfile: boolean }
+export interface Roster {
+  name: string;
+  ownerId: string;
+  mine: Membership;
+  members: (Member & { instruments: string[] })[];
+  invitations?: Member[];
+}
+export interface Musician extends Member {
+  bio?: string;
+  instruments?: string[];
+  bands: { _id: string; name: string; instruments: string[] }[];
+}
 
 @Injectable({providedIn: 'root'})
 export class BandService {
@@ -35,12 +47,20 @@ export class BandService {
     return this.http.get<Roster>(this.baseUrl + '/' + id + '/members');
   }
 
+  musician(id: string, accountId: string) {
+    return this.http.get<Musician>([this.baseUrl, id, 'members', accountId].join('/'));
+  }
+
+  updateMembership(id: string, membership: Membership) {
+    return this.http.put<void>(this.baseUrl + '/' + id + '/membership', membership);
+  }
+
   invite(id: string, accountId: string) {
     return this.http.post<void>(this.baseUrl + '/' + id + '/invitations', { accountId });
   }
 
-  respond(id: string, action: 'accept' | 'decline' | 'leave') {
-    return this.http.post<void>(this.baseUrl + '/' + id + '/' + action, {});
+  respond(id: string, action: 'accept' | 'decline' | 'leave', instruments?: string[]) {
+    return this.http.post<void>(this.baseUrl + '/' + id + '/' + action, instruments ? { instruments } : {});
   }
 
   remove(id: string, group: 'members' | 'invitations', accountId: string) {
@@ -55,7 +75,7 @@ export class BandService {
     return this.http.delete(this.baseUrl + '/' + id);
   }
 
-  createBand(name: string) {
-    return this.http.post<Band>(this.baseUrl, { name });
+  createBand(name: string, instruments: string[]) {
+    return this.http.post<Band>(this.baseUrl, { name, instruments });
   }
 }

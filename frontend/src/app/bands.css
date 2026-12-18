@@ -32,5 +32,6 @@ dialog {
   padding: 1.5rem;
 }
 dialog::backdrop { background: rgb(12 10 16 / 55%) }
+dialog [hidden] { display: none }
 dialog h2 { margin: 0 0 1rem }
 .actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1rem }

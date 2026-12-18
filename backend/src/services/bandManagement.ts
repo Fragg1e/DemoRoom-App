@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { BandModel } from "../models/bandModel.js";
+import { BandModel, type Membership } from "../models/bandModel.js";
 import { UserModel } from "../models/userModel.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
@@ -47,12 +47,44 @@ export function invitations(userId: string) {
     return BandModel.find(invited(userId)).select("_id name").lean();
 }
 
-export async function roster(id: string, ownerId: string) {
-    const band = await BandModel.findOne(owned(id, ownerId)).select("+invitationIds");
+export async function roster(id: string, viewer: string) {
+    const band = await BandModel.findOne({ ...named, _id: id, memberIds: viewer }).select("+invitationIds +lineup");
     if (!band) throw new NotFoundError("Band unavailable");
     const accounts = (ids: mongoose.Types.ObjectId[]) =>
         UserModel.find({ _id: { $in: ids } }).select("_id username").lean();
-    return { members: await accounts(band.memberIds), invitations: await accounts(band.invitationIds ?? []) };
+    const mine = band.lineup?.get(viewer);
+    const members = (await accounts(band.memberIds)).map(account => ({
+        ...account, instruments: band.lineup?.get(String(account._id))?.instruments ?? []
+    }));
+    return {
+        name: band.name, ownerId: band.ownerId, members,
+        mine: { instruments: mine?.instruments ?? [], shareProfile: !!mine?.shareProfile,
+            shareMembership: !!mine?.shareMembership },
+        ...(band.ownerId.equals(viewer) && { invitations: await accounts(band.invitationIds ?? []) })
+    };
+}
+
+export async function editMembership(id: string, viewer: string, membership: Membership) {
+    requireMatch(await BandModel.updateOne({ ...named, _id: id, memberIds: viewer },
+        { $set: { [`lineup.${viewer}`]: membership } }));
+}
+
+export async function musician(id: string, viewer: string, target: string) {
+    const visible = await BandModel.find({ ...named, memberIds: target,
+        $or: [{ memberIds: viewer }, { [`lineup.${target}.shareMembership`]: true }]
+    }).select("name memberIds lineup");
+    const current = visible.find(b => b._id.equals(id) && b.memberIds.some(m => m.equals(viewer)));
+    if (!current) throw new NotFoundError("Musician unavailable");
+    const shared = current.lineup?.get(target)?.shareProfile;
+    const user = await UserModel.findById(target).select(shared ? "username bio instruments" : "username");
+    if (!user) throw new NotFoundError("Musician unavailable");
+    return {
+        _id: user._id, username: user.username,
+        ...(shared && { bio: user.bio ?? "", instruments: user.instruments ?? [] }),
+        bands: [current, ...visible.filter(b => b !== current)].map(b => ({
+            _id: b._id, name: b.name, instruments: b.lineup?.get(target)?.instruments ?? []
+        }))
+    };
 }
 
 export async function invite(id: string, ownerId: string, accountId: string) {
@@ -72,10 +104,10 @@ export async function cancel(id: string, ownerId: string, accountId: string) {
     ));
 }
 
-export async function respond(id: string, userId: string, accept: boolean) {
+export async function respond(id: string, userId: string, instruments?: string[]) {
     requireMatch(await BandModel.updateOne({ ...invited(userId), _id: id }, {
         $pull: { invitationIds: userId },
-        ...(accept && { $addToSet: { memberIds: userId } })
+        ...(instruments && { $set: { [`lineup.${userId}`]: { instruments } }, $addToSet: { memberIds: userId } })
     }));
 }
 
@@ -86,7 +118,7 @@ export async function remove(id: string, actor: string, target?: string) {
             ...named, _id: id,
             ownerId: target ? { $eq: actor, $ne: accountId } : { $ne: actor },
             memberIds: { $all: [actor, accountId] }
-        }, { $pull: { memberIds: accountId } }, { session }));
+        }, { $pull: { memberIds: accountId }, $unset: { [`lineup.${accountId}`]: 1 } }, { session }));
         // Serialize with concurrent favourite changes even when this band was not yet selected.
         await UserModel.updateOne({ _id: accountId }, { $inc: { __v: 1 } }, { session });
         await UserModel.updateOne({ _id: accountId, favouriteBandId: id }, { favouriteBandId: null }, { session });

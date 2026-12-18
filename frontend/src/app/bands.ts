@@ -1,3 +1,4 @@
+import { InstrumentPicker } from './instrument-picker';
 import { Playback } from './player';
 import { Component, ElementRef, ViewChild, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,14 +9,19 @@ import { AuthService } from './services/auth';
 import { BandService, Roster } from './services/band';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, InstrumentPicker],
   templateUrl: './bands.html',
   styleUrl: './bands.css',
 })
 export class Bands {
   private readonly playback = inject(Playback);
   api = inject(BandService);
-  user = inject(AuthService).currentUser;
+  private auth = inject(AuthService);
+  user = this.auth.currentUser;
+  instruments = signal<string[]>([]);
+  suggestions = signal<string[]>([]);
+  picking = signal(false);
+  joining?: Pick<Band, '_id' | 'name'>;
   private destroyRef = inject(DestroyRef);
   bands = signal<Band[]>([]);
   invitations = signal<Pick<Band, '_id' | 'name'>[]>([]);
@@ -63,27 +69,42 @@ export class Bands {
   editing?: Band;
   private trigger?: HTMLButtonElement;
 
-  openEditor(trigger: HTMLButtonElement, band?: Band) {
+  openEditor(trigger: HTMLButtonElement, band?: Band, invite?: Pick<Band, '_id' | 'name'>) {
     this.trigger = trigger;
     this.editing = band;
+    this.joining = invite;
+    this.instruments.set([]);
+    this.picking.set(!band);
+    if (!band) this.auth.profile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: profile => this.suggestions.set(profile.instruments), error: () => this.suggestions.set([])
+    });
     this.error.set('');
     this.name.nativeElement.value = band?.name ?? '';
     this.editor.nativeElement.showModal();
-    this.name.nativeElement.focus();
+    if (!invite) this.name.nativeElement.focus();
   }
 
   dismiss() {
     if (this.pending()) return;
+    this.picking.set(false);
     this.editor.nativeElement.close();
     this.error.set('');
     this.trigger?.focus();
   }
 
   save(name: string) {
+    if (!this.editing && !this.instruments().length) return;
+    if (this.joining) {
+      this.run(this.api.respond(this.joining._id, 'accept', this.instruments()), () => {
+        this.dismiss();
+        this.refresh();
+      });
+      return;
+    }
     if (!name || name.length > 60 || this.pending()) return;
     const action = this.editing
       ? this.api.updateBand(this.editing._id, { name })
-      : this.api.createBand(name);
+      : this.api.createBand(name, this.instruments());
     this.run(action, saved => {
       this.bands.update(bands => this.editing
         ? bands.map(b => b._id === saved._id ? saved : b)

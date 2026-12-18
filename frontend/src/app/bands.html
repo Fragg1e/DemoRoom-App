@@ -5,14 +5,18 @@
   </div>
   <dialog #editor aria-labelledby="editor-title" (cancel)="$event.preventDefault(); dismiss()">
     <form (submit)="$event.preventDefault(); save(name.value.trim())">
-      <h2 id="editor-title">{{ editing ? 'Edit band' : 'Create band' }}</h2>
-      <label>Band name
-        <input #name maxlength="60" required pattern=".*\S.*" autofocus [readOnly]="pending()" />
+      <h2 id="editor-title">{{ joining ? 'Join ' + joining.name : editing ? 'Edit band' : 'Create band' }}</h2>
+      <label [hidden]="!!joining">Band name
+        <input #name maxlength="60" [disabled]="!!joining" required pattern=".*\S.*" autofocus [readOnly]="pending()" />
       </label>
+      @if (picking()) {
+        <app-instrument-picker label="What do you play in this band?" [(selected)]="instruments"
+          [suggestions]="suggestions()" />
+      }
       @if (error()) { <p role="alert">{{ error() }}</p> }
       <div class="actions">
         <button type="button" class="secondary" [disabled]="pending()" (click)="dismiss()">Cancel</button>
-        <button [disabled]="pending()">Save</button>
+        <button [disabled]="pending() || (picking() && !instruments().length)">{{ joining ? 'Join band' : 'Save' }}</button>
       </div>
     </form>
   </dialog>
@@ -26,7 +30,7 @@
       @for (invite of invitations(); track invite._id) {
         <div class="row card">
           <h3>{{ invite.name }}</h3>
-          <button [disabled]="pending()" (click)="change(api.respond(invite._id, 'accept'))">Accept</button>
+          <button #accept [disabled]="pending()" (click)="openEditor(accept, undefined, invite)">Accept</button>
           <button class="secondary" [disabled]="pending()" (click)="change(api.respond(invite._id, 'decline'))">Decline</button>
         </div>
       }
@@ -44,6 +48,7 @@
                 [attr.aria-label]="'Favourite ' + band.name" (click)="toggleFavourite(band._id)">
           {{ favourite() === band._id ? '★ Favourite' : '☆ Favourite' }}
         </button>
+        <a [routerLink]="['/bands', band._id, 'lineup']">Lineup</a>
         @if (user()?.id === band.ownerId) {
           <button #edit class="secondary" [disabled]="pending()" (click)="openEditor(edit, band)">Edit band</button>
           <button class="secondary" [disabled]="pending()" [attr.aria-expanded]="managing() === band._id"
@@ -60,13 +65,13 @@
         <h3>Members</h3>
         @for (member of people.members; track member._id) {
           <div class="row">
-            <span>{{ member.username }}</span>
+            <a [routerLink]="['/bands', band._id, 'lineup', member._id]">{{ member.username }}</a>
             @if (member._id !== band.ownerId) {
               <button class="secondary" [disabled]="pending()" (click)="remove(band, member)">Remove</button>
             } @else { <span>Owner</span> }
           </div>
         }
-        @if (people.invitations.length) { <h3>Pending invitations</h3> }
+        @if (people.invitations?.length) { <h3>Pending invitations</h3> }
         @for (invite of people.invitations; track invite._id) {
           <div class="row">
             <span>{{ invite.username }}</span>

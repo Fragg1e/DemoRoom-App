@@ -3,7 +3,7 @@ import { objectIdSchema } from "../validation/demoSchemas.js";
 import * as management from "../services/bandManagement.js";
 
 import { authenticateJWT } from "../middleware/auth.middleware.js";
-import { bandParamsSchema, createBandSchema } from "../models/bandModel.js";
+import { parts, bandParamsSchema, createBandSchema } from "../models/bandModel.js";
 import { Router, type Request } from "express";
 import { BandController } from "../controllers/band.js";
 import {validate} from '../middleware/validate.middleware.js';
@@ -34,7 +34,7 @@ router.get("/invitations", async (req, res) => {
     res.json(await management.invitations(req.user!.sub));
 });
 const rename = validate(bandParamsSchema.extend({
-    body: createBandSchema.shape.body.strict()
+    body: createBandSchema.shape.body.pick({ name: true }).strict()
 }));
 router.patch("/:id", rename, async (req: Request<{ id: string }>, res) => {
     res.json(await management.rename(req.params.id, req.user!.sub, req.body.name));
@@ -42,22 +42,32 @@ router.patch("/:id", rename, async (req: Request<{ id: string }>, res) => {
 router.get("/:id/members", band, async (req: Request<{ id: string }>, res) => {
     res.json(await management.roster(req.params.id, req.user!.sub));
 });
+router.get("/:id/members/:accountId", account, async (req: Request<{ id: string; accountId: string }>, res) => {
+    res.json(await management.musician(req.params.id, req.user!.sub, req.params.accountId.toLowerCase()));
+});
+router.put("/:id/membership", validate(bandParamsSchema.extend({
+    body: z.strictObject({ instruments: parts, shareMembership: z.boolean(), shareProfile: z.boolean() })
+})), async (req: Request<{ id: string }>, res) => {
+    await management.editMembership(req.params.id, req.user!.sub, req.body);
+    res.sendStatus(204);
+});
 router.post("/:id/invitations", invite, async (req: Request<{ id: string }>, res) => {
     await management.invite(req.params.id, req.user!.sub, req.body.accountId);
     res.sendStatus(204);
 });
 router.delete("/:id/invitations/:accountId", account, async (req: Request<{ id: string; accountId: string }>, res) => {
-    await management.cancel(req.params.id, req.user!.sub, req.params.accountId);
+    await management.cancel(req.params.id, req.user!.sub, req.params.accountId.toLowerCase());
     res.sendStatus(204);
 });
+const accept = validate(bandParamsSchema.extend({ body: z.strictObject({ instruments: parts }) }));
 for (const action of ["accept", "decline"] as const) {
-    router.post(`/:id/${action}`, band, async (req: Request<{ id: string }>, res) => {
-        await management.respond(req.params.id, req.user!.sub, action === "accept");
+    router.post(`/:id/${action}`, action === "accept" ? accept : band, async (req: Request<{ id: string }>, res) => {
+        await management.respond(req.params.id, req.user!.sub, action === "accept" ? req.body.instruments : undefined);
         res.sendStatus(204);
     });
 }
 router.delete("/:id/members/:accountId", account, async (req: Request<{ id: string; accountId: string }>, res) => {
-    await management.remove(req.params.id, req.user!.sub, req.params.accountId);
+    await management.remove(req.params.id, req.user!.sub, req.params.accountId.toLowerCase());
     res.sendStatus(204);
 });
 router.post("/:id/leave", band, async (req: Request<{ id: string }>, res) => {

@@ -1,4 +1,5 @@
 import { Schema, Types, model } from "mongoose";
+import { instrumentsSchema } from "./userModel.js";
 import { z } from "zod";
 import { objectIdSchema } from "../validation/demoSchemas.js";
 
@@ -6,8 +7,16 @@ export const bandParamsSchema = z.object({
     params: z.object({ id: objectIdSchema })
 });
 
+export const parts = instrumentsSchema.refine(items => items.length > 0);
+export interface Membership {
+    instruments: string[];
+    shareMembership?: boolean;
+    shareProfile?: boolean;
+}
+
 export const createBandSchema = z.object({
     body: z.object({
+        instruments: parts,
         name: z.string().trim().min(1).max(60)
     })
 });
@@ -15,6 +24,9 @@ export const createBandSchema = z.object({
 const bandSchema = new Schema<IBand>(
     {
         name: {type: String, required: true, trim: true},
+        lineup: { type: Map, select: false, default: undefined, of: new Schema({
+            instruments: [String], shareMembership: Boolean, shareProfile: Boolean
+        }, { _id: false }) },
         personal: { type: Boolean, default: false },
         ownerId: {type: Schema.Types.ObjectId, ref: "User", required: true},
         invitationIds: {
@@ -35,6 +47,7 @@ bandSchema.index(
 
 export interface IBand {
     invitationIds?: Types.ObjectId[];
+    lineup?: Map<string, Membership>;
     personal?: boolean;
     name: string;
     ownerId: Types.ObjectId;

@@ -152,9 +152,42 @@ describe('Workspace', () => {
     put.flush({favouriteBandId: null});
     harness.detectChanges();
     expect(page().querySelector('[aria-pressed=true]')).toBeNull();
+    mockDialog();
     click('Accept');
+    request('users/profile').flush({ instruments: ['Kora'] });
+    harness.detectChanges();
+    click('Join band');
+    http.expectNone(api + 'bands/c/accept');
+    click('Kora');
+    harness.detectChanges();
+    click('Join band');
     request('bands/c/accept').flush(null);
     directory();
+  });
+
+  it('links duplicate names by id and edits a missing part', async () => {
+    await harness.navigateByUrl('/bands/a/lineup');
+    const roster = { name: 'One', ownerId: 'me', mine: { instruments: [], shareMembership: false, shareProfile: false },
+      members: ['me','x'].map(_id => ({ _id, username: 'Alice', instruments: [] })) };
+    request('bands/a/members').flush(roster);
+    harness.detectChanges();
+    expect(page().textContent).toContain('Not specified');
+    for (const id of ['me','x']) expect(page().querySelector('a[href="/bands/a/lineup/'+id+'"]')).toBeTruthy();
+    click('Add instruments');
+    request('users/profile').flush({ instruments: [] });
+    harness.detectChanges();
+    click('Bass');
+    harness.detectChanges();
+    click('Save');
+    const edit = request('bands/a/membership');
+    expect(edit.request.body).toEqual({ ...roster.mine, instruments: ['Bass'] });
+    edit.flush(null);
+    request('bands/a/members').flush(roster);
+    await harness.navigateByUrl('/bands/a/lineup/x');
+    request('bands/a/members/x').flush({ username: 'Alice', bands: [{ ...band, instruments: ['Kora'] }] });
+    harness.detectChanges();
+    expect(page().textContent).toContain('Kora');
+    expect(page().querySelector('a[href="/bands/a/lineup"]')).toBeTruthy();
   });
 
   it('only lets owners manage members and asks before removal', async () => {
@@ -295,6 +328,7 @@ describe('Workspace', () => {
     harness.detectChanges();
     const dialog = mockDialog();
     click('Create band');
+    request('users/profile').flush({ instruments: [] });
     expect(dialog.open).toBe(true);
     expect(document.activeElement).toBe(dialog.querySelector('input'));
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
@@ -345,11 +379,17 @@ describe('Workspace', () => {
     mockDialog();
     expect(page().querySelector('dialog[open]')).toBeNull();
     click('Create band');
+    request('users/profile').flush({ instruments: [] });
     harness.detectChanges();
     page().querySelector('input')!.value = '  New band ';
     click('Save');
+    http.expectNone(api + 'bands');
+    click('Bass');
+    click('Vocals');
+    harness.detectChanges();
+    click('Save');
     const create = request('bands');
-    expect(create.request.body).toEqual({ name: 'New band' });
+    expect(create.request.body).toEqual({ name: 'New band', instruments: ['Bass','Vocals'] });
     create.flush({ ...band, _id: 'new', name: 'New band' });
     harness.detectChanges();
     expect(page().textContent).toContain('New band');
