@@ -10,7 +10,7 @@ Run from the repository root with Docker and a replica-set URI reachable from th
 docker build -t demoroom .
 docker volume create demoroom-uploads
 docker volume create demoroom-listening-copies
-docker run -d --name demoroom --restart unless-stopped \
+docker run -d --name demoroom --restart unless-stopped --stop-timeout 60 \
   --env-file /etc/demoroom/app.env \
   -p 127.0.0.1:3000:3000 \
   -v demoroom-uploads:/app/backend/uploads \
@@ -19,6 +19,8 @@ docker run -d --name demoroom --restart unless-stopped \
 ```
 
 The image runs as the Node user from `/app/backend`. For bind mounts, create both host directories first and give that user (UID/GID 1000 in the image) read and write access. Keep the two mounts outside any web root. The uploads mount also holds profile photos and release cover art. Reuse the same mounts when replacing the container.
+
+On SIGTERM or SIGINT the app stops accepting new connections, waits for active HTTP requests, and disconnects from MongoDB. Docker waits up to the configured stop timeout before forcing termination. For planned restarts, stop new uploads at the proxy and let active uploads finish first. Set the timeout to fit the host's observed drain time. [Docker stop timeout](https://docs.docker.com/reference/cli/docker/container/run/#stop-timeout)
 
 The image excludes the MP3s under `backend/recordings`. The repository does not establish their redistribution rights. Smoke uses generated tones. For a migration, inventory records resolved through `recordings/` (including the legacy aliases for `ratchet-crew.mp3`). Copy verified, authorized source audio into private storage and mount that directory read-only at `/app/backend/recordings` while those references exist. Keep `uploads/` and `recordings/` paths and basenames intact when copying the files.
 
@@ -46,6 +48,6 @@ Use an isolated database, private test volumes and a disposable app container. O
 SMOKE_CONTAINER=demoroom-smoke SMOKE_ORIGIN=http://127.0.0.1:3000 node scripts/smoke.mjs
 ```
 
-The smoke generates two synthetic MP3s and sample accounts, restarts the named container after v2, and checks that the original URL resolves to v2 and that both original files survive. It also checks the SPA deep link and API 404, member removal, favourite fallback, download authorization, listener playback and revocation. Discard the staging database and test volumes afterward.
+The smoke generates two synthetic MP3s and sample accounts, restarts the named container after v2, verifies the shutdown completion log, and checks that the original URL resolves to v2 and that both original files survive. It also checks the SPA deep link and API 404, member removal, favourite fallback, download authorization, listener playback and revocation. Discard the staging database and test volumes afterward.
 
 Before using real recordings, complete the [DemoRoom pilot](superpowers/DemoRoom.md#prove-it-works) with sample audio and consenting listeners on physical phones. Confirm the same link plays v2, approval and removal affect the intended accounts, interrupted v3 leaves v2 available, and revocation disables new playback. Browser and API checks cover application behavior. The physical-device and human pilot checks require separate verification.

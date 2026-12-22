@@ -59,7 +59,10 @@ async function account(role) {
 }
 
 async function restart() {
+  const started = execFileSync('docker', ['inspect', '--format', '{{.State.StartedAt}}', container], { encoding: 'utf8' }).trim();
   execFileSync('docker', ['restart', container], { stdio: 'ignore' });
+  const logs = execFileSync('docker', ['logs', '--since', started, container], { encoding: 'utf8' });
+  assert.match(logs, /DemoRoom shutdown complete/, 'the previous server drained HTTP and disconnected from MongoDB');
   for (let attempt = 0; attempt < 30; attempt++) {
     const ready = await request('/api/smoke-unknown', { signal: AbortSignal.timeout(1000) })
       .then(async response => {
