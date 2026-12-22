@@ -27,6 +27,7 @@ const demoVersionSchema = new Schema<IDemoVersion>({
         required: true,
         min: 1
     },
+    durationSeconds: { type: Number, min: 0 },
     audioPath: {
         type: String,
         required: true,
@@ -49,6 +50,7 @@ export interface IDemoVersion {
     demoId: Types.ObjectId;
     versionNumber: number;
     audioPath: string;
+    durationSeconds?: number;
     changeNote: string;
 }
 

@@ -48,7 +48,7 @@ export class DemoVersionService {
         let commitMayHaveStarted = false;
 
         try {
-            await createListeningCopy(versionId.toString(), storedPath);
+            const durationSeconds = await createListeningCopy(versionId.toString(), storedPath);
             copyCreated = true;
 
             return await mongoose.connection.transaction(async session => {
@@ -66,6 +66,7 @@ export class DemoVersionService {
                     demoId,
                     versionNumber: (latest?.versionNumber ?? 0) + 1,
                     audioPath: storedPath,
+                    durationSeconds,
                     changeNote
                 });
 

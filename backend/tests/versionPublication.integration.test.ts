@@ -233,6 +233,8 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         expect(stored?.currentVersionId).toEqual(result.firstVersion._id);
         expect(stored?.key).toBeUndefined();
         expect(result.firstVersion.versionNumber).toBe(1);
+        const sample = await inspectMp3("recordings/sample.mp3");
+        expect((await DemoVersionModel.findById(result.firstVersion.id))?.durationSeconds).toBeCloseTo(Number(sample.format.duration), 1);
         expect(await copies()).toContain(`${result.firstVersion.id}.mp3`);
     }, 20_000);
 

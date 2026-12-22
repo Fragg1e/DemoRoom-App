@@ -21,7 +21,7 @@ async function removeFile(path: string) {
     }
 }
 
-export async function createListeningCopy(versionId: string, audioPath: string): Promise<void> {
+export async function createListeningCopy(versionId: string, audioPath: string): Promise<number | undefined> {
     const source = relativeAudioPath(audioPath);
     if (!source) throw new Error("Invalid recording path");
 
@@ -30,8 +30,10 @@ export async function createListeningCopy(versionId: string, audioPath: string):
     await mkdir("listening-copies", { recursive: true });
 
     try {
-        await runFfmpeg("ffmpeg", [
+        // Keep progress output small. The final update reports the encoded audio time.
+        const { stdout } = await runFfmpeg("ffmpeg", [
             "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
+            "-progress", "pipe:1", "-stats_period", "86400",
             "-f", "mp3", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
             "-map_chapters", "-1", "-c:a", "libmp3lame", "-ar", "44100", "-b:a", "128k",
             "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "-n", temporary
@@ -45,6 +47,9 @@ export async function createListeningCopy(versionId: string, audioPath: string):
         });
         // Publish the completed file atomically without overwriting an existing copy.
         await link(temporary, destination);
+        const finalTime = [...stdout.matchAll(/^out_time_us=(\d+)\r?$/gm)].at(-1)?.[1];
+        const seconds = Number(finalTime) / 1_000_000;
+        return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
     } finally {
         await removeFile(temporary);
     }

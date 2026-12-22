@@ -6,12 +6,17 @@ import { ValidationError } from "../utils/apperrors.js";
 export async function releaseDemos(bandId: string) {
     const demos = await DemoModel.find({ bandId }).select("title currentVersionId").sort({ title: 1 }).lean();
     const versions = await DemoVersionModel.find({ demoId: { $in: demos.map(demo => demo._id) } })
-        .select("demoId versionNumber").sort({ versionNumber: -1 }).lean();
-    const mixesByDemo = new Map<string, { _id: string; versionNumber: number }[]>();
+        .select("demoId versionNumber durationSeconds").sort({ versionNumber: -1 }).lean();
+    const mixesByDemo = new Map<string, { _id: string; versionNumber: number; durationSeconds?: number }[]>();
     for (const version of versions) {
         const key = String(version.demoId);
         const mixes = mixesByDemo.get(key) ?? [];
-        mixes.push({ _id: String(version._id), versionNumber: version.versionNumber });
+        const { durationSeconds } = version;
+        mixes.push({
+            _id: String(version._id),
+            versionNumber: version.versionNumber,
+            ...(durationSeconds === undefined ? {} : { durationSeconds })
+        });
         mixesByDemo.set(key, mixes);
     }
     return demos.map(({ _id, title, currentVersionId }) => ({

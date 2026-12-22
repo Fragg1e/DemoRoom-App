@@ -68,14 +68,14 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         release = (await save(release._id).send({ revision: release.revision, tracks: [submitted, working] }).expect(200)).body;
         const edited = { ...track, title: "Final title" };
         await save(release._id).send({ revision: release.revision, tracks: [working, edited] }).expect(200);
-        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "Second", audioPath: "sample2.mp3" });
+        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "Second", audioPath: "sample2.mp3", durationSeconds: 127.5 });
         await demo.updateOne({ currentVersionId: next.id });
         await mongoose.disconnect();
         await mongoose.connect(uri!, { dbName });
         const list = await catalogue();
         expect(list.releases[0].tracks).toEqual([working, edited]);
         expect(list.demos).toContainEqual({ _id: demo.id, title: "Source title", currentVersionId: next.id,
-            versions: [{ _id: next.id, versionNumber: 2 }, { _id: mix.id, versionNumber: 1 }] });
+            versions: [{ _id: next.id, versionNumber: 2, durationSeconds: 127.5 }, { _id: mix.id, versionNumber: 1 }] });
         expect(await DemoModel.findById(demo.id)).toMatchObject({ title: "Source title", description: "Original" });
         expect(await DemoVersionModel.findById(mix.id)).toMatchObject({ audioPath: "sample.mp3", versionNumber: 1 });
     });

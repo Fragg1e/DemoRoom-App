@@ -6,6 +6,71 @@
       @if (!draft()) { <button (click)="open()">New release</button> }
     </header>
     @if (draft(); as row) {
+      <div class="preview-entry">
+        <button #previewButton class="secondary" type="button" [attr.aria-expanded]="previewOpen()"
+          (click)="previewOpen.set(!previewOpen())">{{ previewOpen() ? 'Hide preview' : 'Preview' }}</button>
+      </div>
+      @if (previewOpen()) {
+        <aside class="card preview-panel" aria-label="Release preview">
+          <div class="preview-heading">
+            <h2>Release preview</h2>
+            <button type="button" class="secondary" (click)="previewOpen.set(false); previewButton.focus()">Back to editor</button>
+          </div>
+          <p class="muted">Illustrative mockup based on this draft.</p>
+          <div class="preview-controls">
+            <div role="group" aria-label="Streaming service">
+              <button type="button" [attr.aria-pressed]="previewService() === 'spotify'" (click)="previewService.set('spotify')">Spotify</button>
+              <button type="button" [attr.aria-pressed]="previewService() === 'apple'" (click)="previewService.set('apple')">Apple Music</button>
+            </div>
+            <div role="group" aria-label="Screen size">
+              <button type="button" [attr.aria-pressed]="previewSize() === 'phone'" (click)="previewSize.set('phone')">Phone</button>
+              <button type="button" [attr.aria-pressed]="previewSize() === 'desktop'" (click)="previewSize.set('desktop')">Desktop</button>
+            </div>
+          </div>
+          <ng-template #previewCover let-thumbnail>
+            @if (row.crop && coverUrl() && !brokenCover()) {
+              @let crop = cropPreview(row.crop);
+              <img [src]="coverUrl()" [alt]="thumbnail ? '' : 'Release cover art'"
+                (error)="coverFailed()"
+                [style.width.%]="row.canEdit ? crop.width : 100"
+                [style.height.%]="row.canEdit ? crop.height : 100"
+                [style.left.%]="row.canEdit ? crop.left : 0"
+                [style.top.%]="row.canEdit ? crop.top : 0">
+            } @else {
+              <span class="cover-placeholder" role="img" aria-label="No cover art">♪</span>
+            }
+          </ng-template>
+          <div class="stream-preview" [attr.data-service]="previewService()" [attr.data-size]="previewSize()">
+            <div class="stream-hero">
+              <div class="crop-frame stream-cover">
+                <ng-container [ngTemplateOutlet]="previewCover" [ngTemplateOutletContext]="{ $implicit: false }" />
+              </div>
+              <div class="stream-details">
+                <div class="crop-frame stream-thumbnail">
+                  <ng-container [ngTemplateOutlet]="previewCover" [ngTemplateOutletContext]="{ $implicit: true }" />
+                </div>
+                <h3>{{ row.title.trim() || 'Untitled' }}</h3>
+                <p>{{ row.artist.trim() || 'Uncredited' }}</p>
+                <p class="stream-meta">{{ row.type }} · {{ row.releaseDate || 'No date' }}</p>
+              </div>
+            </div>
+            @if (row.tracks.length) {
+              <ol class="stream-tracks">
+                @for (track of row.tracks; track track) {
+                  <li><div class="stream-track">
+                    <span class="stream-track-title">{{ track.title.trim() || 'Untitled track' }}</span>
+                    @if (trackDuration(track); as duration) {
+                      <span class="stream-duration">{{ duration }}</span>
+                    }
+                  </div></li>
+                }
+              </ol>
+            } @else {
+              <p class="stream-meta">No tracks yet.</p>
+            }
+          </div>
+        </aside>
+      }
       <form class="card" (ngSubmit)="save(row)">
         <h2>{{ !row._id ? 'New release' : row.canEdit ? 'Edit release' : 'Release details' }}</h2>
         <fieldset class="metadata" [disabled]="!row.canEdit || saving()">
@@ -76,7 +141,7 @@
               @let preview = cropPreview(crop);
               <div class="crop-frame">
                 <img [src]="url" alt="Square cover preview" #image (load)="coverLoaded(image)"
-                  (error)="coverError.set('Could not read the cover image.')"
+                  (error)="coverFailed()"
                   [style.width.%]="row.canEdit ? preview.width : 100"
                   [style.height.%]="row.canEdit ? preview.height : 100"
                   [style.left.%]="row.canEdit ? preview.left : 0"

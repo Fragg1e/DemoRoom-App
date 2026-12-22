@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,7 +12,7 @@ interface DemoChoice {
   _id: string;
   title: string;
   currentVersionId: string | null;
-  versions: { _id: string; versionNumber: number }[];
+  versions: { _id: string; versionNumber: number; durationSeconds?: number }[];
 }
 interface Release {
   _id: string;
@@ -29,7 +30,7 @@ interface Catalogue { name: string; personal: boolean; releases: Release[]; demo
 const centered: Crop = { x: .5, y: .5, zoom: 1 };
 
 @Component({
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, NgTemplateOutlet],
   templateUrl: './releases.html',
   styleUrl: './releases.css',
 })
@@ -52,6 +53,10 @@ export class Releases {
   coverUrl = signal('');
   coverSize = signal<{ width: number; height: number } | null>(null);
   selectedDemo = '';
+  previewOpen = signal(false);
+  previewService = signal<'spotify' | 'apple'>('spotify');
+  previewSize = signal<'phone' | 'desktop'>('phone');
+  brokenCover = signal(false);
 
   private get url() {
     return 'http://localhost:3000/api/bands/' + this.bandId + '/releases';
@@ -92,6 +97,7 @@ export class Releases {
   }
 
   close() {
+    this.previewOpen.set(false);
     this.clearCover();
     this.artwork = undefined;
     this.cropChanged = false;
@@ -105,6 +111,18 @@ export class Releases {
 
   demo(id?: string) {
     return this.catalogue()?.demos.find(demo => demo._id === id);
+  }
+
+  trackDuration(track: Track) {
+    const mix = this.demo(track.demoId)?.versions.find(version => version._id === track.versionId);
+    if (!mix?.durationSeconds || !Number.isFinite(mix.durationSeconds) || mix.durationSeconds < 0) return null;
+    const seconds = Math.floor(mix.durationSeconds);
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }
+
+  coverFailed() {
+    this.brokenCover.set(true);
+    this.coverError.set('Could not read the cover image.');
   }
 
   mixUnavailable(demo: DemoChoice, id: string) {
@@ -214,6 +232,7 @@ export class Releases {
     const url = this.coverUrl();
     if (url) URL.revokeObjectURL(url);
     this.coverUrl.set('');
+    this.brokenCover.set(false);
     this.coverSize.set(null);
   }
 

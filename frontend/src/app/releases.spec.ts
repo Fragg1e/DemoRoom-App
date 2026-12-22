@@ -8,7 +8,7 @@ import { Releases } from './releases';
 const url = 'http://localhost:3000/api/bands/workspace/releases';
 const demo = {
   _id: 'demo', title: 'Source title', currentVersionId: 'mix-2',
-  versions: [{ _id: 'mix-2', versionNumber: 2 }, { _id: 'mix-1', versionNumber: 1 }],
+  versions: [{ _id: 'mix-2', versionNumber: 2, durationSeconds: 127.5 }, { _id: 'mix-1', versionNumber: 1 }],
 };
 type Release = NonNullable<Parameters<Releases['open']>[0]>;
 const row: Release & { revision: number } = { _id: 'release', type: 'Single', revision: 3, title: '', artist: '', releaseDate: '', canEdit: true, tracks: [], crop: null };
@@ -104,5 +104,84 @@ describe('Releases editor', () => {
     expect(request.request.body.get('artwork')).toEqual(upload);
     expect(JSON.parse(request.request.body.get('draft')).crop).toEqual({ x: .5, y: .5, zoom: 1 });
     request.flush(row);
+  });
+});
+
+describe('Streaming preview', () => {
+  function preview(release = row) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'workspace' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Releases);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(url).flush({ personal: false, name: 'Band', demos: [demo], releases: [] });
+    fixture.componentInstance.open(release);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent.trim() === label);
+    const open = button('Preview');
+    expect(open).toBeDefined();
+    open!.click();
+    fixture.detectChanges();
+    return { fixture, host, button, http, mockup: () => host.querySelector('.stream-preview')! };
+  }
+
+  it('switches service and screen size independently', () => {
+    const { fixture, button, mockup } = preview();
+    expect(mockup().getAttribute('data-service')).toBe('spotify');
+    expect(mockup().getAttribute('data-size')).toBe('phone');
+    button('Apple Music')!.click();
+    button('Desktop')!.click();
+    fixture.detectChanges();
+    expect(mockup().getAttribute('data-service')).toBe('apple');
+    expect(mockup().getAttribute('data-size')).toBe('desktop');
+    button('Spotify')!.click();
+    fixture.detectChanges();
+    expect(mockup().getAttribute('data-size')).toBe('desktop');
+  });
+
+  it('reflects unsaved edits live and keeps them when returning to the editor', async () => {
+    const { fixture, host, button, mockup, http } = preview();
+    await fixture.whenStable();
+    const title = host.querySelector<HTMLInputElement>('input[name=title]')!;
+    title.value = 'Updated without saving';
+    title.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(mockup().querySelector('h3')?.textContent).toBe('Updated without saving');
+    button('Back to editor')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLInputElement>('input[name=title]')?.value).toBe(title.value);
+    expect(host.querySelector('.stream-preview')).toBeNull();
+    http.verify();
+  });
+
+  it('shows placeholders for an incomplete release and absent cover art', () => {
+    const { mockup } = preview();
+    expect(mockup().textContent).toContain('Untitled');
+    expect(mockup().textContent).toContain('Uncredited');
+    expect(mockup().textContent).toContain('No date');
+    expect(mockup().textContent).toContain('No tracks yet');
+    expect(mockup().querySelectorAll('[aria-label="No cover art"]')).toHaveLength(2);
+  });
+
+  it('keeps the full title and renders tracks in their current draft order', () => {
+    const title = 'Longtitle'.repeat(17);
+    const { fixture, host, mockup } = preview({
+      ...row, type: 'EP', title, artist: 'Sample artist', releaseDate: '2026-12-22',
+      tracks: [{ title: 'First' }, { title: 'Second', demoId: 'demo', versionId: 'mix-2' }, { title: '' }],
+    });
+    expect(mockup().querySelector('h3')?.textContent).toBe(title);
+    expect(mockup().textContent).toContain('Sample artist');
+    expect(mockup().textContent).toContain('EP');
+    expect(mockup().textContent).toContain('2026-12-22');
+    host.querySelector<HTMLButtonElement>('[aria-label="Move track 2 up"]')!.click();
+    fixture.detectChanges();
+    expect([...mockup().querySelectorAll('ol li .stream-track-title')].map(track => track.textContent.trim())).toEqual([
+      'Second', 'First', 'Untitled track',
+    ]);
+    expect(mockup().querySelector('.stream-duration')?.textContent?.trim()).toBe('2:07');
   });
 });
