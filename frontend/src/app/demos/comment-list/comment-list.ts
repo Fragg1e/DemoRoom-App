@@ -1,12 +1,12 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
-import type { DemoComment } from '../../models/comment';
+import { commentId, removeThreadComment, type DemoComment, type ThreadComment } from '../../models/comment';
 import { CommentService } from '../../services/comment';
-import { ThreadAuthor } from '../../shared/thread-author';
+import { ThreadComments } from '../../shared/thread-comments';
 
 @Component({
   selector: 'app-comment-list',
-  imports: [ThreadAuthor],
+  imports: [ThreadComments],
   styleUrl: './comment-list.css',
   templateUrl: './comment-list.html',
 })
@@ -27,15 +27,31 @@ export class CommentList {
 
   private accessDenied() {
     this.comments.set([]);
+    this.replying.set(null);
     this.errorMessage.set('Band comments unavailable.');
     this.denied.emit();
   }
   errorMessage = signal<string | null>(null);
 
+  replying = signal<ThreadComment | null>(null);
   posting = signal(false);
   postError = signal<string | null>(null);
 
-  // gets comments from the form and calls addComment method
+  replyTo(comment: ThreadComment, textarea: HTMLTextAreaElement) {
+    this.replying.set(comment);
+    textarea.focus();
+  }
+
+  updateComment(changed: ThreadComment) {
+    if ('_id' in changed) this.comments.update(comments => comments.map(comment => comment._id === changed._id ? changed : comment));
+  }
+
+  removeComment(id: string) {
+    this.comments.update(comments => removeThreadComment(comments, id));
+    const reply = this.replying();
+    if (reply && commentId(reply) === id) this.replying.set(null);
+  }
+
   postComment(textarea: HTMLTextAreaElement) { //reads area inside text box
     const text = textarea.value.trim(); //extracts text
 
@@ -47,12 +63,14 @@ export class CommentList {
     this.postError.set(null);
 
     //adds the comment to a specific version of a specific demo
-    this.commentService.addComment(this.demoId(), this.versionNumber(), text).pipe(
+    const parent = this.replying();
+    this.commentService.addComment(this.demoId(), this.versionNumber(), text, parent ? commentId(parent) : undefined).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (comment) => {
         this.comments.update((comments) => [...comments, comment]);
         textarea.value = '';
+        this.replying.set(null);
         this.posting.set(false);
       },
       error: error => {

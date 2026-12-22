@@ -1,64 +1,80 @@
+import mongoose, { type ClientSession } from "mongoose";
 import type { Request, RequestHandler, Response } from "express";
-import { CommentService, sendThreadAuthor } from "../services/commentService.js";
-import {DemoVersionService} from "../services/demoVersionService.js";
-
+import { CommentService, sendThreadAuthor, type CommentScope } from "../services/commentService.js";
 import { DemoModel } from "../models/demoModel.js";
+import { DemoVersionModel } from "../models/demoVersionModel.js";
+import { BandModel } from "../models/bandModel.js";
 import { NotFoundError } from "../utils/apperrors.js";
 import { protectIdentity } from "../services/profilePhoto.js";
 
-const commentService = new CommentService();
-const demoVersionService = new DemoVersionService();
+export const commentService = new CommentService();
+type LibraryRoute = { id: string; versionId: string };
 
-export function libraryAuthor(audience: "band" | "listeners", photo: boolean): RequestHandler<{
-    id: string; versionId: string; authorId: string;
-}> {
+export async function libraryScope(req: Request<LibraryRoute>, audience: CommentScope["audience"],
+    session: ClientSession | null = null): Promise<CommentScope> {
+    const { id, versionId } = req.params;
+    const demo = await DemoModel.findById(id).select("bandId").session(session);
+    const version = demo && await DemoVersionModel.findOne({ demoId: demo._id, versionNumber: Number(versionId) }).session(session);
+    if (!demo || !version) throw new NotFoundError("Version not found");
+    return { demoId: demo._id, bandId: demo.bandId, versionId: version._id, viewerId: req.user!.sub, audience };
+}
+
+export function libraryAuthor(audience: CommentScope["audience"], photo: boolean): RequestHandler<
+    LibraryRoute & { authorId: string }
+> {
     return async (req, res) => {
         protectIdentity(res);
-        const { id, versionId, authorId } = req.params;
-        const version = await demoVersionService.getVersionById(id, Number(versionId));
-        const demo = version && await DemoModel.findById(id).select("bandId");
-        if (!version || !demo) throw new NotFoundError("Version not found");
-
-        await sendThreadAuthor(res, {
-            versionId: version._id, bandId: demo.bandId, viewerId: req.user!.sub, audience
-        }, authorId, photo);
+        await sendThreadAuthor(res, await libraryScope(req, audience), req.params.authorId, photo);
     };
 }
 
-export class CommentController { 
-    
-    getCommentsByVersionId = async (req: Request<{ id: string; versionId: string }>, res: Response): Promise<void> => {
-        const { id, versionId } = req.params;
-        const version = await demoVersionService.getVersionById(id, Number(versionId));
-
-        if (!version) {
-            res.status(404).json({ message: "Version not found" });
-            return;
-        }
-
-        const comments = await commentService.getCommentsByVersionId(
-            version._id.toString()
-        );
+export function libraryComments(audience: CommentScope["audience"]): RequestHandler<LibraryRoute> {
+    return async (req, res) => {
         protectIdentity(res);
-        res.status(200).json(comments);
+        res.json(await commentService.list(await libraryScope(req, audience)));
     };
+}
 
-    createComment = async (req: Request<{ id: string; versionId: string }>, res: Response): Promise<void> => {
-        const { id, versionId } = req.params;
-        const version = await demoVersionService.getVersionById(id, Number(versionId));
+export function libraryReactors(audience: CommentScope["audience"]): RequestHandler<LibraryRoute & { commentId: string }> {
+    return async (req, res) => {
+        protectIdentity(res);
+        res.json(await commentService.reactors(await libraryScope(req, audience), req.params.commentId));
+    };
+}
 
-         if (!version) {
-            res.status(404).json({
-                message: "Version not found"
-            });
+export type CommentOperation = "publish" | "edit" | "remove" | "addReaction" | "removeReaction";
+
+export async function applyCommentOperation(scope: CommentScope, operation: CommentOperation, id: string,
+    body: { text: string; parentId?: string; emoji: string }, session: ClientSession) {
+    // Serialize writes with listener revocation, band membership changes, mix publication and demo deletion.
+    await DemoModel.updateOne({ _id: scope.demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+    await BandModel.updateOne({ _id: scope.bandId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+    switch (operation) {
+        case "publish": return commentService.publish(scope, body.text, body.parentId, session);
+        case "edit": return commentService.edit(scope, id, body.text, session);
+        case "remove": return commentService.remove(scope, id, session);
+        default: return commentService.react(scope, id, body.emoji, operation === "addReaction", session);
+    }
+}
+
+export function sendCommentResult(res: Response, operation: CommentOperation, result: unknown) {
+    if (result === null || result === false) return res.status(403).json({ message: "Only the author can manage this comment" });
+    if (operation === "remove") return res.sendStatus(204);
+    return res.status(operation === "publish" ? 201 : 200).json(result);
+}
+
+export function libraryCommentOperation(operation: CommentOperation): RequestHandler<LibraryRoute & { commentId?: string }> {
+    return async (req, res) => {
+        protectIdentity(res);
+        const result = await mongoose.connection.transaction(async session => {
+            const scope = await libraryScope(req, "band", session);
+            if (!await BandModel.exists({ _id: scope.bandId, memberIds: scope.viewerId }).session(session)) return;
+            return applyCommentOperation(scope, operation, req.params.commentId ?? "", req.body, session);
+        });
+        if (result === undefined) {
+            res.status(403).json({ message: "You must be a member of this band" });
             return;
         }
-
-        const { text: commentText } = req.body;
-        const userId = req.user!.sub;
-
-        const comment = await commentService.createComment(version._id.toString(), userId, commentText); //creates the comment
-        protectIdentity(res);
-        res.status(201).json(comment);
-    }
+        sendCommentResult(res, operation, result);
+    };
 }

@@ -1,20 +1,18 @@
-import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { finalize, Subscription } from 'rxjs';
-import type { ThreadIdentity } from '../models/comment';
-import { ThreadAuthor } from './thread-author';
+import { commentId, removeThreadComment, type ListenerComment, type ThreadComment } from '../models/comment';
+import { ThreadComments } from './thread-comments';
 
 const choices = [
   ['like', '❤️ Like'], ['fire', '🔥 Fire'], ['applause', '👏 Applause'], ['mindBlown', '🤯 Mind blown'],
 ] as const;
 type Kind = typeof choices[number][0];
 interface Reactions { counts: Record<Kind, number>; mine: Kind | null }
-interface Note { id: string; author?: ThreadIdentity | null; text: string; createdAt: string }
 
 @Component({
   selector: 'app-feedback',
-  imports: [DatePipe, ThreadAuthor],
+  imports: [ThreadComments],
   templateUrl: './feedback.html',
   styles: `
     :host { display: grid; gap: 1rem; min-width: 0 }
@@ -22,11 +20,10 @@ interface Note { id: string; author?: ThreadIdentity | null; text: string; creat
     .choices button { flex: auto; border-radius: 2rem; padding-inline: .75rem }
     [aria-pressed=false] { color: var(--text); background: var(--surface); border: 1px solid var(--field-border) }
     [aria-pressed=false]:hover { border-color: var(--action) }
+    .composer { display: grid; gap: .75rem }
+    .composer:empty { display: none }
     h2, p { margin: 0 }
     h2 { font-size: 1.15rem }
-    article { border-top: 1px solid var(--border); padding-top: 1rem; overflow-wrap: anywhere }
-    article p { white-space: pre-wrap; margin-top: .4rem }
-    time { font-size: .85rem; margin-left: .5rem }
     textarea { min-height: 5rem; width: 100% }
     button { justify-self: start }
   `,
@@ -41,8 +38,10 @@ export class Feedback {
   readonly reactions = signal<Reactions | null>(null);
   readonly reacting = signal(false);
   readonly reactionError = signal(false);
-  readonly notes = signal<Note[] | null>(null);
+  readonly notes = signal<ListenerComment[] | null>(null);
   readonly draft = signal('');
+  private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>("area");
+  readonly replying = signal<ThreadComment | null>(null);
   readonly reuse = signal(false);
   readonly conflict = signal(false);
   readonly blocked = signal(false);
@@ -73,6 +72,7 @@ export class Feedback {
       this.conflict.set(false);
       this.posting.set(false);
       this.notes.set(null);
+      this.replying.set(null);
       this.reuse.set(!!untracked(this.draft).trim());
       untracked(() => this.load());
     });
@@ -104,7 +104,7 @@ export class Feedback {
 
   load() {
     this.threadError.set(false);
-    this.thread.add(this.http.get<Note[]>(this.threadUrl()).subscribe({
+    this.thread.add(this.http.get<ListenerComment[]>(this.threadUrl()).subscribe({
       next: notes => this.notes.set(notes),
       error: error => this.fail(error),
     }));
@@ -115,14 +115,37 @@ export class Feedback {
     if (!text || this.posting() || this.reuse() || this.conflict()) return;
     this.posting.set(true);
     this.threadError.set(false);
-    this.thread.add(this.http.post<Note>(this.threadUrl(), { text }).subscribe({
+    const parent = this.replying();
+    const body = parent ? { text, parentId: commentId(parent) } : { text };
+    this.thread.add(this.http.post<ListenerComment>(this.threadUrl(), body).subscribe({
       next: note => {
         this.notes.update(notes => [...(notes ?? []), note]);
         this.draft.set('');
+        this.replying.set(null);
         this.posting.set(false);
       },
       error: error => this.fail(error),
     }));
+  }
+
+  replyTo(comment: ThreadComment) {
+    this.replying.set(comment);
+    this.composer()?.nativeElement.focus();
+  }
+
+  updateComment(changed: ThreadComment) {
+    if ('id' in changed) this.notes.update(notes => notes?.map(note => note.id === changed.id ? changed : note) ?? null);
+  }
+
+  removeComment(id: string) {
+    this.notes.update(notes => notes && removeThreadComment(notes, id));
+    const reply = this.replying();
+    if (reply && commentId(reply) === id) this.replying.set(null);
+  }
+
+  commentAccessFailed(error: HttpErrorResponse) {
+    if (error.status === 409) this.fail(error);
+    else this.authorAccessFailed(error);
   }
 
   private fail(error: HttpErrorResponse) {
@@ -166,6 +189,7 @@ export class Feedback {
     this.thread.unsubscribe();
     this.blocked.set(true);
     this.draft.set('');
+    this.replying.set(null);
     this.notes.set(null);
     this.reactions.set(null);
     this.denied.emit(error);

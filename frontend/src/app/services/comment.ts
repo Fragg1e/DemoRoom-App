@@ -17,10 +17,10 @@ export class CommentService {
     );
   }
 
-  addComment(demoId: string, versionNumber: number, text: string) {
+  addComment(demoId: string, versionNumber: number, text: string, parentId?: string) {
     return this.http.post<DemoComment>(
       this.threadUrl(demoId, versionNumber),
-      { text },
+      parentId ? { text, parentId } : { text },
     );
   }
 }

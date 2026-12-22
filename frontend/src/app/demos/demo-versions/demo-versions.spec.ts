@@ -73,7 +73,7 @@ describe('DemoVersions', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens the historical listener thread without a composer or reactions', () => {
+  it('opens the historical listener thread without a composer or reaction controls', () => {
     const details = root.querySelector<HTMLDetailsElement>('article:last-child details:last-child')!;
     details.open = true;
     details.dispatchEvent(new Event('toggle'));
@@ -81,7 +81,7 @@ describe('DemoVersions', () => {
     http.expectOne(versionsUrl + '/1/listener-comments').flush([{ id: 'one', authorName: 'Sam', text: 'Love it' }]);
     fixture.detectChanges();
     expect(details.textContent).toContain('Love it');
-    expect(details.querySelector('button, textarea')).toBeNull();
+    expect(details.querySelector('button:not(dialog button), textarea')).toBeNull();
   });
 
   it('opens the exact comment author and preserves the player and focus on return', () => {

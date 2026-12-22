@@ -141,4 +141,72 @@ describe.skipIf(!uri)("Author identities in comment threads", () => {
             await api.get(sharedThread + author + suffix).set(guest.auth).expect(403);
         }
     });
+    it.each(["band", "listeners"] as const)("scopes %s replies and permits only the active author to manage them", async audience => {
+        const { owner, member, guest, band, demo, version: original, library, link } = await setup();
+        const author = audience === "band" ? member : guest;
+        const path = audience === "band" ? library + "/comments" : link + "/versions/1/comments";
+        const other = audience === "band" ? link + "/versions/1/comments" : library + "/comments";
+        const root = (await api.post(path).set(author.auth).send({ text: "Original" }).expect(201)).body;
+        const id = root.id ?? root._id;
+        await api.post(other).set(owner.auth).send({ text: "Cross-thread", parentId: id }).expect(404);
+        const reply = (await api.post(path).set(owner.auth).send({ text: "Reply", parentId: id }).expect(201)).body;
+        expect(reply.parentId).toBe(id);
+        await api.patch(path + "/" + id).set(owner.auth).send({ text: "Owner override" }).expect(403);
+        await api.delete(path + "/" + id).set(owner.auth).expect(403);
+        const edited = await api.patch(path + "/" + id).set(author.auth).send({ text: "Edited" }).expect(200);
+        expect(edited.body).toMatchObject({ text: "Edited", editedAt: expect.any(String) });
+        const version = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2,
+            audioPath: "sample.mp3", changeNote: "Second" });
+        await DemoModel.updateOne({ _id: demo.id }, { currentVersionId: version.id });
+        const nextPath = path.replace("/versions/1/", "/versions/2/");
+        await api.post(nextPath).set(author.auth).send({ text: "Wrong mix", parentId: id }).expect(404);
+        if (audience === "listeners") {
+            await api.patch(path + "/" + id).set(author.auth).send({ text: "Old mix" }).expect(409);
+            await DemoModel.updateOne({ _id: demo.id }, { $set: { currentVersionId: original.id } });
+        }
+        await api.delete(path + "/" + id).set(author.auth).expect(204);
+        await api.put(path + "/" + id + "/reactions").set(owner.auth).send({ emoji: "🔥" }).expect(404);
+        const response = await api.get(path).set(owner.auth).expect(200);
+        expect(response.body).toMatchObject([{ text: "", deleted: true }, { parentId: id, text: "Reply" }]);
+        await BandModel.updateOne({ _id: band.id }, { $pull: { memberIds: author.user.id } });
+        await DemoModel.updateOne({ _id: demo.id }, { $pull: { listenerIds: author.user.id } });
+        await api.get(path).set(author.auth).expect(403);
+        await api.delete(path + "/" + id).set(author.auth).expect(403);
+        await api.patch(path + "/" + id).set(author.auth).send({ text: "No access" }).expect(403);
+    });
+
+    it.each(["band", "listeners"] as const)("keeps %s comment reactions separate, private and idempotent", async audience => {
+        const { owner, member, guest, outsider, band, demo, library, link } = await setup();
+        const person = audience === "band" ? member : guest;
+        const path = audience === "band" ? library + "/comments" : link + "/versions/1/comments";
+        const post = (await api.post(path).set(owner.auth).send({ text: "Original" }).expect(201)).body;
+        const url = path + "/" + (post.id ?? post._id) + "/reactions";
+        const put = (auth: typeof owner.auth, emoji: string) => api.put(url).set(auth).send({ emoji });
+        await Promise.all([put(person.auth, "🔥").expect(200), put(person.auth, "🔥").expect(200)]);
+        await put(person.auth, "❤️").expect(200);
+        await put(owner.auth, "🔥").expect(200);
+        await put(person.auth, "text").expect(400);
+        const list = await api.get(url).set(owner.auth).expect(200);
+        expect(list.body).toEqual(expect.arrayContaining([
+            { author: { id: person.user.id, username: "Sam Lee", hasPhoto: false }, emojis: ["🔥", "❤️"] },
+            { author: { id: owner.user.id, username: "Sam Lee", hasPhoto: false }, emojis: ["🔥"] }
+        ]));
+        expect(list.body).toHaveLength(2);
+        await api.get(path + "/authors/" + person.user.id).set(owner.auth).expect(200);
+        await api.get(url).set(outsider.auth).expect(403);
+        const fetched = await api.get(path).set(person.auth).expect(200);
+        expect(fetched.body[0].reactions).toEqual([{ emoji: "🔥", count: 2, mine: true }, { emoji: "❤️", count: 1, mine: true }]);
+        expect(fetched.body[0]).not.toHaveProperty("reactionUsers");
+        await api.get(link + "/reaction").set(owner.auth).expect(200,
+            { counts: { like: 0, fire: 0, applause: 0, mindBlown: 0 }, mine: null });
+        await api.delete(url).set(person.auth).send({ emoji: "❤️" }).expect(200);
+        await api.delete(url).set(person.auth).send({ emoji: "❤️" }).expect(200);
+        await BandModel.updateOne({ _id: band.id }, { $pull: { memberIds: person.user.id } });
+        await DemoModel.updateOne({ _id: demo.id }, { $pull: { listenerIds: person.user.id } });
+        await api.get(url).set(person.auth).expect(403);
+        await put(person.auth, "🔥").expect(403);
+        const after = await api.get(url).set(owner.auth).expect(200);
+        expect(after.body.map(({ author }: { author: { id: string } }) => author.id)).toEqual([owner.user.id]);
+        await api.get(path + "/authors/" + person.user.id).set(owner.auth).expect(404);
+    });
 });

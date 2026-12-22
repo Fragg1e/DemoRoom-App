@@ -1,7 +1,8 @@
 import { ReactionModel, type ReactionKind } from "../models/reactionModel.js";
 import mongoose, { type ClientSession } from "mongoose";
-import { CommentService, sendThreadAuthor } from "../services/commentService.js";
-import { DemoVersionService } from "../services/demoVersionService.js";
+import { sendThreadAuthor, type CommentScope } from "../services/commentService.js";
+import { applyCommentOperation, commentService, sendCommentResult, type CommentOperation } from "./comment.js";
+
 import type { RequestHandler } from "express";
 import { BandModel } from "../models/bandModel.js";
 import { DemoModel } from "../models/demoModel.js";
@@ -9,7 +10,7 @@ import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { listeningCopyPath } from "../services/listeningCopy.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
-import { protectIdentity } from "../services/profilePhoto.js";
+
 
 const unavailable = () => new NotFoundError("Link unavailable");
 
@@ -73,34 +74,46 @@ export const requestAccess: RequestHandler<{ token: string }> = async (req, res)
     return res.status(202).end();
 };
 
-const comments = new CommentService();
+
 type CommentRoute = RequestHandler<{ token: string; versionNumber: string }>;
 
 function requireCurrent(requested: string, current: number) {
     if (requested !== String(current)) throw new ConflictError("The current mix has changed");
 }
 
+function listenerScope(access: Extract<Awaited<ReturnType<typeof resolveShared>>, { allowed: true }>,
+    viewerId: string): CommentScope {
+    return { demoId: access.demoId, versionId: access.version._id, bandId: access.bandId, audience: "listeners", viewerId };
+}
+
 export const sharedComments: CommentRoute = async (req, res) => {
-    const access = await resolveShared(req.params.token, req.user!.sub);
+    const viewerId = req.user!.sub;
+    const access = await resolveShared(req.params.token, viewerId);
     if (!access.allowed) return res.status(403).json({ pending: access.pending });
     requireCurrent(req.params.versionNumber, access.version.versionNumber);
-    return res.json(await comments.listenerComments(access.version._id));
+    return res.json(await commentService.list(listenerScope(access, viewerId)));
 };
 
-export const postSharedComment: CommentRoute = async (req, res) => {
-    const userId = req.user!.sub;
-    const result = await mongoose.connection.transaction(async session => {
-        const access = await resolveShared(req.params.token, userId, session);
-        if (!access.allowed) return access;
-        requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        // Conflict with publication or revocation so Mongo retries with fresh access and version.
-        await DemoModel.updateOne({ _id: access.demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
-        const comment = await comments.publish(access.version._id, userId, req.body.text, session);
-        return { allowed: true as const, comment };
-    });
-    if (!result.allowed) return res.status(403).json({ pending: result.pending });
-    return res.status(201).json(result.comment);
-};
+export function sharedCommentOperation(operation: CommentOperation): RequestHandler<{
+    token: string; versionNumber: string; commentId?: string;
+}> {
+    return async (req, res) => {
+        const viewerId = req.user!.sub;
+        const result = await mongoose.connection.transaction(async session => {
+            const access = await resolveShared(req.params.token, viewerId, session);
+            if (!access.allowed) return access;
+            requireCurrent(req.params.versionNumber, access.version.versionNumber);
+            const comment = await applyCommentOperation(listenerScope(access, viewerId), operation,
+                req.params.commentId ?? "", req.body, session);
+            return { allowed: true as const, comment };
+        });
+        if (!result.allowed) {
+            res.status(403).json({ pending: result.pending });
+            return;
+        }
+        sendCommentResult(res, operation, result.comment);
+    };
+}
 
 export function sharedAuthor(photo: boolean): RequestHandler<{
     token: string; versionNumber: string; authorId: string;
@@ -113,18 +126,18 @@ export function sharedAuthor(photo: boolean): RequestHandler<{
             return;
         }
         requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        await sendThreadAuthor(res, {
-            versionId: access.version._id, bandId: access.bandId, viewerId, audience: "listeners"
-        }, req.params.authorId, photo);
+        await sendThreadAuthor(res, listenerScope(access, viewerId), req.params.authorId, photo);
     };
 }
 
-export const listenerHistory: RequestHandler<{ id: string; versionId: string }> = async (req, res) => {
-    const version = await new DemoVersionService().getVersionById(req.params.id, Number(req.params.versionId));
-    if (!version) throw new NotFoundError("Version not found");
-    protectIdentity(res);
-    return res.json(await comments.listenerComments(version._id));
-};
+export const sharedReactors: RequestHandler<{ token: string; versionNumber: string; commentId: string }> =
+    async (req, res) => {
+        const viewerId = req.user!.sub;
+        const access = await resolveShared(req.params.token, viewerId);
+        if (!access.allowed) return res.status(403).json({ pending: access.pending });
+        requireCurrent(req.params.versionNumber, access.version.versionNumber);
+        return res.json(await commentService.reactors(listenerScope(access, viewerId), req.params.commentId));
+    };
 
 export const sharedReaction: RequestHandler<{ token: string }> = async (req, res) => {
     const userId = new mongoose.Types.ObjectId(req.user!.sub);

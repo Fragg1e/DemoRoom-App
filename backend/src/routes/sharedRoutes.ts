@@ -1,9 +1,9 @@
 import { reactionSchema } from "../models/reactionModel.js";
 import { validate } from "../middleware/validate.middleware.js";
-import { createCommentSchema } from "../models/commentModel.js";
+import { createCommentSchema, editCommentSchema, commentReactionSchema } from "../models/commentModel.js";
 import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
-import { sharedAuthor, sharedReaction, sharedComments, postSharedComment, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
+import { sharedAuthor, sharedReaction, sharedComments, sharedCommentOperation, sharedReactors, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -18,9 +18,16 @@ router.route("/:token/reaction")
     .delete(sharedReaction);
 router.get("/:token/audio/:versionNumber", getSharedAudio);
 router.get("/:token/versions/:versionNumber/comments", sharedComments);
-router.post("/:token/versions/:versionNumber/comments", validate(createCommentSchema), postSharedComment);
+router.post("/:token/versions/:versionNumber/comments", validate(createCommentSchema), sharedCommentOperation("publish"));
 router.get("/:token/versions/:versionNumber/comments/authors/:authorId", sharedAuthor(false));
 router.get("/:token/versions/:versionNumber/comments/authors/:authorId/photo", sharedAuthor(true));
+router.route("/:token/versions/:versionNumber/comments/:commentId")
+    .patch(validate(editCommentSchema), sharedCommentOperation("edit"))
+    .delete(sharedCommentOperation("remove"));
+router.route("/:token/versions/:versionNumber/comments/:commentId/reactions")
+    .get(sharedReactors)
+    .put(validate(commentReactionSchema), sharedCommentOperation("addReaction"))
+    .delete(validate(commentReactionSchema), sharedCommentOperation("removeReaction"));
 router.post("/:token/request", requestAccess);
 router.use((_req, res) => { res.sendStatus(404); });
 

@@ -58,13 +58,6 @@ vi.mock(import("../src/services/bandService.js"), async importOriginal => ({
     }
 }));
 
-vi.mock(import("../src/services/commentService.js"), async original => ({
-    CommentService: class extends (await original()).CommentService {
-        getCommentsByVersionId = services.getCommentsByVersionId;
-        createComment = services.createComment;
-    }
-}));
-
 // Upload fixtures go in a temporary folder, away from real recordings.
 const originalDirectory = process.cwd();
 const testDirectory = mkdtempSync(path.join(tmpdir(), "demoroom-tests-"));
@@ -492,7 +485,9 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             await CommentModel.collection.insertOne({
                 versionId: new mongoose.Types.ObjectId(versionId), userId: new mongoose.Types.ObjectId(userId), text: "legacy"
             });
-            await service.createComment(versionId, userId, "private");
+            const scope = { demoId: new mongoose.Types.ObjectId(demoId), bandId: new mongoose.Types.ObjectId(bandId),
+                versionId: new mongoose.Types.ObjectId(versionId), viewerId: userId, audience: "band" as const };
+            await mongoose.connection.transaction(session => service.publish(scope, "private", undefined, session));
             await DemoModel.updateOne({ _id: demoId }, { listenerIds: [otherUserId] });
             for (const body of [{ text: " " }, { text: "x", author: userId }, { text: "x", audience: "band" }]) {
                 await request(app).post(url).set(guest).send(body).expect(400);
@@ -501,7 +496,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             const created = await post().expect(201);
             expect(created.body).toEqual({ id: expect.any(String), createdAt: expect.any(String), authorName: "Guest 0", author: { id: otherUserId, username: "Guest 0", hasPhoto: false }, text: "Great chorus" });
             await request(app).get(url).set(owner).expect(200, [created.body]);
-            expect((await service.getCommentsByVersionId(versionId)).map(c => c.text)).toEqual(["legacy", "private"]);
+            expect((await service.list(scope)).map(c => c.text)).toEqual(["legacy", "private"]);
             const second = await DemoVersionModel.create({ ...version, versionNumber: 2 });
             await DemoModel.updateOne({ _id: demoId }, { currentVersionId: second._id });
             await post().expect(409);

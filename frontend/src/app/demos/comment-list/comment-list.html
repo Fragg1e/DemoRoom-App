@@ -3,19 +3,21 @@
     <p>Loading comments...</p>
   } @else if (errorMessage()) {
     <p>{{ errorMessage() }}</p>
+  } @else if (comments().length) {
+    <app-thread-comments [comments]="comments()" [scope]="scope()" (reply)="replyTo($event, commentText)"
+      (changed)="updateComment($event)" (removed)="removeComment($event)"
+      (authorFailed)="authorAccessFailed($event.status)" (accessFailed)="authorAccessFailed($event.status)" />
   } @else {
-    @for (comment of comments(); track comment._id) {
-      <article class="comment">
-        <app-thread-author [author]="comment.author ?? null" [scope]="scope()" (denied)="authorAccessFailed($event.status)" />
-        <p>{{ comment.text }}</p>
-      </article>
-    } @empty {
-      <p>No comments yet.</p>
-    }
+    <p>No comments yet.</p>
   }
 </section>
 
-<section class="add-comment">
+<section class="add-comment" [hidden]="!!errorMessage()">
+  @if (replying(); as parent) {
+    <p>Replying to {{ parent.author?.username ?? 'Unavailable author' }}
+      <button type="button" class="secondary" (click)="replying.set(null)">Cancel reply</button>
+    </p>
+  }
   <label>
     Leave a comment
     <textarea #commentText maxlength="5000" [disabled]="posting()"></textarea>
