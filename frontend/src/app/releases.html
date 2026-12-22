@@ -111,7 +111,11 @@
         </fieldset>
         @if (!row.canEdit) { <p class="muted">Only the creator can edit this draft.</p> }
         <div class="actions">
-          @if (row.canEdit) { <button [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save draft' }}</button> }
+          @if (conflict()) {
+            <button type="button" [disabled]="saving()" (click)="reloadDraft(row)">Discard edits and load latest</button>
+          } @else if (row.canEdit) {
+            <button [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save draft' }}</button>
+          }
           <button type="button" class="secondary" [disabled]="saving()" (click)="close()">{{ row.canEdit ? 'Cancel' : 'Close' }}</button>
         </div>
       </form>

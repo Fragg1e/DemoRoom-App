@@ -20,6 +20,7 @@ export const metadata = z.strictObject({
     title: z.string().trim().max(160).default(""),
     artist: z.string().trim().max(160).default(""),
     releaseDate: z.union([z.literal(""), z.iso.date()]).default(""),
+    revision: z.number().int().nonnegative().optional(),
     tracks: z.array(track).max(100).optional(),
     crop: cropSchema.nullable().optional()
 });

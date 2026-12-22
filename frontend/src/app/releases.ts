@@ -19,6 +19,7 @@ interface Release {
   title: string;
   artist: string;
   releaseDate: string;
+  revision: number;
   tracks: Track[];
   crop: Crop | null;
   canEdit: boolean;
@@ -34,6 +35,7 @@ const centered: Crop = { x: .5, y: .5, zoom: 1 };
 })
 export class Releases {
   private http = inject(HttpClient);
+  private destroyRef = inject(DestroyRef);
   private writing?: Subscription;
   private readingCover?: Subscription;
   private untilDestroyed = takeUntilDestroyed<Release>();
@@ -45,6 +47,7 @@ export class Releases {
   draft = signal<Release | null>(null);
   saving = signal(false);
   error = signal('');
+  conflict = signal(false);
   coverError = signal('');
   coverUrl = signal('');
   coverSize = signal<{ width: number; height: number } | null>(null);
@@ -55,7 +58,7 @@ export class Releases {
   }
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.clearCover());
+    this.destroyRef.onDestroy(() => this.clearCover());
     inject(ActivatedRoute).paramMap.pipe(
       switchMap(params => {
         this.writing?.unsubscribe();
@@ -77,7 +80,7 @@ export class Releases {
     this.draft.set(row ? {
       ...row, tracks: (row.tracks ?? []).map(track => ({ ...track })), crop: row.crop ? { ...row.crop } : null,
     } : {
-      _id: '', title: '', artist: '', type: 'Single', releaseDate: '', canEdit: true, tracks: [], crop: null,
+      _id: '', title: '', artist: '', type: 'Single', releaseDate: '', revision: 0, canEdit: true, tracks: [], crop: null,
     });
     if (row?.crop) {
       const url = this.url + '/' + row._id + '/cover' + (row.canEdit ? '/source' : '');
@@ -95,6 +98,7 @@ export class Releases {
     this.selectedDemo = '';
     this.dragging = null;
     this.draft.set(null);
+    this.conflict.set(false);
     this.error.set('');
     this.coverError.set('');
   }
@@ -213,8 +217,29 @@ export class Releases {
     this.coverSize.set(null);
   }
 
+  reloadDraft(row: Release) {
+    if (!this.conflict() || this.saving()) return;
+    this.saving.set(true);
+    this.writing = this.http.get<Catalogue>(this.url).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: data => {
+        this.saving.set(false);
+        this.catalogue.set(data);
+        const latest = data.releases.find(release => release._id === row._id);
+        if (latest) this.open(latest);
+        else {
+          this.close();
+          this.error.set('This draft is no longer available.');
+        }
+      },
+      error: () => {
+        this.saving.set(false);
+        this.error.set('Could not reload the latest draft. Your edits are still open.');
+      },
+    });
+  }
+
   save(row: Release) {
-    if (!row.canEdit || this.saving()) return;
+    if (!row.canEdit || this.saving() || this.conflict()) return;
     if (row.tracks.some(track => !track.title.trim())) {
       this.error.set('Give each track a title before saving.');
       return;
@@ -222,7 +247,11 @@ export class Releases {
     this.saving.set(true);
     this.error.set('');
     const { type, title, artist, releaseDate, tracks, crop } = row;
-    let body: object = { type, title, artist, releaseDate, tracks, ...(this.cropChanged ? { crop } : {}) };
+    let body: object = {
+      type, title, artist, releaseDate, tracks,
+      ...(row._id ? { revision: row.revision } : {}),
+      ...(this.cropChanged ? { crop } : {}),
+    };
     if (this.artwork) {
       const form = new FormData();
       form.set('draft', JSON.stringify(body));
@@ -245,6 +274,9 @@ export class Releases {
           this.catalogue.set(null);
           this.close();
           this.error.set('Release unavailable. Check your membership.');
+        } else if (err.status === 409) {
+          this.conflict.set(true);
+          this.error.set('This draft changed since you opened it. Load the latest draft to continue.');
         } else if (err.status === 413) {
           this.error.set('The cover file exceeds 8 MB. Choose a smaller file.');
         } else {

@@ -62,12 +62,12 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
 
     it("reopens the saved order and independent track titles with pinned mixes after reconnecting", async () => {
         const { demo, mix, track } = await demoWithMix();
-        const release = await draft();
+        let release = await draft();
         const working = { title: "Working title" };
         const submitted = { ...track, demoId: track.demoId.toUpperCase(), versionId: track.versionId.toUpperCase() };
-        await save(release._id).send({ tracks: [submitted, working] }).expect(200);
+        release = (await save(release._id).send({ revision: release.revision, tracks: [submitted, working] }).expect(200)).body;
         const edited = { ...track, title: "Final title" };
-        await save(release._id).send({ tracks: [working, edited] }).expect(200);
+        await save(release._id).send({ revision: release.revision, tracks: [working, edited] }).expect(200);
         const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "Second", audioPath: "sample2.mp3" });
         await demo.updateOne({ currentVersionId: next.id });
         await mongoose.disconnect();
@@ -80,13 +80,30 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         expect(await DemoVersionModel.findById(mix.id)).toMatchObject({ audioPath: "sample.mp3", versionNumber: 1 });
     });
 
+    it("rejects a stale draft without overwriting tracks from a newer save", async () => {
+        const release = await draft();
+        const loaded = (await catalogue()).releases[0];
+        const first = [{ title: "First save" }, { title: "Second track" }];
+        const updated = (await save(release._id).send({ revision: loaded.revision, tracks: first }).expect(200)).body;
+        expect(updated.revision).toBe(loaded.revision + 1);
+        await save(release._id).send({ revision: loaded.revision, tracks: [...first].reverse() }).expect(409);
+        expect((await catalogue()).releases[0].tracks).toEqual(first);
+    });
+
+    it("requires a loaded revision for track and artwork changes", async () => {
+        const release = await draft();
+        await save(release._id).send({ tracks: [{ title: "Unknown revision" }] }).expect(400);
+        await save(release._id).send({ crop: null }).expect(400);
+        await save(release._id).send({ title: "Legacy metadata edit" }).expect(200);
+    });
+
     it("keeps a saved track editable after deleting its source recording", async () => {
         const { demo, track } = await demoWithMix();
         const release = await draft();
-        await save(release._id).send({ tracks: [track] }).expect(200);
+        const saved = (await save(release._id).send({ revision: release.revision, tracks: [track] }).expect(200)).body;
         await DemoModel.deleteOne({ _id: demo.id });
         const renamed = { ...track, title: "Surviving title" };
-        await save(release._id).send({ tracks: [renamed] }).expect(200);
+        await save(release._id).send({ revision: saved.revision, tracks: [renamed] }).expect(200);
         const list = await catalogue();
         expect(list.releases[0].tracks).toEqual([renamed]);
         expect(list.demos).toEqual([]);
@@ -98,19 +115,19 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         const { track } = await demoWithMix();
         const { mix } = await demoWithMix();
         const release = await draft();
-        await save(release._id).send({ tracks: [outside] }).expect(400).expect(({ body }) => {
+        await save(release._id).send({ revision: release.revision, tracks: [outside] }).expect(400).expect(({ body }) => {
             expect(body.message).toBe("Choose a demo from this workspace.");
         });
-        await save(release._id).send({ tracks: [{ ...track, versionId: mix.id }] }).expect(400).expect(({ body }) => {
+        await save(release._id).send({ revision: release.revision, tracks: [{ ...track, versionId: mix.id }] }).expect(400).expect(({ body }) => {
             expect(body.message).toBe("Choose a mix belonging to this demo.");
         });
-        await save(release._id).send({ tracks: [{ ...track, demoId: new mongoose.Types.ObjectId().toString() }] }).expect(400);
+        await save(release._id).send({ revision: release.revision, tracks: [{ ...track, demoId: new mongoose.Types.ObjectId().toString() }] }).expect(400);
     });
 
-    function artwork(id: string, buffer: Buffer, credentials = token(owner), filename = "cover.png") {
-        return api.put(path + "/" + id).set(auth, credentials)
-            .field("draft", JSON.stringify({ crop: { x: 1, y: 0, zoom: 1 } }))
-            .attach("artwork", buffer, filename);
+    function artwork(release: { _id: string; revision: number }, buffer: Buffer, credentials = token(owner)) {
+        return api.put(path + "/" + release._id).set(auth, credentials)
+            .field("draft", JSON.stringify({ revision: release.revision, crop: { x: 1, y: 0, zoom: 1 } }))
+            .attach("artwork", buffer, "cover.png");
     }
 
     // Solid-color 1 × 1 GIF. Its supported container and small dimensions are tested independently.
@@ -123,8 +140,8 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
             .composite([{ input: Buffer.from('<svg width="256" height="256"><rect width="256" height="256" fill="blue"/></svg>'), left: 256, top: 0 }])
             .withMetadata({ density: 90 }).png().toBuffer();
         const green = await sharp({ create: { width: 256, height: 256, channels: 3, background: "green" } }).png().toBuffer();
-        const release = await draft();
-        await artwork(release._id, red).expect(200);
+        let release = await draft();
+        release = (await artwork(release, red).expect(200)).body;
         await mongoose.disconnect();
         await mongoose.connect(uri!, { dbName });
         const cover = path + "/" + release._id + "/cover";
@@ -134,15 +151,15 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         expect(metadata.exif).toBeUndefined();
         const { dominant } = await sharp(fetched.body).stats();
         expect(dominant.b).toBeGreaterThan(dominant.r);
-        await save(release._id).send({ crop: { x: 0, y: 0, zoom: 1 } }).expect(200);
+        release = (await save(release._id).send({ revision: release.revision, crop: { x: 0, y: 0, zoom: 1 } }).expect(200)).body;
         const repositioned = await api.get(cover).set(auth, token(member)).expect(200);
         const { dominant: left } = await sharp(repositioned.body).stats();
         expect(left.r).toBeGreaterThan(left.b);
-        await artwork(release._id, green).expect(200);
+        release = (await artwork(release, green).expect(200)).body;
         const replaced = await api.get(cover).set(auth, token(member)).expect(200);
         const { dominant: replacement } = await sharp(replaced.body).stats();
         expect(replacement.g).toBeGreaterThan(replacement.r);
-        await save(release._id).send({ crop: null }).expect(200);
+        await save(release._id).send({ revision: release.revision, crop: null }).expect(200);
         await api.get(cover).set(auth, token(owner)).expect(404);
     });
 
@@ -150,13 +167,12 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         const { default: sharp } = await import("sharp");
         const sample = await sharp({ create: { width: 256, height: 256, channels: 3, background: "red" } }).png().toBuffer();
         const undersized = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } }).png().toBuffer();
-        const release = await draft();
-        await artwork(release._id, sample).expect(200);
+        const release = (await artwork(await draft(), sample).expect(200)).body;
         const cover = path + "/" + release._id + "/cover";
         const before = (await api.get(cover).set(auth, token(owner)).expect(200)).body;
-        await artwork(release._id, gif).expect(400);
-        await artwork(release._id, undersized).expect(400);
-        await artwork(release._id, Buffer.alloc(8 * 1024 * 1024 + 1)).expect(413);
+        await artwork(release, gif).expect(400);
+        await artwork(release, undersized).expect(400);
+        await artwork(release, Buffer.alloc(8 * 1024 * 1024 + 1)).expect(413);
         const after = (await api.get(cover).set(auth, token(owner)).expect(200)).body;
         expect(after).toEqual(before);
     });
@@ -166,12 +182,15 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         const item = path + "/" + release._id;
         const { default: sharp } = await import("sharp");
         const sample = await sharp({ create: { width: 256, height: 256, channels: 3, background: "red" } }).png().toBuffer();
-        await artwork(release._id, sample).expect(200);
+        await artwork(release, sample).expect(200);
         await api.get(item + "/cover/source").set(auth, token(owner)).expect(200);
         await api.get(item + "/cover").expect(401);
         await api.get(item + "/cover").set(auth, token(stranger)).expect(404);
-        await api.get(item + "/cover/source").set(auth, token(member)).expect(404);
-        await artwork(release._id, gif, token(member)).expect(404);
+        for (const suffix of ["/cover/source", "/cover/SOURCE", "/cover/source/"]) {
+            await api.get(item + suffix).set(auth, token(member)).expect(404);
+            await api.get(item + suffix).set(auth, token(owner)).expect(200);
+        }
+        await artwork(release, gif, token(member)).expect(404);
         await api.put(item).set(auth, token(stranger)).send({ tracks: [{ title: "Unauthorized" }] }).expect(404);
     });
 });

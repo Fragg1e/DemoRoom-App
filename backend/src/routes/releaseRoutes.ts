@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import { validate } from "../middleware/validate.middleware.js";
@@ -18,9 +18,13 @@ const upload = multer({
 type Params = { id: string; releaseId: string };
 type ReleaseDocument = InstanceType<typeof Release>;
 
+function revisionOf(row: ReleaseDocument): number {
+    return row.get("__v") ?? 0;
+}
+
 function view(row: ReleaseDocument, account: string) {
     const { _id, type, title, artist, releaseDate, tracks, crop } = row;
-    return { _id, type, title, artist, releaseDate, tracks, crop: crop ?? null, canEdit: row.creatorId.equals(account) };
+    return { _id, type, title, artist, releaseDate, revision: revisionOf(row), tracks, crop: crop ?? null, canEdit: row.creatorId.equals(account) };
 }
 
 async function workspace(_id: string, memberIds: string) {
@@ -41,8 +45,14 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
 
     const parsed = (row.isNew ? metadata : metadata.partial()).safeParse(body);
     if (!parsed.success) throw new ValidationError("Invalid release draft.", parsed.error.issues);
+    const { revision, tracks, crop, ...fields } = parsed.data;
+    if (!row.isNew && revision === undefined && (tracks !== undefined || crop !== undefined)) {
+        throw new ValidationError("Load the current draft before editing tracks or artwork.", []);
+    }
+    if (!row.isNew && revision !== undefined && revision !== revisionOf(row)) {
+        throw new ConflictError("This draft changed since you opened it.");
+    }
     // Zod defaults on optional fields still materialize. Only touch submitted fields when editing.
-    const { tracks, crop, ...fields } = parsed.data;
     const submitted = body as Record<string, unknown>;
     for (const [key, value] of Object.entries(fields)) {
         if (row.isNew || Object.hasOwn(submitted, key)) row.set(key, value);
@@ -65,7 +75,7 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
         await row.save();
     } catch (error) {
         if (error instanceof mongoose.Error.VersionError) {
-            throw new ConflictError("This draft changed. Reopen it and try again.");
+            throw new ConflictError("This draft changed since you opened it.");
         }
         throw error;
     }
@@ -105,17 +115,21 @@ router.put("/:releaseId", validate(item), async (req: Request<Params>, res, next
     res.json(view(row, req.user!.sub));
 });
 
-router.get(["/:releaseId/cover", "/:releaseId/cover/source"], validate(item), async (req: Request<Params>, res) => {
-    const account = req.user!.sub;
-    await workspace(req.params.id, account);
-    const filter = { _id: req.params.releaseId, bandId: req.params.id };
-    const source = req.path.endsWith("/source");
-    const row = source ? await Release.findOne({ ...filter, creatorId: account }).select("coverSource")
-        : await Release.findOne(filter).select("cover");
-    const artwork = source ? row?.coverSource : row?.cover;
-    if (!artwork) throw new NotFoundError("Cover unavailable");
-    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" })
-        .type("jpeg").send(artwork);
-});
+function readArtwork(field: "cover" | "coverSource") {
+    return async (req: Request<Params>, res: Response) => {
+        const account = req.user!.sub;
+        await workspace(req.params.id, account);
+        const filter = { _id: req.params.releaseId, bandId: req.params.id };
+        const row = await Release.findOne(field === "coverSource" ? { ...filter, creatorId: account } : filter)
+            .select(field);
+        const artwork = row?.[field];
+        if (!artwork) throw new NotFoundError("Cover unavailable");
+        res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" })
+            .type("jpeg").send(artwork);
+    };
+}
+
+router.get("/:releaseId/cover", validate(item), readArtwork("cover"));
+router.get("/:releaseId/cover/source", validate(item), readArtwork("coverSource"));
 
 export default router;

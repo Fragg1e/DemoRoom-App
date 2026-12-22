@@ -11,7 +11,7 @@ const demo = {
   versions: [{ _id: 'mix-2', versionNumber: 2 }, { _id: 'mix-1', versionNumber: 1 }],
 };
 type Release = NonNullable<Parameters<Releases['open']>[0]>;
-const row: Release = { _id: 'release', type: 'Single', title: '', artist: '', releaseDate: '', canEdit: true, tracks: [], crop: null };
+const row: Release & { revision: number } = { _id: 'release', type: 'Single', revision: 3, title: '', artist: '', releaseDate: '', canEdit: true, tracks: [], crop: null };
 
 describe('Releases editor', () => {
   function editor(release = row) {
@@ -50,10 +50,28 @@ describe('Releases editor', () => {
     expect(tracks.map(track => track.value)).toEqual(['Working title', 'Release title']);
     fixture.componentInstance.save(fixture.componentInstance.draft()!);
     const request = http.expectOne(url + '/release');
+    expect(request.request.body.revision).toBe(3);
     expect(request.request.body.tracks).toEqual([
       { title: 'Working title' }, { title: 'Release title', demoId: 'demo', versionId: 'mix-1' },
     ]);
     request.flush(row);
+  });
+
+  it('keeps unsaved changes on conflict until the user reloads the latest draft', () => {
+    const { fixture, http } = editor({ ...row, tracks: [{ title: 'Unsaved title' }] });
+    const component = fixture.componentInstance;
+    const form: HTMLElement = fixture.nativeElement;
+    component.save(component.draft()!);
+    http.expectOne(url + '/release').flush({}, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(component.draft()?.tracks[0].title).toBe('Unsaved title');
+    const reload = [...form.querySelectorAll('button')].find(button => button.textContent.includes('Discard edits and load latest'))!;
+    reload.click();
+    http.expectOne(url).flush({
+      personal: false, name: 'Band', demos: [demo],
+      releases: [{ ...row, revision: 4, tracks: [{ title: 'Saved by another editor' }] }],
+    });
+    expect(component.draft()?.tracks[0].title).toBe('Saved by another editor');
   });
 
   it('labels a mix that is no longer available and allows removal', async () => {
