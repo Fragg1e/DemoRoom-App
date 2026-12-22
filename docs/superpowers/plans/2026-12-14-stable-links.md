@@ -42,7 +42,7 @@
 - [x] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles. e76593a, 0d88c6e, b34f54c and fae6cec. Both reviews, 77 backend and 85 frontend tests and builds passed. Verified two bands, three accounts, opt-ins, keyboard navigation, acceptance and removal.
 - [x] Task 9j — Create and save private single, EP and album drafts. cd525e9. Both reviews, 78 backend and 86 frontend tests and both builds passed. Browser checks covered all types, editing, empty drafts, read-only access and membership removal.
 - [x] Task 9k — Arrange tracklists, select mixes and edit cover art. 68524eb and 578751b. Both reviews, 86 backend and 90 frontend tests, both builds and the sample browser pilot passed. Restart recovered the same draft and cover bytes.
-- [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
+- [x] Task 9l — Preview releases in streaming-service layouts on phone and desktop. 525394f, f4793d2 and 7cef1fb. Both reviews, 89 backend and 94 frontend tests, both builds and Chromium sample release checks at 390 and 1366 px passed.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
 - [ ] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume after Task 9k
+### Resume after Task 9l
 
-Tasks through 9k are complete. Next is 9l, streaming previews, followed by 9m–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Tasks through 9l are complete. Next is 9m, item menus, followed by 9n–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -542,10 +542,10 @@ expect(missingCopy.status).toBe(503)
 
 ### Task 9l · Preview releases on streaming services
 
-- [ ] Write failing tests for switching service and screen size, live updates, incomplete releases, long titles, missing art and multi-track ordering.
-- [ ] Offer Spotify and Apple Music as initial preview styles with phone and desktop views. Show the cover at full and thumbnail sizes, artist, title, release type, date, numbered tracks and available durations. Reflect unsaved edits immediately and preserve them when returning to the editor.
-- [ ] Label previews as illustrative mockups. Render locally without connecting to a streaming account, sending files to a service or publishing the release.
-- [ ] Verify a single, EP and album using sample recordings and artwork across both services and sizes. Run both suites and builds, commit and complete both reviews.
+- [x] Write failing tests for switching service and screen size, live updates, incomplete releases, long titles, missing art and multi-track ordering.
+- [x] Offer Spotify and Apple Music as initial preview styles with phone and desktop views. Show the cover at full and thumbnail sizes, artist, title, release type, date, numbered tracks and available durations. Reflect unsaved edits immediately and preserve them when returning to the editor.
+- [x] Label previews as illustrative mockups. Render locally without connecting to a streaming account, sending files to a service or publishing the release.
+- [x] Verify a single, EP and album using sample recordings and artwork across both services and sizes. Run both suites and builds, commit and complete both reviews.
 
 ### Task 9m · Right-click and long-press actions throughout DemoRoom
 
