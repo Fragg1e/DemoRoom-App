@@ -4173,8 +4173,9 @@
           },
           "password": {
             "type": "string",
-            "minLength": 15,
+            "minLength": 12,
             "maxLength": 256,
+            "description": "Must pass the server's password strength check.",
             "format": "password",
             "writeOnly": true
           }

@@ -53,11 +53,11 @@ import { AuthService } from '../services/auth';
               aria-describedby="password-hint"
               [(ngModel)]="password"
               required
-              minlength="15"
+              minlength="12"
               maxlength="256"
             />
           </mat-form-field>
-          <p id="password-hint">Use at least 15 characters.</p>
+          <p id="password-hint">Use at least 12 characters. Several unrelated words work well.</p>
 
           <button
             type="submit"
@@ -106,7 +106,10 @@ export class Register {
         if (error.status === 409) {
           this.errorMessage.set('An account already uses that email. Try logging in.');
         } else if (error.status === 400) {
-          this.errorMessage.set('Check your username, email, and password and try again.');
+          const passwordIssue = error.error?.errors?.find?.(
+            (issue: { path?: string[] }) => issue.path?.join('.') === 'body.password',
+          );
+          this.errorMessage.set(passwordIssue?.message ?? 'Check your username, email, and password and try again.');
         } else {
           this.errorMessage.set('Could not create your account. Please try again.');
         }

@@ -66,6 +66,21 @@ describe.skipIf(!uri)("Band management", () => {
         await api.post(path).set(auth, writer.token).send({}).expect(404);
         await api.put(path + "/" + first._id).set(auth, writer.token).send({}).expect(404);
     });
+    it("accepts a strong 12-character password and rejects predictable choices", async () => {
+        const path = "/api/users/register";
+        const account = { username: "Solo Musician", email: "strength@example.test" };
+        for (const password of ["Short!4tQz", "password1234", "aaaaaaaaaaaaaaaa", "Solo Musician", "🎸🪕🪘🎺🎷🎹"]) {
+            const response = await api.post(path).send({ ...account, password }).expect(400);
+            expect(response.body.errors).toEqual(expect.arrayContaining([
+                expect.objectContaining({ path: ["body", "password"] })
+            ]));
+            expect(response.text).not.toContain(password);
+        }
+        const password = "C9!uTx4%Za2p";
+        await api.post(path).send({ ...account, password }).expect(201);
+        await api.post("/api/users/login").send({ email: account.email, password }).expect(200);
+    });
+
     it("keeps musician profiles private across sign-ins", async () => {
         const path = "/api/users/profile";
         const auth = "Authorization";

@@ -1,13 +1,32 @@
 import { Schema, model, type Types } from "mongoose";
 import { z } from "zod";
+import { ZxcvbnFactory } from "@zxcvbn-ts/core";
+import { adjacencyGraphs, dictionary as common } from "@zxcvbn-ts/language-common";
+import { dictionary as english } from "@zxcvbn-ts/language-en";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
+const passwordStrength = new ZxcvbnFactory({
+    graphs: adjacencyGraphs,
+    dictionary: { ...common, ...english },
+    maxLength: 256
+});
 
 export const registrationSchema = z.object({
     body: z.object({
         username: z.string().trim().min(1).max(100),
         email: emailSchema,
-        password: z.string().min(15).max(256)
+        password: z.string().max(256)
+            .refine(password => [...password].length >= 12, "Use at least 12 characters.")
+    }).superRefine(({ username, email, password }, context) => {
+        if ([...password].length < 12 || password.length > 256) return;
+        const accountWords = ["DemoRoom", username, ...email.split("@")];
+        if (passwordStrength.check(password, accountWords).score < 3) {
+            context.addIssue({
+                code: "custom",
+                path: ["password"],
+                message: "Choose a less predictable password. Try several unrelated words or a password manager."
+            });
+        }
     })
 });
 
