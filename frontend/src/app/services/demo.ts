@@ -14,7 +14,7 @@ export interface Listener {
 export class DemoService { 
 
   private http = inject(HttpClient);
-  private baseUrl = 'http://localhost:3000/api/demos';
+  private baseUrl = '/api/demos';
 
   share(id: string, method: 'GET' | 'PUT' | 'DELETE') {
     return this.http.request<{ path: string | null } | null>(method, `${this.baseUrl}/${id}/share`);

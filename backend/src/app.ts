@@ -1,6 +1,9 @@
 import swaggerUi from "swagger-ui-express";
 import { openApiDocument } from "./config/openapi.js";
 import express from "express";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import demoRoutes from "./routes/demoRoutes.js";
 import versionRoutes from "./routes/versionRoutes.js";
 import commentRoutes from "./routes/commentRoutes.js";
@@ -16,10 +19,6 @@ app.use(express.json());
 
 app.use(cors({ origin: "http://localhost:4200" }));
 
-app.get("/", (req, res) => {
-    res.send("DemoRoom server is running");
-});
-
 app.use("/api/shared", sharedRoutes);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
@@ -32,6 +31,26 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
 app.get("/openapi.json", (_req, res) => {
     res.json(openApiDocument);
 });
+
+app.use("/api", (_req, res) => {
+    res.status(404).json({ message: "API route not found" });
+});
+
+const browserDir = fileURLToPath(new URL("../../frontend/dist/demoroom-frontend/browser/", import.meta.url));
+const indexFile = join(browserDir, "index.html");
+
+if (existsSync(indexFile)) {
+    app.use(express.static(browserDir, { index: false }));
+    app.get("/{*path}", (req, res, next) => {
+        if (!req.accepts("html")) return next();
+        res.set({ "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer" });
+        res.sendFile(indexFile);
+    });
+} else {
+    app.get("/", (_req, res) => {
+        res.send("DemoRoom server is running");
+    });
+}
 
 app.use(errorHandler);
 

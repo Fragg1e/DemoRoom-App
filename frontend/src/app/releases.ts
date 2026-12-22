@@ -62,7 +62,7 @@ export class Releases {
   brokenCover = signal(false);
 
   private get url() {
-    return 'http://localhost:3000/api/bands/' + this.bandId + '/releases';
+    return '/api/bands/' + this.bandId + '/releases';
   }
 
   constructor() {

@@ -99,7 +99,7 @@ export class DemoDetail {
     this.requests.add(this.demoService.deleteDemo(demo._id).subscribe({
       next: () => {
         this.saving.set(false);
-        this.playback.stop('http://localhost:3000/api/demos/' + demo._id);
+        this.playback.stop('/api/demos/' + demo._id);
         this.saveMessage.set('Demo deleted successfully.');
         this.demo.set(null);
         this.editForm.reset();
@@ -157,7 +157,7 @@ export class DemoDetail {
         },
         error: (error: HttpErrorResponse) => {
           if ([401, 403, 404].includes(error.status)) {
-            this.playback.stop('http://localhost:3000/api/demos/' + demoId);
+            this.playback.stop('/api/demos/' + demoId);
           }
           console.error('Error fetching demo:', error);
           this.errorMessage.set('Error fetching demo.');

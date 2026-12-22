@@ -52,7 +52,7 @@ export class Listen {
         this.access.set('unavailable');
         return;
       }
-      this.api = 'http://localhost:3000/api/shared/' + token;
+      this.api = '/api/shared/' + token;
       untracked(() => this.refresh());
       onCleanup(() => {
         this.api = '';

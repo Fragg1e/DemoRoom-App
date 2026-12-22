@@ -8,7 +8,7 @@ import { AuthService } from '../../services/auth';
 import type { Version } from '../../models/version';
 
 describe('DemoVersions', () => {
-  const versionsUrl = 'http://localhost:3000/api/demos/abc/versions';
+  const versionsUrl = '/api/demos/abc/versions';
   const audioUrl = (version: number) => `${versionsUrl}/${version}/audio`;
   const versions: Version[] = [
     { _id: 'take1', versionNumber: 1, audioPath: 'take1.mp3', changeNote: 'First take' },
@@ -51,7 +51,7 @@ describe('DemoVersions', () => {
     shell = TestBed.createComponent(Player);
     shell.detectChanges();
     auth.login('member@example.com', 'password').subscribe();
-    http.expectOne('http://localhost:3000/api/users/login').flush({
+    http.expectOne('/api/users/login').flush({
       token: 'token',
       user: { id: 'member', username: 'Member', email: 'member@example.com' },
     });
@@ -255,7 +255,7 @@ describe('DemoVersions', () => {
 
     fixture.componentRef.setInput('demoId', 'different');
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/demos/different/versions').flush([]);
+    http.expectOne('/api/demos/different/versions').flush([]);
     fixture.detectChanges();
 
     expect(pending.cancelled).toBe(true);

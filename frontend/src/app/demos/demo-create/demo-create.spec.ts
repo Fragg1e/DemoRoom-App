@@ -20,8 +20,8 @@ describe('DemoCreate', () => {
     component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/bands').flush([]);
-    http.expectOne('http://localhost:3000/api/bands/personal').flush({_id:'p', name:'My demos', personal:true});
+    http.expectOne('/api/bands').flush([]);
+    http.expectOne('/api/bands/personal').flush({_id:'p', name:'My demos', personal:true});
     await fixture.whenStable();
     http.verify();
   });
@@ -30,7 +30,7 @@ describe('DemoCreate', () => {
     component.createForm.patchValue({title:'Solo', description:'Take'});
     component.selectedFile = new File([], 'solo.mp3', {type:'audio/mpeg'});
     component.onSubmit();
-    const req = TestBed.inject(HttpTestingController).expectOne('http://localhost:3000/api/demos');
+    const req = TestBed.inject(HttpTestingController).expectOne('/api/demos');
     expect(req.request.body.get('bandId')).toBe('p');
     req.flush(null, {status:400, statusText:'Bad request'});
   });

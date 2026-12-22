@@ -5,7 +5,7 @@ import type { DemoComment } from '../models/comment';
 @Injectable({ providedIn: 'root' })
 export class CommentService {
   private http = inject(HttpClient);
-  private baseUrl = 'http://localhost:3000/api/demos';
+  private baseUrl = '/api/demos';
 
   threadUrl(demoId: string, versionNumber: number) {
     return `${this.baseUrl}/${demoId}/versions/${versionNumber}/comments`;

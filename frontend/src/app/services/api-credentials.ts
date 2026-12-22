@@ -9,7 +9,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const token = auth.token();
-  const apiUrl = 'http://localhost:3000/api/';
+  const apiUrl = '/api/';
 
   if (!token || !request.url.startsWith(apiUrl) || request.url === apiUrl + 'users/login') {
     return next(request);

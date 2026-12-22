@@ -5,7 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { Releases } from './releases';
 
-const url = 'http://localhost:3000/api/bands/workspace/releases';
+const url = '/api/bands/workspace/releases';
 const demo = {
   _id: 'demo', title: 'Source title', currentVersionId: 'mix-2',
   versions: [{ _id: 'mix-2', versionNumber: 2, durationSeconds: 127.5 }, { _id: 'mix-1', versionNumber: 1 }],

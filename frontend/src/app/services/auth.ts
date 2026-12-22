@@ -13,7 +13,7 @@ export interface MusicianProfile {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
     private http = inject(HttpClient);
-    private baseUrl = 'http://localhost:3000/api/users';
+    private baseUrl = '/api/users';
 
     private accessToken = signal<string | null>(null);
     private account = signal<Account | null>(null);

@@ -34,7 +34,7 @@ export class DemoVersions {
 
   readonly title = input('Recording');
   protected readonly playback = inject(Playback);
-  protected readonly api = computed(() => 'http://localhost:3000/api/demos/' + this.demoId());
+  protected readonly api = computed(() => '/api/demos/' + this.demoId());
   protected readonly selected = computed(() => {
     const track = this.playback.track();
     return track?.api === this.api() ? track.mix.versionNumber : null;

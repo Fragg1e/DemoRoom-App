@@ -9,7 +9,7 @@ import { routes } from '../../app.routes';
 import { vi } from 'vitest';
 
 describe('DemoDetail', () => {
-  const demosUrl = 'http://localhost:3000/api/demos';
+  const demosUrl = '/api/demos';
   const firstDemo = { _id: 'abc', title: 'First take', description: 'Live', userId: 'member' };
   let component: DemoDetail;
   let harness: RouterTestingHarness;
@@ -22,7 +22,7 @@ describe('DemoDetail', () => {
 
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(AuthService).login('member@example.com', 'password').subscribe();
-    http.expectOne('http://localhost:3000/api/users/login').flush({
+    http.expectOne('/api/users/login').flush({
       token: 'token',
       user: { id: 'member', username: 'Member', email: 'member@example.com' },
     });

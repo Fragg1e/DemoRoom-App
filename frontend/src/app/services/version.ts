@@ -10,7 +10,7 @@ import type { Observable } from 'rxjs';
 export class VersionService {
 
     private http = inject(HttpClient);
-    private baseUrl = 'http://localhost:3000/api/demos';
+    private baseUrl = '/api/demos';
 
 
     getVersion(demoId: string, versionId: string) {

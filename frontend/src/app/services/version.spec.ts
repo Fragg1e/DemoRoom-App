@@ -11,7 +11,7 @@ describe('VersionService', () => {
     let result: Blob | undefined;
 
     service.getAudio('abc', 2).subscribe((blob) => { result = blob; });
-    const req = http.expectOne({ method: 'GET', url: 'http://localhost:3000/api/demos/abc/versions/2/audio' });
+    const req = http.expectOne({ method: 'GET', url: '/api/demos/abc/versions/2/audio' });
     expect(req.request.responseType).toBe('blob');
     req.flush(recording);
     expect(result).toBe(recording);
@@ -25,7 +25,7 @@ describe('VersionService', () => {
 
     const audio = new File(['sample'], 'take.mp3', { type: 'audio/mpeg' });
     service.addVersion('abc', audio, 'New chorus').subscribe();
-    const req = http.expectOne({ method: 'POST', url: 'http://localhost:3000/api/demos/abc/versions' });
+    const req = http.expectOne({ method: 'POST', url: '/api/demos/abc/versions' });
     expect(req.request.body.get('audio').name).toBe('take.mp3');
     expect(req.request.body.get('changeNote')).toBe('New chorus');
     req.flush({ versionNumber: 2 });

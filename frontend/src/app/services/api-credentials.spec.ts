@@ -18,16 +18,16 @@ describe('authInterceptor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('adds the bearer token to API requests', () => {
-    const url = 'http://localhost:3000/api/bands';
+    const url = '/api/bands';
     TestBed.inject(HttpClient).get(url).subscribe();
     const req = TestBed.inject(HttpTestingController).expectOne(url);
     expect(req.request.headers.get('Authorization')).toBe('Bearer test-token');
     req.flush([]);
   });
 
-  it('leaves requests outside the API unchanged', () => {
-    TestBed.inject(HttpClient).get('/assets/example.json').subscribe();
-    const req = TestBed.inject(HttpTestingController).expectOne('/assets/example.json');
+  it.each(['/assets/example.json', 'https://example.test/api/bands', '//example.test/api/bands', '/api/users/login', '/api-docs'])('leaves %s unauthenticated', (url) => {
+    TestBed.inject(HttpClient).get(url).subscribe();
+    const req = TestBed.inject(HttpTestingController).expectOne(url);
     expect(req.request.headers.has('Authorization')).toBe(false);
     req.flush({});
   });

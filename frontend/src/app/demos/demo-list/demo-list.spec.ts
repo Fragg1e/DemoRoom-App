@@ -8,7 +8,7 @@ import { DemoList } from './demo-list';
 import { routes } from '../../app.routes';
 import { AuthService } from '../../services/auth';
 
-const api = 'http://localhost:3000/api/';
+const api = '/api/';
 const band = { _id: 'a', name: 'Quartet', ownerId: 'me' };
 const personal = { _id: 'p', name: 'My demos', personal: true };
 const demos = [

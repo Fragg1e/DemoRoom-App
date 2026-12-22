@@ -11,7 +11,7 @@ import { authInterceptor } from '../services/api-credentials';
 
 describe('Shared demo', () => {
   const token = 'a'.repeat(43);
-  const api = 'http://localhost:3000/api/shared/' + token;
+  const api = '/api/shared/' + token;
   const mix = { title: 'Moonrise', versionNumber: 1, createdAt: '2026-01-01' };
   const denied = { status: 403, statusText: 'Forbidden' };
   const missing = { status: 404, statusText: 'Not Found' };
