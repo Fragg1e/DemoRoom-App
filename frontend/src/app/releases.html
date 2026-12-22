@@ -37,7 +37,8 @@
                 [style.left.%]="row.canEdit ? crop.left : 0"
                 [style.top.%]="row.canEdit ? crop.top : 0">
             } @else {
-              <span class="cover-placeholder" role="img" aria-label="No cover art">♪</span>
+              <span class="cover-placeholder" [attr.role]="thumbnail ? null : 'img'"
+                [attr.aria-label]="thumbnail ? null : 'No cover art'" [attr.aria-hidden]="thumbnail ? 'true' : null">♪</span>
             }
           </ng-template>
           <div class="stream-preview" [attr.data-service]="previewService()" [attr.data-size]="previewSize()">

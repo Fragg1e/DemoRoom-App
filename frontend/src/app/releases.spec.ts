@@ -164,7 +164,7 @@ describe('Streaming preview', () => {
     expect(mockup().textContent).toContain('Uncredited');
     expect(mockup().textContent).toContain('No date');
     expect(mockup().textContent).toContain('No tracks yet');
-    expect(mockup().querySelectorAll('[aria-label="No cover art"]')).toHaveLength(2);
+    expect(mockup().querySelectorAll('[aria-label="No cover art"]')).toHaveLength(1);
   });
 
   it('keeps the full title and renders tracks in their current draft order', () => {
