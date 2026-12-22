@@ -41,7 +41,7 @@
 - [x] Task 9h — Add an optional bio and instrument selection to Account. 9927cb5 and 104d64f. Both reviews, 76 backend and 83 frontend tests, builds and keyboard, mobile, custom instrument and re-login checks passed.
 - [x] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles. e76593a, 0d88c6e, b34f54c and fae6cec. Both reviews, 77 backend and 85 frontend tests and builds passed. Verified two bands, three accounts, opt-ins, keyboard navigation, acceptance and removal.
 - [x] Task 9j — Create and save private single, EP and album drafts. cd525e9. Both reviews, 78 backend and 86 frontend tests and both builds passed. Browser checks covered all types, editing, empty drafts, read-only access and membership removal.
-- [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
+- [x] Task 9k — Arrange tracklists, select mixes and edit cover art. 68524eb and 578751b. Both reviews, 86 backend and 90 frontend tests, both builds and the sample browser pilot passed. Restart recovered the same draft and cover bytes.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
 - [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume after Task 9j
+### Resume after Task 9k
 
-Tasks through 9j are complete. Next is 9k, tracklists and cover art, followed by 9l–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Tasks through 9k are complete. Next is 9l, streaming previews, followed by 9m–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -535,10 +535,10 @@ expect(missingCopy.status).toBe(503)
 
 ### Task 9k · Arrange tracks and edit cover art
 
-- [ ] Write failing tests for saving track order, editing titles, missing tracks, artwork changes, rejected files and unauthorised access.
-- [ ] Add demos from the same workspace, choose the mix for each track and allow working titles before recordings exist. Support drag and drop, keyboard and touch-friendly move controls, removal and automatic renumbering. Keep release titles and order separate from source demos. Preserve chosen versions when newer mixes arrive.
-- [ ] Upload, crop, reposition, replace or remove square cover art. Preview the crop before saving. Validate image type, size and dimensions on the server, strip metadata and store artwork privately on persistent storage. Preserve the existing cover if a replacement fails.
-- [ ] Verify saved edits after reopening, restart persistence and unchanged source recordings. Run both suites and builds, commit and complete both reviews.
+- [x] Write failing tests for saving track order, editing titles, missing tracks, artwork changes, rejected files and unauthorised access.
+- [x] Add demos from the same workspace, choose the mix for each track and allow working titles before recordings exist. Support drag and drop, keyboard and touch-friendly move controls, removal and automatic renumbering. Keep release titles and order separate from source demos. Preserve chosen versions when newer mixes arrive.
+- [x] Upload, crop, reposition, replace or remove square cover art. Preview the crop before saving. Validate image type, size and dimensions on the server, strip metadata and store artwork privately on persistent storage. Preserve the existing cover if a replacement fails.
+- [x] Verify saved edits after reopening, restart persistence and unchanged source recordings. Run both suites and builds, commit and complete both reviews.
 
 ### Task 9l · Preview releases on streaming services
 
