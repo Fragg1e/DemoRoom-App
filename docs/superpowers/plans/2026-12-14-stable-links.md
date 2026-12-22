@@ -43,7 +43,7 @@
 - [x] Task 9j — Create and save private single, EP and album drafts. cd525e9. Both reviews, 78 backend and 86 frontend tests and both builds passed. Browser checks covered all types, editing, empty drafts, read-only access and membership removal.
 - [x] Task 9k — Arrange tracklists, select mixes and edit cover art. 68524eb and 578751b. Both reviews, 86 backend and 90 frontend tests, both builds and the sample browser pilot passed. Restart recovered the same draft and cover bytes.
 - [x] Task 9l — Preview releases in streaming-service layouts on phone and desktop. 525394f, f4793d2 and 7cef1fb. Both reviews, 89 backend and 94 frontend tests, both builds and Chromium sample release checks at 390 and 1366 px passed.
-- [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
+- [x] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks. 740b0f4 and c4e4b65. Both reviews, 89 backend and 109 frontend tests, both builds and Chromium simulated touch and keyboard checks passed. Physical device verification is open below.
 - [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
 - [ ] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume after Task 9l
+### Resume after Task 9m
 
-Tasks through 9l are complete. Next is 9m, item menus, followed by 9n–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Implementation through 9m is complete. Next is 9n, comment author profiles, followed by 9o and 10. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -551,14 +551,14 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — Right-click an item to see actions for that specific item. Keep ordinary clicks for opening it. Start with bands and reuse the menu across the app.
 
-- [ ] Write failing tests for the selected item, permissions, favourite state, keyboard and touch access, dismissal and focus restoration. Check that opening a menu never navigates or triggers an action.
-- [ ] On band cards offer Open band, Favourite or Remove from favourites, View members and Upload demo. Offer Edit band and Manage members to owners and Leave band to non-owners. Preserve confirmation before leaving.
-- [ ] On demos offer Open, Play and creator actions such as Edit, Upload new version and Share. On recording versions offer Play and Download original for current members. On member cards offer View profile and applicable owner management actions.
-- [ ] On release drafts and tracks offer relevant actions such as Edit release, Preview, Change cover, Choose mix, Move up, Move down and Remove from tracklist. Reuse existing permission checks and handlers. Keep destructive actions separate and confirm consequential changes.
-- [ ] On mobile, long-press any supported item to open the same menu with the same actions and permissions as right-click. Cancel on scrolling, dragging, early release or touch cancellation. Prevent duplicate menus and suppress the follow-up tap after opening. Keep ordinary taps and track reordering working.
+- [x] Write failing tests for the selected item, permissions, favourite state, keyboard and touch access, dismissal and focus restoration. Check that opening a menu never navigates or triggers an action.
+- [x] On band cards offer Open band, Favourite or Remove from favourites, View members and Upload demo. Offer Edit band and Manage members to owners and Leave band to non-owners. Preserve confirmation before leaving.
+- [x] On demos offer Open, Play and creator actions such as Edit, Upload new version and Share. On recording versions offer Play and Download original for current members. On member cards offer View profile and applicable owner management actions.
+- [x] On release drafts and tracks offer relevant actions such as Edit release, Preview, Change cover, Choose mix, Move up, Move down and Remove from tracklist. Reuse existing permission checks and handlers. Keep destructive actions separate and confirm consequential changes.
+- [x] On mobile, long-press any supported item to open the same menu with the same actions and permissions as right-click. Cancel on scrolling, dragging, early release or touch cancellation. Prevent duplicate menus and suppress the follow-up tap after opening. Keep ordinary taps and track reordering working.
 - [ ] Test long-press on iOS Safari and Android Chrome for action parity, dismissal and no accidental navigation or action on release. Verify short taps, scrolling and drag gestures leave the menu closed.
-- [ ] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
-- [ ] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
+- [x] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
+- [x] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
 
 ### Task 9n · Identify comment authors with usernames and profile pictures
 
