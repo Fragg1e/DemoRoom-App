@@ -105,6 +105,29 @@ describe('item action menu', () => {
     expect(state.ordinary()).toBe(1);
   });
 
+  it('does not scroll the row back into view when an external scroll dismisses the menu', () => {
+    const { card, menu } = setup();
+    card.focus();
+    key('ContextMenu');
+    const focus = vi.spyOn(card, 'focus');
+    document.dispatchEvent(new Event('scroll'));
+    expect(menu.hidden).toBe(true);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('suppresses the hold click even if a second finger presses the same row', () => {
+    vi.useFakeTimers();
+    const { card, state } = setup();
+    pointer(card, 'pointerdown');
+    vi.advanceTimersByTime(510);
+    card.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerType: 'touch', isPrimary: false, pointerId: 2,
+    }));
+    pointer(card, 'pointerup');
+    card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(state.ordinary()).toBe(0);
+  });
+
   it.each(['pointerup', 'pointermove', 'pointercancel', 'scroll'])('cancels a touch hold on %s', (type) => {
     vi.useFakeTimers();
     const { card, menu } = setup();

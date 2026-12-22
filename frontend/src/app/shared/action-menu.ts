@@ -117,10 +117,10 @@ export class ActionMenu implements AfterViewInit {
   }
 
   private startPress(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0 || this.suppressedPointer !== undefined) return;
     this.cancelPress();
     this.suppressUntil = 0;
-    this.suppressedPointer = undefined;
-    if (event.pointerType !== 'touch' || !event.isPrimary || !this.accepts(event.target) ||
+    if (event.pointerType !== 'touch' || !this.accepts(event.target) ||
       this.host.contains(event.target as Node)) return;
     const { pointerId, clientX, clientY } = event;
     this.press = { pointer: pointerId, x: clientX, y: clientY, timer: setTimeout(() => {
@@ -235,7 +235,7 @@ export class ActionMenu implements AfterViewInit {
     const panel = this.panel().nativeElement;
     panel.hidePopover?.();
     panel.hidden = true;
-    if (restore) this.origin?.focus();
+    if (restore) this.origin?.focus({ preventScroll: true });
     this.origin = undefined;
   }
 }
