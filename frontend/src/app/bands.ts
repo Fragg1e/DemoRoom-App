@@ -30,6 +30,8 @@ export class Bands {
   favourite = signal<string | null>(null);
   managing = signal<string | null>(null);
   roster = signal<Roster | null>(null);
+  inviteLink = signal<{ bandId: string; url: string } | null>(null);
+  inviteStatus = signal('');
   pending = signal(false);
   error = signal('');
   loaded = signal(false);
@@ -137,6 +139,30 @@ export class Bands {
     this.roster.set(null);
     this.managing.set(id);
     this.run(this.api.members(id), result => this.roster.set(result));
+  }
+
+  createInviteLink(bandId: string) {
+    this.run(this.api.createInviteLink(bandId), ({ path }) => {
+      this.inviteLink.set({ bandId, url: new URL(path, window.location.origin).href });
+      this.inviteStatus.set('Invite link created.');
+    });
+  }
+
+  revokeInviteLink(bandId: string) {
+    this.run(this.api.revokeInviteLink(bandId), () => {
+      if (this.inviteLink()?.bandId === bandId) this.inviteLink.set(null);
+      this.inviteStatus.set('Invite link revoked.');
+    });
+  }
+
+  async copyInviteLink(input: HTMLInputElement) {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      this.inviteStatus.set('Invite link copied.');
+    } catch {
+      input.select();
+      this.inviteStatus.set('Select and copy the invite link.');
+    }
   }
 
   updateMembers(id: string, action: Observable<void>) {

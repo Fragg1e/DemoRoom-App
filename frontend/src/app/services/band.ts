@@ -59,6 +59,22 @@ export class BandService {
     return this.http.post<void>(this.baseUrl + '/' + id + '/invitations', { accountId });
   }
 
+  createInviteLink(id: string) {
+    return this.http.post<{ path: string; expiresAt: string }>(this.baseUrl + '/' + id + '/invite-link', {});
+  }
+
+  revokeInviteLink(id: string) {
+    return this.http.delete<void>(this.baseUrl + '/' + id + '/invite-link');
+  }
+
+  inviteLink(token: string) {
+    return this.http.get<{ name: string }>(this.baseUrl + '/invite-links/' + encodeURIComponent(token));
+  }
+
+  joinByLink(token: string, instruments: string[]) {
+    return this.http.post<{ bandId: string }>(this.baseUrl + '/invite-links/' + encodeURIComponent(token), { instruments });
+  }
+
   respond(id: string, action: 'accept' | 'decline' | 'leave', instruments?: string[]) {
     return this.http.post<void>(this.baseUrl + '/' + id + '/' + action, instruments ? { instruments } : {});
   }

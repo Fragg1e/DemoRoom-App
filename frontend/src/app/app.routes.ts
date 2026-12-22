@@ -10,6 +10,7 @@ import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
   { path: 's/:token', component: Listen, canActivate: [authGuard] },
+  { path: 'join/:token', loadComponent: () => import('./join-band').then(m => m.JoinBand), canActivate: [authGuard] },
   { path: '', component: DemoList, canActivate: [authGuard] },
   { path: 'library', component: DemoList, canActivate: [authGuard] },
   { path: 'all', component: DemoList, canActivate: [authGuard] },

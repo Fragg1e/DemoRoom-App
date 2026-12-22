@@ -35,6 +35,48 @@ describe.skipIf(!uri)("Band management", () => {
         await mongoose.disconnect();
     });
 
+    it("lets owners issue, replace and revoke expiring single-use band links", async () => {
+        const owner = await account("link-owner");
+        const member = await account("link-member");
+        const guest = await account("link-guest");
+        const other = await account("link-other");
+        const group = await BandModel.create({ name: "Link band", ownerId: owner.id, memberIds: [owner.id, member.id] });
+        const path = `${base}/${group.id}/invite-link`;
+        const auth = "Authorization";
+        const create = async () => {
+            const { body } = await api.post(path).set(auth, owner.token).expect(201).expect("Cache-Control", "no-store");
+            expect(body.path).toMatch(/^\/join\/[A-Za-z0-9_-]{43}$/);
+            return base + "/invite-links/" + body.path.split("/").at(-1);
+        };
+        await api.post(path).set(auth, member.token).expect(404);
+        await api.delete(path).set(auth, member.token).expect(404);
+        const personal = (await api.put(base + "/personal").set(auth, owner.token)).body;
+        await api.post(`${base}/${personal._id}/invite-link`).set(auth, owner.token).expect(404);
+        const expired = await create();
+        await BandModel.updateOne({ _id: group.id }, { $set: { "inviteLink.expiresAt": new Date(0) } });
+        await api.get(expired).set(auth, guest.token).expect(404);
+        const revoked = await create();
+        await api.delete(path).set(auth, owner.token).expect(204);
+        await api.get(revoked).set(auth, guest.token).expect(404);
+        const replaced = await create();
+        const active = await create();
+        await api.get(replaced).set(auth, guest.token).expect(404);
+        await api.get(active).expect(401);
+        await api.get(active).set(auth, member.token).expect(404);
+        await api.get(active).set(auth, guest.token).expect(200, { name: group.name });
+        await api.get(`${base}/${group.id}`).set(auth, guest.token).expect(403);
+        await api.post(active).set(auth, guest.token).send({ instruments: [] }).expect(400);
+
+        const contenders = [guest, other];
+        const results = await Promise.all(contenders.map(candidate =>
+            api.post(active).set(auth, candidate.token).send({ instruments: ["Bass"] })));
+        expect(results.map(result => result.status).sort()).toEqual([200, 404]);
+        const winner = contenders[results.findIndex(result => result.status === 200)];
+        const roster = (await api.get(`${base}/${group.id}/members`).set(auth, winner.token).expect(200)).body;
+        expect(roster.mine).toEqual({ instruments: ["Bass"], shareProfile: false, shareMembership: false });
+        await api.get(active).set(auth, guest.token).expect(404);
+    });
+
     it("isolates release drafts and requires current membership even for creators", async () => {
         const owner = await account("producer");
         const writer = await account("writer");

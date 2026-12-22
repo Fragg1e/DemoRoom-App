@@ -34,10 +34,16 @@ const bandSchema = new Schema<IBand>(
             select: false,
             default: undefined
         },
+        inviteLink: {
+            type: new Schema({ digest: { type: String, required: true }, expiresAt: { type: Date, required: true } }, { _id: false }),
+            select: false,
+            default: undefined
+        },
         memberIds: [{type: Schema.Types.ObjectId,ref: "User"}]
     }, 
     { timestamps: true }
 );
+bandSchema.index({ "inviteLink.digest": 1 }, { sparse: true });
 
 
 bandSchema.index(
@@ -47,6 +53,7 @@ bandSchema.index(
 
 export interface IBand {
     invitationIds?: Types.ObjectId[];
+    inviteLink?: { digest: string; expiresAt: Date };
     lineup?: Map<string, Membership>;
     personal?: boolean;
     name: string;

@@ -35,6 +35,24 @@ router.put("/favourite", favourite, async (req, res) => {
 router.get("/invitations", async (req, res) => {
     res.json(await management.invitations(req.user!.sub));
 });
+const link = z.object({ params: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }) });
+router.use(["/invite-links", "/:id/invite-link"], (_req, res, next) => {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    next();
+});
+router.get("/invite-links/:token", validate(link), async (req: Request<{ token: string }>, res) => {
+    res.json(await management.previewInviteLink(req.params.token, req.user!.sub));
+});
+router.post("/invite-links/:token", validate(link.extend({ body: z.strictObject({ instruments: parts }) })), async (req: Request<{ token: string }>, res) => {
+    res.json(await management.redeemInviteLink(req.params.token, req.user!.sub, req.body.instruments));
+});
+router.post("/:id/invite-link", band, async (req: Request<{ id: string }>, res) => {
+    res.status(201).json(await management.createInviteLink(req.params.id, req.user!.sub));
+});
+router.delete("/:id/invite-link", band, async (req: Request<{ id: string }>, res) => {
+    await management.revokeInviteLink(req.params.id, req.user!.sub);
+    res.sendStatus(204);
+});
 const rename = validate(bandParamsSchema.extend({
     body: createBandSchema.shape.body.pick({ name: true }).strict()
 }));

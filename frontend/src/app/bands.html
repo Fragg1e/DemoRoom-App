@@ -76,6 +76,23 @@
           <label>Account ID <input #account required pattern=".*\S.*" /></label>
           <button [disabled]="pending()">Invite member</button>
         </form>
+        <div>
+          <h3>Invite by link</h3>
+          <p>One person can use the link within seven days. Creating a new link replaces the previous one.</p>
+          <div class="row">
+            <button type="button" class="secondary" [disabled]="pending()" (click)="createInviteLink(band._id)">Create invite link</button>
+            <button type="button" class="secondary" [disabled]="pending()" (click)="revokeInviteLink(band._id)">Revoke invite link</button>
+          </div>
+          @if (inviteLink(); as link) {
+            @if (link.bandId === band._id) {
+              <div class="row">
+                <label>Invite link <input #linkInput readonly [value]="link.url"></label>
+                <button type="button" class="secondary" (click)="copyInviteLink(linkInput)">Copy invite link</button>
+              </div>
+            }
+          }
+          @if (inviteStatus()) { <p role="status">{{ inviteStatus() }}</p> }
+        </div>
         <h3>Members</h3>
         @for (member of people.members; track member._id) {
           <div class="row" tabindex="0">

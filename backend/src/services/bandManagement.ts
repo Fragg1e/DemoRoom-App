@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { createHash, randomBytes } from "node:crypto";
 import { BandModel, type Membership } from "../models/bandModel.js";
 import { UserModel } from "../models/userModel.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
@@ -106,6 +107,42 @@ export async function invite(id: string, ownerId: string, accountId: string) {
         ...filter, memberIds: { $eq: ownerId, $ne: accountId }, invitationIds: { $ne: accountId }
     }, { $addToSet: { invitationIds: accountId } });
     if (!result.matchedCount) throw new ConflictError("Already a member or invited");
+}
+
+const inviteDigest = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export async function createInviteLink(id: string, ownerId: string) {
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    requireMatch(await BandModel.updateOne(owned(id, ownerId),
+        { $set: { inviteLink: { digest: inviteDigest(token), expiresAt } } }));
+    return { path: "/join/" + token, expiresAt };
+}
+
+export async function revokeInviteLink(id: string, ownerId: string) {
+    requireMatch(await BandModel.updateOne(owned(id, ownerId), { $unset: { inviteLink: 1 } }));
+}
+
+const joinable = (token: string, viewer: string) => ({
+    ...named, "inviteLink.digest": inviteDigest(token), "inviteLink.expiresAt": { $gt: new Date() },
+    memberIds: { $ne: viewer }
+});
+
+export async function previewInviteLink(token: string, viewer: string) {
+    const band = await BandModel.findOne(joinable(token, viewer)).select("name -_id").lean();
+    if (!band) throw new NotFoundError("Invitation link unavailable");
+    return band;
+}
+
+export async function redeemInviteLink(token: string, viewer: string, instruments: string[]) {
+    const band = await BandModel.findOneAndUpdate(joinable(token, viewer), {
+        $addToSet: { memberIds: viewer },
+        $pull: { invitationIds: viewer },
+        $set: { [`lineup.${viewer}`]: { instruments } },
+        $unset: { inviteLink: 1 }
+    }).select("_id");
+    if (!band) throw new NotFoundError("Invitation link unavailable");
+    return { bandId: band.id as string };
 }
 
 export async function cancel(id: string, ownerId: string, accountId: string) {
