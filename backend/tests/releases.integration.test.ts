@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../src/app.js";
+import { Release } from "../src/models/release.js";
+import { remove } from "../src/services/bandManagement.js";
+import * as artworkService from "../src/services/releaseArtwork.js";
 import { AuthService } from "../src/services/auth.js";
 import { BandModel } from "../src/models/bandModel.js";
 import { DemoModel } from "../src/models/demoModel.js";
@@ -132,6 +135,41 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
 
     // Solid-color 1 × 1 GIF. Its supported container and small dimensions are tested independently.
     const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+
+    it.each(["create", "edit"])("blocks a draft %s when membership is revoked during artwork processing", async action => {
+        const { default: sharp } = await import("sharp");
+        const sample = await sharp({ create: { width: 256, height: 256, channels: 3, background: "red" } }).png().toBuffer();
+        const release = action === "edit"
+            ? (await api.post(path).set(auth, token(member)).send({ title: "Existing draft" }).expect(201)).body
+            : undefined;
+        const crop = artworkService.cropArtwork;
+        const barrier = vi.spyOn(artworkService, "cropArtwork").mockImplementationOnce(async (...args) => {
+            const output = await crop(...args);
+            await remove(bandId, owner, member);
+            return output;
+        });
+
+        try {
+            const result = release
+                ? await artwork(release, sample, token(member))
+                : await api.post(path).set(auth, token(member))
+                    .field("draft", JSON.stringify({ title: "Unauthorized draft", crop: { x: 0, y: 0, zoom: 1 } }))
+                    .attach("artwork", sample, "cover.png");
+            expect(barrier).toHaveBeenCalledOnce();
+            expect(result.status).toBe(404);
+            expect(result.body).toEqual({ message: "Workspace unavailable" });
+            const rows = await Release.find({ bandId }).select("+cover +coverSource");
+            expect(rows).toHaveLength(release ? 1 : 0);
+            if (release) {
+                expect(rows[0]?.get("__v")).toBe(release.revision);
+                expect(rows[0]?.title).toBe("Existing draft");
+                expect(rows[0]?.cover).toBeUndefined();
+                expect(rows[0]?.coverSource).toBeUndefined();
+            }
+        } finally {
+            barrier.mockRestore();
+        }
+    });
 
     it("stores, crops, replaces and removes artwork with no metadata in the private cover", async () => {
         // SVG fixture generation is confined to the test. The upload is a PNG.

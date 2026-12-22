@@ -4,6 +4,7 @@ import multer from "multer";
 import { validate } from "../middleware/validate.middleware.js";
 import { BandModel, bandParamsSchema } from "../models/bandModel.js";
 import { metadata, Release } from "../models/release.js";
+import { lockBandMembership } from "../services/bandManagement.js";
 import { cropArtwork, maxUploadSize, normalizeArtwork } from "../services/releaseArtwork.js";
 import { releaseDemos, validateNewTracks } from "../services/releaseTracks.js";
 import { ConflictError, NotFoundError, ValidationError } from "../utils/apperrors.js";
@@ -72,7 +73,12 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
         row.set({ crop, cover });
     }
     try {
-        await row.save();
+        await mongoose.connection.transaction(async session => {
+            if (!await lockBandMembership(row.bandId, req.user!.sub, session)) {
+                throw new NotFoundError("Workspace unavailable");
+            }
+            await row.save({ session });
+        });
     } catch (error) {
         if (error instanceof mongoose.Error.VersionError) {
             throw new ConflictError("This draft changed since you opened it.");
