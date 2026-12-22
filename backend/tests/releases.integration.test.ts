@@ -1,0 +1,177 @@
+import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import app from "../src/app.js";
+import { AuthService } from "../src/services/auth.js";
+import { BandModel } from "../src/models/bandModel.js";
+import { DemoModel } from "../src/models/demoModel.js";
+import { DemoVersionModel } from "../src/models/demoVersionModel.js";
+
+vi.mock("../src/config/env.js", () => ({
+    env: { jwtSecret: "demoroom-test-secret-for-signed-tokens", jwtExpiresIn: "15m" }
+}));
+
+const uri = process.env.TEST_MONGODB_URI;
+const api = request(app);
+const token = (sub: string) => "Bearer " + new AuthService().createToken({ sub, email: sub + "@example.test" });
+const owner = new mongoose.Types.ObjectId().toString();
+const member = new mongoose.Types.ObjectId().toString();
+const stranger = new mongoose.Types.ObjectId().toString();
+const auth = "Authorization";
+
+describe.skipIf(!uri)("Release tracklists and cover art", () => {
+    let path: string;
+    let bandId: string;
+    let dbName: string;
+
+    beforeAll(async () => {
+        dbName = "releases_test_" + randomUUID();
+        await mongoose.connect(uri!, { dbName });
+    });
+
+    afterAll(async () => {
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    });
+
+    beforeEach(async () => {
+        const band = await BandModel.create({ name: "Duo", ownerId: owner, memberIds: [owner, member] });
+        bandId = band.id;
+        path = "/api/bands/" + bandId + "/releases";
+    });
+
+    async function demoWithMix(workspace = bandId) {
+        const demo = await DemoModel.create({ title: "Source title", description: "Original", userId: owner, bandId: workspace });
+        const mix = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 1, changeNote: "First", audioPath: "sample.mp3" });
+        await demo.updateOne({ currentVersionId: mix.id });
+        return { demo, mix, track: { title: "Release title", demoId: demo.id, versionId: mix.id } };
+    }
+
+    async function draft() {
+        return (await api.post(path).set(auth, token(owner)).send({}).expect(201)).body;
+    }
+
+    function save(id: string) {
+        return api.put(path + "/" + id).set(auth, token(owner));
+    }
+
+    async function catalogue() {
+        return (await api.get(path).set(auth, token(owner)).expect(200)).body;
+    }
+
+    it("reopens the saved order and independent track titles with pinned mixes after reconnecting", async () => {
+        const { demo, mix, track } = await demoWithMix();
+        const release = await draft();
+        const working = { title: "Working title" };
+        const submitted = { ...track, demoId: track.demoId.toUpperCase(), versionId: track.versionId.toUpperCase() };
+        await save(release._id).send({ tracks: [submitted, working] }).expect(200);
+        const edited = { ...track, title: "Final title" };
+        await save(release._id).send({ tracks: [working, edited] }).expect(200);
+        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "Second", audioPath: "sample2.mp3" });
+        await demo.updateOne({ currentVersionId: next.id });
+        await mongoose.disconnect();
+        await mongoose.connect(uri!, { dbName });
+        const list = await catalogue();
+        expect(list.releases[0].tracks).toEqual([working, edited]);
+        expect(list.demos).toContainEqual({ _id: demo.id, title: "Source title", currentVersionId: next.id,
+            versions: [{ _id: next.id, versionNumber: 2 }, { _id: mix.id, versionNumber: 1 }] });
+        expect(await DemoModel.findById(demo.id)).toMatchObject({ title: "Source title", description: "Original" });
+        expect(await DemoVersionModel.findById(mix.id)).toMatchObject({ audioPath: "sample.mp3", versionNumber: 1 });
+    });
+
+    it("keeps a saved track editable after deleting its source recording", async () => {
+        const { demo, track } = await demoWithMix();
+        const release = await draft();
+        await save(release._id).send({ tracks: [track] }).expect(200);
+        await DemoModel.deleteOne({ _id: demo.id });
+        const renamed = { ...track, title: "Surviving title" };
+        await save(release._id).send({ tracks: [renamed] }).expect(200);
+        const list = await catalogue();
+        expect(list.releases[0].tracks).toEqual([renamed]);
+        expect(list.demos).toEqual([]);
+    });
+
+    it("rejects newly linked tracks with missing sources, foreign sources or mismatched mixes", async () => {
+        const foreign = await BandModel.create({ name: "Other", ownerId: owner, memberIds: [owner] });
+        const { track: outside } = await demoWithMix(foreign.id);
+        const { track } = await demoWithMix();
+        const { mix } = await demoWithMix();
+        const release = await draft();
+        await save(release._id).send({ tracks: [outside] }).expect(400).expect(({ body }) => {
+            expect(body.message).toBe("Choose a demo from this workspace.");
+        });
+        await save(release._id).send({ tracks: [{ ...track, versionId: mix.id }] }).expect(400).expect(({ body }) => {
+            expect(body.message).toBe("Choose a mix belonging to this demo.");
+        });
+        await save(release._id).send({ tracks: [{ ...track, demoId: new mongoose.Types.ObjectId().toString() }] }).expect(400);
+    });
+
+    function artwork(id: string, buffer: Buffer, credentials = token(owner), filename = "cover.png") {
+        return api.put(path + "/" + id).set(auth, credentials)
+            .field("draft", JSON.stringify({ crop: { x: 1, y: 0, zoom: 1 } }))
+            .attach("artwork", buffer, filename);
+    }
+
+    // Solid-color 1 × 1 GIF. Its supported container and small dimensions are tested independently.
+    const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+
+    it("stores, crops, replaces and removes artwork with no metadata in the private cover", async () => {
+        // SVG fixture generation is confined to the test. The upload is a PNG.
+        const { default: sharp } = await import("sharp");
+        const red = await sharp({ create: { width: 512, height: 256, channels: 3, background: "red" } })
+            .composite([{ input: Buffer.from('<svg width="256" height="256"><rect width="256" height="256" fill="blue"/></svg>'), left: 256, top: 0 }])
+            .withMetadata({ density: 90 }).png().toBuffer();
+        const green = await sharp({ create: { width: 256, height: 256, channels: 3, background: "green" } }).png().toBuffer();
+        const release = await draft();
+        await artwork(release._id, red).expect(200);
+        await mongoose.disconnect();
+        await mongoose.connect(uri!, { dbName });
+        const cover = path + "/" + release._id + "/cover";
+        const fetched = await api.get(cover).set(auth, token(member)).expect(200).expect("Content-Type", /image\/jpeg/);
+        const metadata = await sharp(fetched.body).metadata();
+        expect(metadata.width).toBe(metadata.height);
+        expect(metadata.exif).toBeUndefined();
+        const { dominant } = await sharp(fetched.body).stats();
+        expect(dominant.b).toBeGreaterThan(dominant.r);
+        await save(release._id).send({ crop: { x: 0, y: 0, zoom: 1 } }).expect(200);
+        const repositioned = await api.get(cover).set(auth, token(member)).expect(200);
+        const { dominant: left } = await sharp(repositioned.body).stats();
+        expect(left.r).toBeGreaterThan(left.b);
+        await artwork(release._id, green).expect(200);
+        const replaced = await api.get(cover).set(auth, token(member)).expect(200);
+        const { dominant: replacement } = await sharp(replaced.body).stats();
+        expect(replacement.g).toBeGreaterThan(replacement.r);
+        await save(release._id).send({ crop: null }).expect(200);
+        await api.get(cover).set(auth, token(owner)).expect(404);
+    });
+
+    it("preserves the cover when a replacement has an unsupported type, invalid dimensions or exceeds the file limit", async () => {
+        const { default: sharp } = await import("sharp");
+        const sample = await sharp({ create: { width: 256, height: 256, channels: 3, background: "red" } }).png().toBuffer();
+        const undersized = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } }).png().toBuffer();
+        const release = await draft();
+        await artwork(release._id, sample).expect(200);
+        const cover = path + "/" + release._id + "/cover";
+        const before = (await api.get(cover).set(auth, token(owner)).expect(200)).body;
+        await artwork(release._id, gif).expect(400);
+        await artwork(release._id, undersized).expect(400);
+        await artwork(release._id, Buffer.alloc(8 * 1024 * 1024 + 1)).expect(413);
+        const after = (await api.get(cover).set(auth, token(owner)).expect(200)).body;
+        expect(after).toEqual(before);
+    });
+
+    it("restricts artwork reads to current members and edits to the creator", async () => {
+        const release = await draft();
+        const item = path + "/" + release._id;
+        const { default: sharp } = await import("sharp");
+        const sample = await sharp({ create: { width: 256, height: 256, channels: 3, background: "red" } }).png().toBuffer();
+        await artwork(release._id, sample).expect(200);
+        await api.get(item + "/cover/source").set(auth, token(owner)).expect(200);
+        await api.get(item + "/cover").expect(401);
+        await api.get(item + "/cover").set(auth, token(stranger)).expect(404);
+        await api.get(item + "/cover/source").set(auth, token(member)).expect(404);
+        await artwork(release._id, gif, token(member)).expect(404);
+        await api.put(item).set(auth, token(stranger)).send({ tracks: [{ title: "Unauthorized" }] }).expect(404);
+    });
+});

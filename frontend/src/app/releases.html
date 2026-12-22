@@ -8,7 +8,7 @@
     @if (draft(); as row) {
       <form class="card" (ngSubmit)="save(row)">
         <h2>{{ !row._id ? 'New release' : row.canEdit ? 'Edit release' : 'Release details' }}</h2>
-        <fieldset [disabled]="!row.canEdit || saving()">
+        <fieldset class="metadata" [disabled]="!row.canEdit || saving()">
           <label>Release type
             <select name="type" [(ngModel)]="row.type"><option>Single</option><option>EP</option><option>Album</option></select>
           </label>
@@ -16,10 +16,103 @@
           <label>Artist credit<input name="artist" maxlength="160" [(ngModel)]="row.artist"></label>
           <label>Release date (optional)<input type="date" name="date" min="0001-01-01" max="9999-12-31" [(ngModel)]="row.releaseDate"></label>
         </fieldset>
-        <p class="muted">{{ row.canEdit ? 'Save now and fill in the details later.' : 'Only the creator can edit this draft.' }}</p>
+        <fieldset class="editor-section" [disabled]="!row.canEdit || saving()">
+          <legend>Tracklist</legend>
+          <ol class="tracklist">
+            @for (track of row.tracks; track track; let i = $index) {
+              <li (dragover)="allowTrackDrop($event)" (drop)="dropTrack($event, i)">
+                <label>Track {{ i + 1 }} title
+                  <input class="track-title" [ngModelOptions]="{ standalone: true }" [(ngModel)]="track.title" maxlength="200" required>
+                </label>
+                @if (demo(track.demoId); as source) {
+                  <label>{{ source.title }} mix
+                    <select [ngModelOptions]="{ standalone: true }" [ngModel]="track.versionId ?? ''" (ngModelChange)="track.versionId = $event || undefined">
+                      <option value="">No mix selected</option>
+                      @if (track.versionId && mixUnavailable(source, track.versionId)) {
+                        <option [value]="track.versionId">Saved mix unavailable</option>
+                      }
+                      @for (mix of source.versions; track mix._id) {
+                        <option [value]="mix._id">Mix {{ mix.versionNumber }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else if (track.demoId) {
+                  <p class="muted">Source demo unavailable</p>
+                }
+                @if (row.canEdit) {
+                  <div class="track-actions">
+                    <span class="drag-handle" [draggable]="!saving()" (dragstart)="startTrackDrag($event, i)" (dragend)="endTrackDrag()" aria-hidden="true">⠿</span>
+                    <button class="secondary" type="button" [disabled]="i === 0" [attr.aria-label]="'Move track ' + (i + 1) + ' up'" (click)="moveTrack(i, i - 1)">Up</button>
+                    <button class="secondary" type="button" [disabled]="i === row.tracks.length - 1" [attr.aria-label]="'Move track ' + (i + 1) + ' down'" (click)="moveTrack(i, i + 1)">Down</button>
+                    <button class="secondary" type="button" [attr.aria-label]="'Remove track ' + (i + 1)" (click)="removeTrack(i)">Remove</button>
+                  </div>
+                }
+              </li>
+            } @empty {
+              <li class="muted">No tracks yet.</li>
+            }
+          </ol>
+          @if (row.canEdit) {
+            <div class="track-actions">
+              <button class="secondary" type="button" [disabled]="row.tracks.length >= 100" (click)="addTrack()">Add working title</button>
+              @if (data.demos.length) {
+                <label>Workspace demo
+                  <select name="sourceDemo" [(ngModel)]="selectedDemo">
+                    <option value="">Choose a demo</option>
+                    @for (source of data.demos; track source._id) {
+                      <option [value]="source._id">{{ source.title }}</option>
+                    }
+                  </select>
+                </label>
+                <button class="secondary" type="button" [disabled]="!selectedDemo || row.tracks.length >= 100" (click)="addTrack(demo(selectedDemo))">Add demo</button>
+              }
+            </div>
+          }
+        </fieldset>
+        <fieldset class="editor-section" [disabled]="!row.canEdit || saving()">
+          <legend>Cover art</legend>
+          @if (row.crop; as crop) {
+            @if (coverUrl(); as url) {
+              @let preview = cropPreview(crop);
+              <div class="crop-frame">
+                <img [src]="url" alt="Square cover preview" #image (load)="coverLoaded(image)"
+                  (error)="coverError.set('Could not read the cover image.')"
+                  [style.width.%]="row.canEdit ? preview.width : 100"
+                  [style.height.%]="row.canEdit ? preview.height : 100"
+                  [style.left.%]="row.canEdit ? preview.left : 0"
+                  [style.top.%]="row.canEdit ? preview.top : 0">
+              </div>
+              @if (row.canEdit) {
+                <div class="crop-controls">
+                  <label>Horizontal position
+                    <input type="range" min="0" max="1" step=".01" name="cropX" [ngModel]="crop.x" (ngModelChange)="adjustCrop('x', $event)">
+                  </label>
+                  <label>Vertical position
+                    <input type="range" min="0" max="1" step=".01" name="cropY" [ngModel]="crop.y" (ngModelChange)="adjustCrop('y', $event)">
+                  </label>
+                  <label>Zoom
+                    <input type="range" min="1" max="3" step=".01" name="cropZoom" [ngModel]="crop.zoom" (ngModelChange)="adjustCrop('zoom', $event)">
+                  </label>
+                </div>
+              }
+            }
+          } @else {
+            <p class="muted">No cover art.</p>
+          }
+          @if (row.canEdit) {
+            <label>{{ row.crop ? 'Replace cover art' : 'Upload cover art' }}
+              <input type="file" accept="image/jpeg,image/png,image/webp" #artwork (change)="chooseArtwork(artwork)">
+            </label>
+            @if (row.crop) {
+              <button type="button" class="secondary" (click)="removeArtwork()">Remove cover art</button>
+            }
+          }
+          @if (coverError()) { <p role="alert">{{ coverError() }}</p> }
+        </fieldset>
+        @if (!row.canEdit) { <p class="muted">Only the creator can edit this draft.</p> }
         <div class="actions">
           @if (row.canEdit) { <button [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save draft' }}</button> }
-          <button type="button" class="secondary" [disabled]="saving()" (click)="draft.set(null); error.set('')">{{ row.canEdit ? 'Cancel' : 'Close' }}</button>
+          <button type="button" class="secondary" [disabled]="saving()" (click)="close()">{{ row.canEdit ? 'Cancel' : 'Close' }}</button>
         </div>
       </form>
     } @else {
