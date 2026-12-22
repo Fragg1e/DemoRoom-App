@@ -1,15 +1,18 @@
+import { ActionMenu } from '../../shared/action-menu';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { DemoService } from '../../services/demo';
 import { BandService } from '../../services/band';
 import { Band } from '../../models/band';
 import { Demo } from '../../models/demo';
 
+import { AuthService } from '../../services/auth';
+
 @Component({
-  imports: [RouterLink, DatePipe],
+  imports: [ActionMenu, RouterLink, DatePipe],
   selector: 'app-demo-list',
   styleUrl: './demo-list.css',
   templateUrl: './demo-list.html',
@@ -28,6 +31,17 @@ export class DemoList {
     return this.rows().filter(d => d.title.toLowerCase().includes(term))
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   });
+
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  protected openAction(demo: Demo, action: 'play' | 'edit' | 'upload' | 'share') {
+    const band = this.band();
+    this.router.navigate(['/demos', demo._id], {
+      queryParams: { band: band?.personal ? null : band?._id, all: band ? null : 1,
+        library: band?.personal ? 1 : null, action },
+    });
+  }
 
   constructor() {
     this.route.paramMap.pipe(

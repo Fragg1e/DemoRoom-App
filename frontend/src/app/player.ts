@@ -24,6 +24,7 @@ export class Playback {
   private readonly router = inject(Router);
   private check?: Subscription;
   private owner = this.auth.token();
+  readonly playRequests = signal(0);
   readonly track = signal<Track | null>(null);
 
   constructor() {
@@ -38,6 +39,10 @@ export class Playback {
     this.stop();
     this.owner = this.auth.token();
     this.track.set({ api, mix, shared, url: URL.createObjectURL(bytes) });
+  }
+
+  play() {
+    this.playRequests.update(count => count + 1);
   }
 
   stop(api?: string) {
@@ -97,6 +102,15 @@ export class Player {
   private audio = viewChild<ElementRef<HTMLAudioElement>>('audio');
 
   constructor() {
+    let playedRequest = 0;
+    effect(() => {
+      const request = this.playback.playRequests();
+      const audio = this.audio()?.nativeElement;
+      if (audio && request !== playedRequest) {
+        playedRequest = request;
+        void audio.play().catch(() => { /* Keep the native play control available. */ });
+      }
+    });
     effect(cleanup => {
       const audio = this.audio()?.nativeElement;
       if (audio) cleanup(() => {

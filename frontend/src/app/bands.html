@@ -38,10 +38,10 @@
     </section>
   }
   @for (band of bands(); track band._id) {
-    <section class="card">
+    <section class="card band-card" tabindex="0">
       <div class="row">
         <h2>
-          <a [routerLink]="['/bands', band._id]">
+          <a #openBand [routerLink]="['/bands', band._id]">
             <span class="sleeve" [attr.data-print]="band._id.slice(-1)" aria-hidden="true"></span><span>{{ band.name }}</span>
           </a>
         </h2>
@@ -49,7 +49,7 @@
                 [attr.aria-label]="'Favourite ' + band.name" (click)="toggleFavourite(band._id)">
           {{ favourite() === band._id ? '★ Favourite' : '☆ Favourite' }}
         </button>
-        <a [routerLink]="['/bands', band._id, 'lineup']">Lineup</a>
+        <a #lineup [routerLink]="['/bands', band._id, 'lineup']">Lineup</a>
         @if (user()?.id === band.ownerId) {
           <button #edit class="secondary" [disabled]="pending()" (click)="openEditor(edit, band)">Edit band</button>
           <button class="secondary" [disabled]="pending()" [attr.aria-expanded]="managing() === band._id"
@@ -58,6 +58,19 @@
           <button class="secondary" [disabled]="pending()" (click)="leave(band)">Leave band</button>
         }
       </div>
+      <app-action-menu #menu [label]="band.name">
+        <button type="button" role="menuitem" tabindex="-1" (click)="openBand.click()">Open band</button>
+        <button type="button" role="menuitem" tabindex="-1" [disabled]="pending()" (click)="toggleFavourite(band._id)">{{ favourite() === band._id ? 'Remove from favourites' : 'Favourite' }}</button>
+        <button type="button" role="menuitem" tabindex="-1" (click)="lineup.click()">View members</button>
+        <a role="menuitem" tabindex="-1" routerLink="/demos/new" [queryParams]="{band: band._id}">Upload demo</a>
+        @if (user()?.id === band.ownerId) {
+          <button type="button" role="menuitem" tabindex="-1" [disabled]="pending()" (click)="openEditor(menu.triggerElement, band)">Edit band</button>
+          <button type="button" role="menuitem" tabindex="-1" [disabled]="pending()" (click)="managing() === band._id ? managing.set(null) : manage(band._id)">Manage members</button>
+        } @else {
+          <hr role="separator">
+          <button type="button" role="menuitem" tabindex="-1" [disabled]="pending()" (click)="leave(band)">Leave band</button>
+        }
+      </app-action-menu>
       @if (managing() === band._id && roster(); as people) {
         <form class="row" (submit)="$event.preventDefault(); updateMembers(band._id, api.invite(band._id, account.value.trim()))">
           <label>Account ID <input #account required pattern=".*\S.*" /></label>
@@ -65,11 +78,18 @@
         </form>
         <h3>Members</h3>
         @for (member of people.members; track member._id) {
-          <div class="row">
-            <a [routerLink]="['/bands', band._id, 'lineup', member._id]">{{ member.username }}</a>
+          <div class="row" tabindex="0">
+            <a #profileLink [routerLink]="['/bands', band._id, 'lineup', member._id]">{{ member.username }}</a>
             @if (member._id !== band.ownerId) {
               <button class="secondary" [disabled]="pending()" (click)="remove(band, member)">Remove</button>
             } @else { <span>Owner</span> }
+            <app-action-menu [label]="member.username">
+              <button type="button" role="menuitem" tabindex="-1" (click)="profileLink.click()">View profile</button>
+              @if (user()?.id === band.ownerId && member._id !== band.ownerId) {
+                <hr role="separator">
+                <button type="button" role="menuitem" tabindex="-1" [disabled]="pending()" (click)="remove(band, member)">Remove member</button>
+              }
+            </app-action-menu>
           </div>
         }
         @if (people.invitations?.length) { <h3>Pending invitations</h3> }

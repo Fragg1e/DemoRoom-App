@@ -33,6 +33,8 @@ export class DemoDetail {
     return ['/'];
   }
 
+  protected get action() { return this.route.snapshot.queryParamMap?.get('action'); }
+
   demo = signal<Demo | null>(null);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
@@ -149,6 +151,7 @@ export class DemoDetail {
       this.requests.add(this.demoService.getDemo(demoId).subscribe({
         next: (data) => {
           this.demo.set(data);
+          this.sharing.set(this.canEditDemo() && this.action === 'share');
           this.loading.set(false);
           this.editForm.patchValue({ title: data.title, description: data.description });
         },

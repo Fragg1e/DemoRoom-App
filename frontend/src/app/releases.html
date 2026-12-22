@@ -86,13 +86,13 @@
           <legend>Tracklist</legend>
           <ol class="tracklist">
             @for (track of row.tracks; track track; let i = $index) {
-              <li (dragover)="allowTrackDrop($event)" (drop)="dropTrack($event, i)">
+              <li [attr.tabindex]="row.canEdit ? 0 : null" (dragover)="allowTrackDrop($event)" (drop)="dropTrack($event, i)">
                 <label>Track {{ i + 1 }} title
                   <input class="track-title" [ngModelOptions]="{ standalone: true }" [(ngModel)]="track.title" maxlength="200" required>
                 </label>
                 @if (demo(track.demoId); as source) {
                   <label>{{ source.title }} mix
-                    <select [ngModelOptions]="{ standalone: true }" [ngModel]="track.versionId ?? ''" (ngModelChange)="track.versionId = $event || undefined">
+                    <select [id]="'release-mix-' + i" [ngModelOptions]="{ standalone: true }" [ngModel]="track.versionId ?? ''" (ngModelChange)="track.versionId = $event || undefined">
                       <option value="">No mix selected</option>
                       @if (track.versionId && mixUnavailable(source, track.versionId)) {
                         <option [value]="track.versionId">Saved mix unavailable</option>
@@ -106,6 +106,15 @@
                   <p class="muted">Source demo unavailable</p>
                 }
                 @if (row.canEdit) {
+                  <app-action-menu [label]="track.title || 'Track ' + (i + 1)">
+                    @if (demo(track.demoId)) {
+                      <button type="button" role="menuitem" tabindex="-1" (click)="chooseMix(i)">Choose mix</button>
+                    }
+                    <button type="button" role="menuitem" tabindex="-1" [disabled]="i === 0" (click)="moveTrack(i, i - 1)">Move up</button>
+                    <button type="button" role="menuitem" tabindex="-1" [disabled]="i === row.tracks.length - 1" (click)="moveTrack(i, i + 1)">Move down</button>
+                    <hr role="separator">
+                    <button type="button" role="menuitem" tabindex="-1" (click)="confirmRemoveTrack(i)">Remove from tracklist</button>
+                  </app-action-menu>
                   <div class="track-actions">
                     <span class="drag-handle" [draggable]="!saving()" (dragstart)="startTrackDrag($event, i)" (dragend)="endTrackDrag()" aria-hidden="true">⠿</span>
                     <button class="secondary" type="button" [disabled]="i === 0" [attr.aria-label]="'Move track ' + (i + 1) + ' up'" (click)="moveTrack(i, i - 1)">Up</button>
@@ -167,7 +176,7 @@
           }
           @if (row.canEdit) {
             <label>{{ row.crop ? 'Replace cover art' : 'Upload cover art' }}
-              <input type="file" accept="image/jpeg,image/png,image/webp" #artwork (change)="chooseArtwork(artwork)">
+              <input id="release-cover-input" type="file" accept="image/jpeg,image/png,image/webp" #artwork (change)="chooseArtwork(artwork)">
             </label>
             @if (row.crop) {
               <button type="button" class="secondary" (click)="removeArtwork()">Remove cover art</button>
@@ -189,11 +198,20 @@
       <p class="muted">{{ data.personal ? 'Only you can see these drafts.' : 'Only current band members can see these drafts.' }}</p>
       <section>
         @for (row of data.releases; track row._id) {
-          <button class="card secondary" (click)="open(row)">
-            <span class="disc">{{ row.type }}</span>
-            <span><strong>{{ row.title || 'Untitled' }}</strong>{{ row.artist || 'Uncredited' }}</span>
-            <small>{{ row.releaseDate || 'No date' }}</small>
-          </button>
+          <article class="release-row" tabindex="0">
+            <button class="card secondary" (click)="open(row)">
+              <span class="disc">{{ row.type }}</span>
+              <span><strong>{{ row.title || 'Untitled' }}</strong>{{ row.artist || 'Uncredited' }}</span>
+              <small>{{ row.releaseDate || 'No date' }}</small>
+            </button>
+            <app-action-menu [label]="row.title || 'Untitled'">
+              <button type="button" role="menuitem" tabindex="-1" (click)="open(row)">{{ row.canEdit ? 'Edit release' : 'View release' }}</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="open(row); previewOpen.set(true)">Preview</button>
+              @if (row.canEdit) {
+                <button type="button" role="menuitem" tabindex="-1" (click)="openCover(row)">Change cover</button>
+              }
+            </app-action-menu>
+          </article>
         } @empty {
           <div class="card"><h2>Start with a single, EP or album</h2>Save your first draft before the mixes are ready.</div>
         }

@@ -23,9 +23,11 @@
       <app-demo-share [demoId]="selectedDemo._id" />
     }
 
-    <app-demo-versions [title]="selectedDemo.title" [demoId]="selectedDemo._id">
+    <app-demo-versions [title]="selectedDemo.title" [demoId]="selectedDemo._id"
+      [playVersion]="action === 'play' ? selectedDemo.currentVersionNumber ?? null : null"
+      [showUpload]="canEditDemo() && action === 'upload'">
       @if (canEditDemo()) {
-        <details class="edit-panel">
+        <details class="edit-panel" [open]="action === 'edit'">
           <summary>Edit demo details</summary>
           <form [formGroup]="editForm" (ngSubmit)="saveDemo()">
             <label for="demo-title">Title</label>

@@ -1,3 +1,4 @@
+import { ActionMenu } from './shared/action-menu';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,12 +8,13 @@ import { BandService, Musician, Roster } from './services/band';
 import { AuthService } from './services/auth';
 
 @Component({
-  imports: [InstrumentPicker, RouterLink],
+  imports: [ActionMenu, InstrumentPicker, RouterLink],
   templateUrl: './lineup.html',
   styles: `
     main { max-width: 48rem; margin: auto; overflow-wrap: anywhere }
     .card { display: grid; gap: .55rem; margin: .85rem 0 }
     fieldset { min-width: 0 }
+    .member-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem }
     .member { grid-template-columns: 3rem 1fr auto; align-items: center; gap: 1rem;
       color: inherit; text-decoration: none }
     .member:hover, .member:focus-visible { border-color: var(--link) }
@@ -25,7 +27,7 @@ import { AuthService } from './services/auth';
 })
 export class Lineup {
   private api = inject(BandService);
-  private auth = inject(AuthService);
+  protected auth = inject(AuthService);
   private destroy = inject(DestroyRef);
   private reload = new Subject<void>();
   id = '';
@@ -37,6 +39,25 @@ export class Lineup {
   selected = signal<string[]>([]);
   saving = signal(false);
   error = signal('');
+
+  removing = signal(false);
+
+  remove(roster: Roster, member: Roster['members'][number]) {
+    const id = this.id;
+    if (this.removing() || this.auth.currentUser()?.id !== roster.ownerId || member._id === roster.ownerId ||
+      !window.confirm('Remove ' + member.username + ' from ' + roster.name + '?')) return;
+    this.removing.set(true);
+    this.api.remove(id, 'members', member._id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.removing.set(false);
+        if (id === this.id) this.reload.next();
+      },
+      error: () => {
+        this.removing.set(false);
+        if (id === this.id) this.error.set('Could not remove this member.');
+      },
+    });
+  }
 
   constructor() {
     inject(ActivatedRoute).paramMap.pipe(

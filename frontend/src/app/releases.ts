@@ -1,6 +1,7 @@
+import { ActionMenu } from './shared/action-menu';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, Injector, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -29,8 +30,10 @@ interface Catalogue { name: string; personal: boolean; releases: Release[]; demo
 
 const centered: Crop = { x: .5, y: .5, zoom: 1 };
 
+import { DOCUMENT } from '@angular/common';
+
 @Component({
-  imports: [RouterLink, FormsModule, NgTemplateOutlet],
+  imports: [ActionMenu, RouterLink, FormsModule, NgTemplateOutlet],
   templateUrl: './releases.html',
   styleUrl: './releases.css',
 })
@@ -78,6 +81,24 @@ export class Releases {
       }),
       takeUntilDestroyed(),
     ).subscribe(data => this.catalogue.set({ ...data, demos: data.demos ?? [] }));
+  }
+
+  private readonly injector = inject(Injector);
+  private readonly doc = inject(DOCUMENT);
+
+  openCover(row: Release) {
+    this.open(row);
+    afterNextRender(() => this.doc.getElementById('release-cover-input')?.focus(), { injector: this.injector });
+  }
+
+  chooseMix(index: number) {
+    const select = this.doc.getElementById('release-mix-' + index) as HTMLSelectElement | null;
+    select?.focus();
+    try { select?.showPicker?.(); } catch { /* The focused select remains available via the keyboard. */ }
+  }
+
+  confirmRemoveTrack(index: number) {
+    if (window.confirm('Remove this track from the draft tracklist?')) this.removeTrack(index);
   }
 
   open(row?: Release) {

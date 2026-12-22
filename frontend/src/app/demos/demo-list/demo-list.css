@@ -18,6 +18,7 @@ label svg { position: absolute; left: .85rem; top: .8rem; color: var(--muted) }
   border-color: var(--border);
 }
 .demo-grid { display: grid; gap: .65rem }
+.demo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center }
 .demo-card {
   display: grid;
   align-items: center;

@@ -30,22 +30,35 @@
     </div>
     <div class="demo-grid">
       @for (demo of visibleDemos(); track demo._id) {
-        <a class="card demo-card" [routerLink]="['/demos', demo._id]"
-           [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1, library: band()?.personal ? 1 : null}">
-          <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
-          <div>
-            <h2>{{ demo.title }}</h2>
-            @if (demo.description) { <p class="muted description">{{ demo.description }}</p> }
-          </div>
-          <p class="muted details">
-            <span>{{ demo.currentVersionNumber ? 'Version ' + demo.currentVersionNumber : 'No version' }}</span>
-            <time [attr.datetime]="demo.updatedAt">{{ demo.updatedAt | date:'mediumDate' }}</time>
-            @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
-            @if (demo.key) { <span>Key {{ demo.key }}</span> }
-          </p>
-          <span class="sharing" [class.shared]="demo.shared">{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </a>
+        <article class="demo-row" tabindex="0">
+          <a #openDemo class="card demo-card" [routerLink]="['/demos', demo._id]"
+             [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1, library: band()?.personal ? 1 : null}">
+            <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
+            <div>
+              <h2>{{ demo.title }}</h2>
+              @if (demo.description) { <p class="muted description">{{ demo.description }}</p> }
+            </div>
+            <p class="muted details">
+              <span>{{ demo.currentVersionNumber ? 'Version ' + demo.currentVersionNumber : 'No version' }}</span>
+              <time [attr.datetime]="demo.updatedAt">{{ demo.updatedAt | date:'mediumDate' }}</time>
+              @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
+              @if (demo.key) { <span>Key {{ demo.key }}</span> }
+            </p>
+            <span class="sharing" [class.shared]="demo.shared">{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
+          <app-action-menu [label]="demo.title">
+            <button type="button" role="menuitem" tabindex="-1" (click)="openDemo.click()">Open</button>
+            @if (demo.currentVersionNumber) {
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'play')">Play</button>
+            }
+            @if (auth.currentUser()?.id === demo.userId) {
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'edit')">Edit</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'upload')">Upload new version</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'share')">Share</button>
+            }
+          </app-action-menu>
+        </article>
       } @empty {
         <p class="empty" role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p>
       }

@@ -1,3 +1,4 @@
+import { ActionMenu } from './shared/action-menu';
 import { InstrumentPicker } from './instrument-picker';
 import { Playback } from './player';
 import { Component, ElementRef, ViewChild, viewChild, DestroyRef, inject, signal } from '@angular/core';
@@ -9,7 +10,7 @@ import { AuthService } from './services/auth';
 import { BandService, Roster } from './services/band';
 
 @Component({
-  imports: [RouterLink, InstrumentPicker],
+  imports: [RouterLink, InstrumentPicker, ActionMenu],
   templateUrl: './bands.html',
   styleUrl: './bands.css',
 })

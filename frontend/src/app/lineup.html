@@ -20,14 +20,23 @@
     <h1>{{ people.name }}</h1>
     <h2>Lineup</h2>
     @for (member of people.members; track member._id) {
-      <a class="member card" [routerLink]="['/bands', id, 'lineup', member._id]">
+      <div class="member-row" tabindex="0">
+        <a #profileLink class="member card" [routerLink]="['/bands', id, 'lineup', member._id]">
         <span class="sleeve" [attr.data-print]="member._id.slice(-1)" aria-hidden="true"></span>
         <span>
           <strong>{{ member.username }} @if (people.ownerId === member._id) { <small>Owner</small> }</strong>
           {{ member.instruments.join(', ') || 'Not specified' }}
         </span>
         <span class="arrow" aria-hidden="true">→</span>
-      </a>
+        </a>
+        <app-action-menu [label]="member.username">
+          <button type="button" role="menuitem" tabindex="-1" (click)="profileLink.click()">View profile</button>
+          @if (auth.currentUser()?.id === people.ownerId && member._id !== people.ownerId) {
+            <hr role="separator">
+            <button type="button" role="menuitem" tabindex="-1" [disabled]="removing()" (click)="remove(people, member)">Remove member</button>
+          }
+        </app-action-menu>
+      </div>
     }
     @if (editing()) {
       <fieldset class="card" [disabled]="saving()">

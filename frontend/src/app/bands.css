@@ -1,5 +1,7 @@
 main, section { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) }
 main { max-width: 55rem; margin: auto }
+.band-card { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem }
+.band-card > :nth-child(n+3) { grid-column: 1 / -1 }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem }
 .row > :first-child { flex: 1 1 12rem; margin: 0; min-width: 0 }
 form.row { align-items: end; margin-bottom: 1rem }

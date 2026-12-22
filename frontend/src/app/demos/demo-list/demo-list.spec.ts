@@ -21,8 +21,8 @@ describe('Workspace', () => {
   let harness: RouterTestingHarness;
   const request = (path: string) => http.expectOne(api + path);
   const page = () => harness.routeNativeElement!;
-  const click = (label: string) => Array.from(page().querySelectorAll('button'))
-    .find(button => button.textContent.includes(label))!.click();
+  const ordinaryButtons = () => Array.from(page().querySelectorAll<HTMLButtonElement>('button:not([role=menuitem])'));
+  const click = (label: string) => ordinaryButtons().find(button => button.textContent.includes(label))!.click();
 
   beforeEach(async () => {
     TestBed.configureTestingModule({providers: [provideRouter(routes), provideHttpClientTesting()]});
@@ -32,6 +32,29 @@ describe('Workspace', () => {
     harness = await RouterTestingHarness.create();
   });
   afterEach(() => http.verify());
+
+  it('opens actions for the requested band with the correct owner and favourite state', async () => {
+    await harness.navigateByUrl('/bands');
+    directory();
+    const [owned, joined] = Array.from(page().querySelectorAll<HTMLElement>('section[data-action-item]'));
+    const open = (card: HTMLElement) => {
+      card.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'F10', shiftKey: true }));
+      harness.detectChanges();
+      return Array.from(card.querySelectorAll('[role=menu]:not([hidden]) [role=menuitem]'))
+        .map(item => item.textContent?.trim());
+    };
+    expect(open(owned)).toEqual(expect.arrayContaining(['Open band', 'Edit band', 'Manage members', 'Remove from favourites']));
+    expect(open(joined)).toEqual(expect.arrayContaining(['Open band', 'Leave band', 'Favourite']));
+    expect(joined.querySelector('[role=menu]')?.textContent).not.toContain('Edit band');
+    expect(owned.querySelector('[role=menu]')?.hasAttribute('hidden')).toBe(true);
+    expect(page().querySelector('h1')?.textContent).toBe('Bands');
+    const favourite = Array.from(joined.querySelectorAll<HTMLButtonElement>('[role=menuitem]'))
+      .find(button => button.textContent?.trim() === 'Favourite')!;
+    favourite.click();
+    request('bands/favourite').flush({ favouriteBandId: 'b' });
+    harness.detectChanges();
+    expect(open(joined)).toContain('Remove from favourites');
+  });
 
   it('creates a blank release, reopens it and clears the editor on workspace change', async () => {
     await harness.navigateByUrl('/bands/a/releases');
@@ -241,7 +264,7 @@ describe('Workspace', () => {
     const edit = request('bands/a/membership');
     harness.detectChanges();
     expect(page().querySelectorAll('input:disabled')).toHaveLength(3);
-    expect(page().querySelector('button:enabled')).toBeNull();
+    expect(page().querySelector('fieldset button:enabled')).toBeNull();
     expect(edit.request.body).toEqual({ ...roster.mine, instruments: ['Bass'] });
     edit.flush(null);
     request('bands/a/members').flush(roster);
@@ -255,11 +278,11 @@ describe('Workspace', () => {
   it('only lets owners manage members and asks before removal', async () => {
     await harness.navigateByUrl('/bands');
     directory();
-    expect(page().textContent?.match(/Leave band/g)).toHaveLength(1);
+    expect(ordinaryButtons().filter(button => button.textContent.trim() === 'Leave band')).toHaveLength(1);
     click('Manage members');
     request('bands/a/members').flush({members: [{_id: 'me', username: 'Alice'}, {_id:'x',username:'Bob'}], invitations: []});
     harness.detectChanges();
-    expect(page().textContent?.match(/Remove/g)).toHaveLength(1);
+    expect(ordinaryButtons().filter(button => button.textContent.trim() === 'Remove')).toHaveLength(1);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     click('Remove');
     expect(confirm).toHaveBeenCalled();
@@ -401,7 +424,7 @@ describe('Workspace', () => {
   it('offers editing only for owned bands and keeps drafts on failure', async () => {
     await harness.navigateByUrl('/bands');
     directory();
-    expect(page().textContent?.match(/Edit band/g)).toHaveLength(1);
+    expect(ordinaryButtons().filter(button => button.textContent.trim() === 'Edit band')).toHaveLength(1);
     mockDialog();
     const open = () => {
       click('Edit band');

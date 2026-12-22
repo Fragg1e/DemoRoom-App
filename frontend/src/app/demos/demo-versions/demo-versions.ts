@@ -1,3 +1,4 @@
+import { ActionMenu } from '../../shared/action-menu';
 import { Playback } from '../../player';
 import { Feedback } from '../../shared/feedback';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
@@ -9,7 +10,7 @@ import type { Version } from '../../models/version';
 
 @Component({
   selector: 'app-demo-versions',
-  imports: [CommentList, Feedback],
+  imports: [ActionMenu, CommentList, Feedback],
   styleUrl: './demo-versions.css',
   templateUrl: './demo-versions.html',
 })
@@ -24,6 +25,9 @@ export class DemoVersions {
   errorMessage = signal<string | null>(null);
 
   demoId = input.required<string>();
+
+  readonly playVersion = input<number | null>(null);
+  readonly showUpload = input(false);
 
   uploading = signal(false);
   uploadError = signal<string | null>(null);
@@ -44,6 +48,7 @@ export class DemoVersions {
     effect((onCleanup) => {
       const demoId = this.demoId();
       const token = this.auth.token();
+      const playVersion = this.playVersion();
       if (!token) return;
 
       const requests = new Subscription();
@@ -64,6 +69,7 @@ export class DemoVersions {
         next: (data) => {
           this.versions.set(data);
           this.loading.set(false);
+          if (playVersion && data.some(version => version.versionNumber === playVersion)) this.loadAudio(playVersion, true);
         },
         error: error => {
         if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
@@ -105,7 +111,11 @@ export class DemoVersions {
     }));
   }
 
-  protected loadAudio(versionNumber: number) {
+  protected loadAudio(versionNumber: number, play = false) {
+    if (this.selected() === versionNumber && play) {
+      this.playback.play();
+      return;
+    }
     const session = this.activeSession();
     if (!session || this.selected() === versionNumber || this.audioStatus()[versionNumber] === 'pending') {
       return;
@@ -118,6 +128,7 @@ export class DemoVersions {
       next: (recording) => {
         if (previous === this.playback.track()) {
           this.playback.select(this.api(), { title: this.title(), versionNumber }, false, recording);
+          if (play) this.playback.play();
         }
         this.audioStatus.update((status) => ({ ...status, [versionNumber]: undefined }));
       },
