@@ -126,7 +126,7 @@ export function sharedAuthor(photo: boolean): RequestHandler<{
             return;
         }
         requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        await sendThreadAuthor(res, listenerScope(access, viewerId), req.params.authorId, photo);
+        await sendThreadAuthor(res, { ...listenerScope(access, viewerId), shareToken: req.params.token }, req.params.authorId, photo);
     };
 }
 
@@ -136,7 +136,7 @@ export const sharedReactors: RequestHandler<{ token: string; versionNumber: stri
         const access = await resolveShared(req.params.token, viewerId);
         if (!access.allowed) return res.status(403).json({ pending: access.pending });
         requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        return res.json(await commentService.reactors(listenerScope(access, viewerId), req.params.commentId));
+        return res.json(await commentService.reactors({ ...listenerScope(access, viewerId), shareToken: req.params.token }, req.params.commentId));
     };
 
 export const sharedReaction: RequestHandler<{ token: string }> = async (req, res) => {

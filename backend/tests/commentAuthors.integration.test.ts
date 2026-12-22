@@ -4,6 +4,7 @@ import sharp from "sharp";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../src/app.js";
+import { commentService } from "../src/controllers/comment.js";
 import { AuthService } from "../src/services/auth.js";
 import { UserModel } from "../src/models/userModel.js";
 import { BandModel } from "../src/models/bandModel.js";
@@ -208,5 +209,74 @@ describe.skipIf(!uri)("Author identities in comment threads", () => {
         const after = await api.get(url).set(owner.auth).expect(200);
         expect(after.body.map(({ author }: { author: { id: string } }) => author.id)).toEqual([owner.user.id]);
         await api.get(path + "/authors/" + person.user.id).set(owner.auth).expect(404);
+    });
+    it.each(["band", "listeners", "history"] as const)("rechecks the viewer when %s reaction access is revoked after routing", async audience => {
+        const { owner, member, guest, band, demo, library, link } = await setup();
+        const viewer = audience === "listeners" ? guest : member;
+        const path = audience === "band" ? library + "/comments" : link + "/versions/1/comments";
+        const read = audience === "history" ? library + "/listener-comments" : path;
+        if (audience === "history") {
+            // Access through a shared link does not give access to its library history.
+            await DemoModel.updateOne({ _id: demo.id }, { $addToSet: { listenerIds: viewer.user.id } });
+        }
+        const note = (await api.post(path).set(owner.auth).send({ text: "Reactions" }).expect(201)).body;
+        const suffix = "/" + (note.id ?? note._id) + "/reactions";
+        await api.put(path + suffix).set(owner.auth).send({ emoji: "🔥" }).expect(200);
+        const reactors = commentService.reactors.bind(commentService);
+        const race = vi.spyOn(commentService, "reactors").mockImplementationOnce(async (scope, id) => {
+            if (audience === "listeners") {
+                await DemoModel.updateOne({ _id: demo.id }, { $pull: { listenerIds: viewer.user.id } });
+            } else {
+                await BandModel.updateOne({ _id: band.id }, { $pull: { memberIds: viewer.user.id } });
+            }
+            return reactors(scope, id);
+        });
+        try {
+            await api.get(read + suffix).set(viewer.auth).expect(403);
+        } finally {
+            race.mockRestore();
+        }
+    });
+    it.each(["link", "mix"] as const)("rechecks the shared %s before returning reaction identities", async change => {
+        const { owner, demo, link } = await setup();
+        const path = link + "/versions/1/comments";
+        const note = (await api.post(path).set(owner.auth).send({ text: "Reactions" }).expect(201)).body;
+        const url = path + "/" + note.id + "/reactions";
+        await api.put(url).set(owner.auth).send({ emoji: "🔥" }).expect(200);
+        const reactors = commentService.reactors.bind(commentService);
+        const race = vi.spyOn(commentService, "reactors").mockImplementationOnce(async (scope, id) => {
+            if (change === "link") {
+                await DemoModel.updateOne({ _id: demo.id }, { $set: { shareToken: randomBytes(32).toString("base64url") } });
+            } else {
+                const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2,
+                    audioPath: "sample.mp3", changeNote: "Second" });
+                await DemoModel.updateOne({ _id: demo.id }, { $set: { currentVersionId: next.id } });
+            }
+            return reactors(scope, id);
+        });
+        try {
+            await api.get(url).set(owner.auth).expect(change === "link" ? 404 : 409);
+        } finally {
+            race.mockRestore();
+        }
+    });
+    it.each(["", "/photo"])("rechecks a viewer before sharing a reaction-only author%s", async suffix => {
+        const { owner, member, guest, demo, link } = await setup();
+        const path = link + "/versions/1/comments";
+        await api.put(photo).set(member.auth).attach("photo", await image("red"), "example.png").expect(204);
+        const note = (await api.post(path).set(owner.auth).send({ text: "Reactions" }).expect(201)).body;
+        await api.put(path + "/" + note.id + "/reactions").set(member.auth).send({ emoji: "🔥" }).expect(200);
+        const profile = path + "/authors/" + member.user.id + suffix;
+        await api.get(profile).set(guest.auth).expect(200);
+        const exists = CommentModel.exists.bind(CommentModel);
+        const race = vi.spyOn(CommentModel, "exists").mockImplementationOnce(filter => exists(filter).transform(async result => {
+            await DemoModel.updateOne({ _id: demo.id }, { $pull: { listenerIds: guest.user.id } });
+            return result;
+        }));
+        try {
+            await api.get(profile).set(guest.auth).expect(403);
+        } finally {
+            race.mockRestore();
+        }
     });
 });

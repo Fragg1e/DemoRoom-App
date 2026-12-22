@@ -4,7 +4,7 @@ import { UserModel } from "../models/userModel.js";
 import { BandModel } from "../models/bandModel.js";
 import { DemoModel } from "../models/demoModel.js";
 import { CommentModel, type IComment } from "../models/commentModel.js";
-import { NotFoundError } from "../utils/apperrors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 import { musician } from "./bandManagement.js";
 import { sendProfilePhoto } from "./profilePhoto.js";
 
@@ -14,6 +14,7 @@ export interface CommentScope {
     bandId: Types.ObjectId;
     viewerId: string;
     audience: IComment["audience"];
+    shareToken?: string;
 }
 
 function threadFilter({ versionId, audience }: CommentScope) {
@@ -29,14 +30,23 @@ export function authorIdentity(author: Author) {
     return { id: String(author._id), username: author.username, hasPhoto: !!author.hasProfilePhoto };
 }
 
-async function currentAudience(scope: CommentScope, session: ClientSession | null) {
+async function currentAudience(scope: CommentScope, session: ClientSession | null, requireViewer = false) {
     const band = await BandModel.findById(scope.bandId).select("memberIds").session(session).lean();
     const ids = new Set((band?.memberIds ?? []).map(String));
+    if (requireViewer && !scope.shareToken && !ids.has(scope.viewerId)) {
+        throw new ForbiddenError("You must be a member of this band");
+    }
     if (scope.audience === "listeners") {
-        const demo = await DemoModel.findById(scope.demoId).select("userId +listenerIds").session(session).lean();
+        const demo = await DemoModel.findById(scope.demoId).select("userId +listenerIds +shareToken currentVersionId")
+            .session(session).lean();
         if (demo) {
             ids.add(String(demo.userId));
             demo.listenerIds?.forEach(id => ids.add(String(id)));
+        }
+        if (requireViewer && scope.shareToken) {
+            if (!demo?.currentVersionId || demo.shareToken !== scope.shareToken) throw new NotFoundError("Link unavailable");
+            if (!ids.has(scope.viewerId)) throw new ForbiddenError("Listener access unavailable");
+            if (!demo.currentVersionId.equals(scope.versionId)) throw new ConflictError("The current mix has changed");
         }
     }
     return ids;
@@ -145,8 +155,8 @@ export class CommentService {
     }
 
     async reactors(scope: CommentScope, id: string) {
+        const allowed = await currentAudience(scope, null, true);
         const comment = await this.target(scope, id, null);
-        const allowed = await currentAudience(scope, null);
         const emojisByUser = new Map<string, string[]>();
         for (const { userId, emoji } of comment.reactionUsers ?? []) {
             const id = String(userId);
@@ -166,7 +176,7 @@ export async function sendThreadAuthor(res: Response, scope: CommentScope, autho
     const filter = threadFilter(scope);
     const isAuthor = await CommentModel.exists({ ...filter, userId: authorId });
     if (!isAuthor && (!await CommentModel.exists({ ...filter, "reactionUsers.userId": authorId }) ||
-        !(await currentAudience(scope, null)).has(authorId))) throw new NotFoundError("Author unavailable");
+        !(await currentAudience(scope, null, true)).has(authorId))) throw new NotFoundError("Author unavailable");
 
     return sendAuthorizedAuthor(res, scope, authorId, photo);
 }

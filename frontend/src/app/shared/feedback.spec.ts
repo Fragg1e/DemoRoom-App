@@ -144,7 +144,7 @@ describe('Listener feedback', () => {
     next.flush({ id: 'two', text: 'Reply draft' });
   });
 
-  it('opens the read-only reaction list, filters it and returns from a musician profile', () => {
+  it('uses distinct profile links for duplicate names and restores dialog focus and filter', () => {
     fixture.componentInstance.load();
     http.expectOne(thread).flush([{
       id: 'one', text: 'Note', reactions: [{ emoji: '🔥', count: 2, mine: true }, { emoji: '❤️', count: 1, mine: false }],
@@ -157,16 +157,31 @@ describe('Listener feedback', () => {
       value(this: HTMLDialogElement) { this.setAttribute('open', ''); },
     });
     try {
-      summary!.click();
+      summary!.focus();
+      summary!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
       const list = http.expectOne(thread + '/one/reactions');
       expect(list.request.method).toBe('GET');
       list.flush([
         { author: { id: 'a', username: 'Sam Lee', hasPhoto: false }, emojis: ['🔥', '❤️'] },
-        { author: { id: 'b', username: 'Sam Lee', hasPhoto: false }, emojis: ['🔥'] },
+        { author: { id: 'b', username: 'Sam Lee', hasPhoto: true }, emojis: ['🔥'] },
       ]);
       fixture.detectChanges();
       const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
-      expect(dialog.querySelectorAll('a')).toHaveLength(2);
+      http.expectOne(thread + '/authors/b/photo').flush(new Blob(['example'], { type: 'image/jpeg' }));
+      fixture.detectChanges();
+      const links = Array.from(dialog.querySelectorAll('a'));
+      expect(links).toHaveLength(2);
+      expect(links[1].querySelector('img')).toBeTruthy();
+      // Keyboard activation of an anchor generates a click with detail zero.
+      links[1].focus();
+      links[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0, cancelable: true }));
+      http.expectOne(thread + '/authors/b').flush({ id: 'b', username: 'Sam Lee', hasPhoto: false });
+      fixture.detectChanges();
+      const secondProfile = links[1].parentElement!.querySelector('dialog')!;
+      secondProfile.removeAttribute('open');
+      secondProfile.dispatchEvent(new Event('close'));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(links[1]);
       dialog.querySelector<HTMLButtonElement>('button[aria-label="Filter by ❤️"]')!.click();
       fixture.detectChanges();
       expect(dialog.querySelectorAll('a')).toHaveLength(1);
@@ -181,6 +196,10 @@ describe('Listener feedback', () => {
       fixture.detectChanges();
       expect(dialog.querySelectorAll('a')).toHaveLength(1);
       expect(document.activeElement).toBe(link);
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent(new Event('close'));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(summary);
     } finally {
       Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
     }
