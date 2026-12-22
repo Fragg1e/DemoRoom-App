@@ -35,6 +35,37 @@ describe.skipIf(!uri)("Band management", () => {
         await mongoose.disconnect();
     });
 
+    it("isolates release drafts and requires current membership even for creators", async () => {
+        const owner = await account("producer");
+        const writer = await account("writer");
+        const auth = "Authorization";
+        const group = await BandModel.create({ name: "Duo", ownerId: owner.id, memberIds: [owner.id, writer.id] });
+        const solo = (await api.put(base + "/personal").set(auth, writer.token)).body;
+        const path = base + "/" + group.id + "/releases";
+        const personal = base + "/" + solo._id + "/releases";
+        await api.get(path).expect(401);
+        await api.post(personal).set(auth, owner.token).send({}).expect(404);
+        await api.post(personal).set(auth, writer.token).send({}).expect(201);
+        await api.post(path).set(auth, writer.token).send({ creatorId: owner.id }).expect(400);
+        await api.post(path).set(auth, writer.token).send({ releaseDate: "2026-02-31" }).expect(400);
+        for (const type of ["Single", "EP", "Album"]) {
+            const draft = (await api.post(path).set(auth, writer.token).send({ type }).expect(201)).body;
+            expect(draft).toMatchObject({ type, title: "", artist: "", releaseDate: "", canEdit: true });
+            const item = "/" + draft._id;
+            await api.put(personal + item).set(auth, writer.token).send({}).expect(404);
+            await api.put(path + item).set(auth, owner.token).send({}).expect(404);
+            const changes = { type: type === "Single" ? "EP" : "Single", title: type, artist: "Duo", releaseDate: "2027-01-02" };
+            await api.put(path + item).set(auth, writer.token).send(changes).expect(200);
+            const list = (await api.get(path).set(auth, owner.token).expect(200)).body.releases;
+            expect(list).toContainEqual(expect.objectContaining({ ...changes, _id: draft._id, canEdit: false }));
+        }
+        expect((await api.get(personal).set(auth, writer.token)).body.releases).toHaveLength(1);
+        const first = (await api.get(path).set(auth, writer.token)).body.releases[0];
+        await api.post(base + "/" + group.id + "/leave").set(auth, writer.token).expect(204);
+        await api.get(path).set(auth, writer.token).expect(404);
+        await api.post(path).set(auth, writer.token).send({}).expect(404);
+        await api.put(path + "/" + first._id).set(auth, writer.token).send({}).expect(404);
+    });
     it("keeps musician profiles private across sign-ins", async () => {
         const path = "/api/users/profile";
         const auth = "Authorization";

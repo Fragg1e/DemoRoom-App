@@ -1,0 +1,43 @@
+<main>
+  @if (catalogue(); as data) {
+    <a [routerLink]="data.personal ? ['/library'] : ['/bands', bandId]">&larr; {{ data.personal ? 'My demos' : data.name }}</a>
+    <header>
+      <h1>Releases</h1>
+      @if (!draft()) { <button (click)="open()">New release</button> }
+    </header>
+    @if (draft(); as row) {
+      <form class="card" (ngSubmit)="save(row)">
+        <h2>{{ !row._id ? 'New release' : row.canEdit ? 'Edit release' : 'Release details' }}</h2>
+        <fieldset [disabled]="!row.canEdit || saving()">
+          <label>Release type
+            <select name="type" [(ngModel)]="row.type"><option>Single</option><option>EP</option><option>Album</option></select>
+          </label>
+          <label>Title<input name="title" maxlength="160" placeholder="Untitled" [(ngModel)]="row.title"></label>
+          <label>Artist credit<input name="artist" maxlength="160" [(ngModel)]="row.artist"></label>
+          <label>Release date (optional)<input type="date" name="date" min="0001-01-01" max="9999-12-31" [(ngModel)]="row.releaseDate"></label>
+        </fieldset>
+        <p class="muted">{{ row.canEdit ? 'Save now and fill in the details later.' : 'Only the creator can edit this draft.' }}</p>
+        <div class="actions">
+          @if (row.canEdit) { <button [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save draft' }}</button> }
+          <button type="button" class="secondary" [disabled]="saving()" (click)="draft.set(null); error.set('')">{{ row.canEdit ? 'Cancel' : 'Close' }}</button>
+        </div>
+      </form>
+    } @else {
+      <p class="muted">{{ data.personal ? 'Only you can see these drafts.' : 'Only current band members can see these drafts.' }}</p>
+      <section>
+        @for (row of data.releases; track row._id) {
+          <button class="card secondary" (click)="open(row)">
+            <span class="disc">{{ row.type }}</span>
+            <span><strong>{{ row.title || 'Untitled' }}</strong>{{ row.artist || 'Uncredited' }}</span>
+            <small>{{ row.releaseDate || 'No date' }}</small>
+          </button>
+        } @empty {
+          <div class="card"><h2>Start with a single, EP or album</h2>Save your first draft before the mixes are ready.</div>
+        }
+      </section>
+    }
+  } @else if (!error()) {
+    <p role="status">Loading releases...</p>
+  }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+</main>

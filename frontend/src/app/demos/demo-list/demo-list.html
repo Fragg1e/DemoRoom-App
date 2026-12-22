@@ -18,7 +18,7 @@
         @if (band() && !band()?.personal) {
           <a [routerLink]="['/bands', band()?._id, 'lineup']">Lineup</a>
         }
-        @if (band()) { <a routerLink="/all">All demos</a> }
+        @if (band()) { <a [routerLink]="['/bands', band()?._id, 'releases']">Releases</a> <a routerLink="/all">All demos</a> }
       </div>
     </header>
     <div class="library-tools">

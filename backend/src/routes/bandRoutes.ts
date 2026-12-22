@@ -1,3 +1,4 @@
+import releases from "./releaseRoutes.js";
 import { z } from "zod";
 import { objectIdSchema } from "../validation/demoSchemas.js";
 import * as management from "../services/bandManagement.js";
@@ -24,6 +25,7 @@ const favourite = validate(z.object({
 }));
 
 router.use(authenticateJWT);
+router.use("/:id/releases", releases);
 router.get("/favourite", async (req, res) => {
     res.json(await management.favourite(req.user!.sub));
 });

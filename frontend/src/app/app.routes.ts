@@ -16,6 +16,7 @@ export const routes: Routes = [
   { path: 'bands', loadComponent: () => import('./bands').then(m => m.Bands), canActivate: [authGuard] },
   { path: 'bands/:id/lineup', loadComponent: () => import('./lineup').then(m => m.Lineup), canActivate: [authGuard] },
   { path: 'bands/:id/lineup/:accountId', loadComponent: () => import('./lineup').then(m => m.Lineup), canActivate: [authGuard] },
+  { path: 'bands/:id/releases', loadComponent: () => import('./releases').then(m => m.Releases), canActivate: [authGuard] },
   { path: 'bands/:id', component: DemoList, canActivate: [authGuard] },
   { path: 'account', loadComponent: () => import('./account').then(m => m.AccountPage), canActivate: [authGuard] },
   { path: 'login', component: Login },

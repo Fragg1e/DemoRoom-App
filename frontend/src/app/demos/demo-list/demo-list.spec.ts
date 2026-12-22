@@ -33,6 +33,37 @@ describe('Workspace', () => {
   });
   afterEach(() => http.verify());
 
+  it('creates a blank release, reopens it and clears the editor on workspace change', async () => {
+    await harness.navigateByUrl('/bands/a/releases');
+    const url = 'bands/a/releases';
+    request(url).flush({ name: 'Quartet', releases: [] });
+    harness.detectChanges();
+    click('New release');
+    harness.detectChanges();
+    click('Save draft');
+    const draft = { _id: 'r', canEdit: true, type: 'Single', title: '', artist: '', releaseDate: '' };
+    request(url).flush(draft);
+    harness.detectChanges();
+    click('Untitled');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const title = page().querySelector<HTMLInputElement>('input[name=title]')!;
+    title.value = 'Encore';
+    title.dispatchEvent(new Event('input'));
+    click('Save draft');
+    const update = request(url + '/r');
+    expect(update.request.body.title).toBe('Encore');
+    update.flush({ ...draft, title: 'Encore' });
+    harness.detectChanges();
+    click('Encore');
+    await harness.navigateByUrl('/bands/b/releases');
+    request('bands/b/releases').flush({ name: 'Other', releases: [{ ...draft, title: 'View only', canEdit: false }] });
+    harness.detectChanges();
+    expect(page().querySelector('form')).toBeNull();
+    click('View only');
+    harness.detectChanges();
+    expect(page().textContent).not.toContain('Save draft');
+  });
   function checkPendingInstrument(label: string) {
     const input = page().querySelector<HTMLInputElement>('[aria-label="Other instrument"]')!;
     const submit = Array.from(page().querySelectorAll('button')).find(b => b.textContent.trim() === label)!;
