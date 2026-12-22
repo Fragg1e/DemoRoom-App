@@ -22,28 +22,42 @@ function present(comment: { _id: Types.ObjectId; text: string; createdAt: Date }
     return { text: comment.text, createdAt: comment.createdAt, author: author ? authorIdentity(author) : null };
 }
 
+function presentListener(comment: { _id: Types.ObjectId; text: string; createdAt: Date }, author: Author | null) {
+    return { id: String(comment._id), authorName: author?.username ?? "Unavailable author", ...present(comment, author) };
+}
+
+function presentPrivate(comment: IComment & { _id: Types.ObjectId; updatedAt?: Date; __v?: number }, author: Author | null) {
+    return {
+        _id: String(comment._id), versionId: String(comment.versionId), userId: comment.userId?.toString(),
+        updatedAt: comment.updatedAt, __v: comment.__v, audience: "band", ...present(comment, author)
+    };
+}
+
 export class CommentService {
     private async thread(versionId: string | Types.ObjectId, audience: IComment["audience"]) {
-        return CommentModel.find({ versionId, ...audienceFilter(audience) })
-            .sort({ createdAt: 1, _id: 1 })
-            .populate<{ userId: Author | null }>("userId", authorFields);
+        const comments = await CommentModel.find({ versionId, ...audienceFilter(audience) })
+            .sort({ createdAt: 1, _id: 1 }).lean();
+        const ids = [...new Set(comments.flatMap(comment => comment.userId ? [String(comment.userId)] : []))];
+        const users = await UserModel.find({ _id: { $in: ids } }).select(authorFields).lean();
+        const authors = new Map(users.map(author => [String(author._id), author]));
+        return comments.map(comment => ({ comment, author: authors.get(String(comment.userId)) ?? null }));
     }
 
     async listenerComments(versionId: Types.ObjectId) {
         const comments = await this.thread(versionId, "listeners");
-        return comments.map(comment => ({ id: comment.id as string, ...present(comment, comment.userId) }));
+        return comments.map(({ comment, author }) => presentListener(comment, author));
     }
 
     async publish(versionId: Types.ObjectId, userId: string, text: string, session: ClientSession) {
         const author = await UserModel.findById(userId).select(authorFields).session(session);
         const comment = new CommentModel({ versionId, userId, text, audience: "listeners" });
         await comment.save({ session });
-        return { id: comment.id as string, ...present(comment, author) };
+        return presentListener(comment, author);
     }
 
     async getCommentsByVersionId(versionId: string) {
         const comments = await this.thread(versionId, "band");
-        return comments.map(comment => ({ _id: String(comment._id), ...present(comment, comment.userId) }));
+        return comments.map(({ comment, author }) => presentPrivate(comment, author));
     }
 
     async getCommentById(commentId: string) {
@@ -53,7 +67,7 @@ export class CommentService {
     async createComment(versionId: string, userId: string, text: string) {
         const author = await UserModel.findById(userId).select(authorFields);
         const comment = await CommentModel.create({ versionId, userId, text: text.trim() });
-        return { _id: String(comment._id), ...present(comment, author) };
+        return presentPrivate(comment.toObject(), author);
     }
 }
 

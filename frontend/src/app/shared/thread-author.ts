@@ -97,7 +97,7 @@ export class ThreadAuthor {
       next: profile => this.profile.set(profile),
       error: (error: HttpErrorResponse) => {
         this.error.set(true);
-        if (error.status === 403) this.denied.emit(error);
+        if ([401, 403, 404, 409].includes(error.status)) this.denied.emit(error);
       },
     });
   }

@@ -21,7 +21,11 @@ export class CommentList {
   readonly scope = computed(() => this.commentService.threadUrl(this.demoId(), this.versionNumber()));
   loading = signal(true);
 
-  accessDenied() {
+  authorAccessFailed(status: number) {
+    if (status === 401 || status === 403) this.accessDenied();
+  }
+
+  private accessDenied() {
     this.comments.set([]);
     this.errorMessage.set('Band comments unavailable.');
     this.denied.emit();

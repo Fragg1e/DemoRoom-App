@@ -499,7 +499,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             }
             const post = () => request(app).post(url).set(guest).send({ text: " Great chorus " });
             const created = await post().expect(201);
-            expect(created.body).toEqual({ id: expect.any(String), createdAt: expect.any(String), author: { id: otherUserId, username: "Guest 0", hasPhoto: false }, text: "Great chorus" });
+            expect(created.body).toEqual({ id: expect.any(String), createdAt: expect.any(String), authorName: "Guest 0", author: { id: otherUserId, username: "Guest 0", hasPhoto: false }, text: "Great chorus" });
             await request(app).get(url).set(owner).expect(200, [created.body]);
             expect((await service.getCommentsByVersionId(versionId)).map(c => c.text)).toEqual(["legacy", "private"]);
             const second = await DemoVersionModel.create({ ...version, versionNumber: 2 });

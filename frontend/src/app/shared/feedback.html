@@ -17,7 +17,7 @@
   }
   @for (note of notes(); track note.id) {
     <article>
-      <app-thread-author [author]="note.author ?? null" [scope]="threadUrl()" (denied)="checkAccess($event)" />
+      <app-thread-author [author]="note.author ?? null" [scope]="threadUrl()" (denied)="authorAccessFailed($event)" />
       <time class="muted">{{ note.createdAt | date:'medium' }}</time>
       <p>{{ note.text }}</p>
     </article>

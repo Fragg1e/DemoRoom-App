@@ -89,6 +89,15 @@ describe.skipIf(!uri)("Author identities in comment threads", () => {
         const other = audience === "band" ? member.user : guest.user;
         expect(posted.body.author).toEqual({ id: other.id, username: "Sam Lee", hasPhoto: false });
         const response = await api.get(path).set(auth).expect(200);
+        if (audience === "band") {
+            expect(posted.body).toMatchObject({ versionId: version.id, userId: other.id,
+                updatedAt: expect.any(String), __v: 0 });
+            expect(response.body[0]).toMatchObject({ versionId: version.id, userId: owner.user.id });
+        } else {
+            expect(posted.body.authorName).toBe("Sam Lee");
+            expect(response.body[1]).toMatchObject({ authorName: "Unavailable author", author: null });
+            expect(response.body.every((note: object) => !("userId" in note) && !("versionId" in note))).toBe(true);
+        }
         expect(response.body.map(({ text, author }: { text: string; author: unknown }) => ({ text, author }))).toEqual([
             { text: "Older comment", author }, { text: "Orphan comment", author: null }, { text: "Other author", author: posted.body.author }
         ]);

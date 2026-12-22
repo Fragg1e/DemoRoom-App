@@ -48,6 +48,21 @@ describe('Listener feedback', () => {
     expect(host.querySelector('#audience')?.textContent).toContain('profile picture');
   });
 
+  it.each([200, 404])('rechecks shared access on a missing photo and handles link status %s', status => {
+    fixture.componentInstance.load();
+    http.expectOne(thread).flush([
+      { id: 'one', author: { id: 'author-one', username: 'Sam Lee', hasPhoto: true }, text: 'First note' },
+    ]);
+    fixture.detectChanges();
+    http.expectOne(thread + '/authors/author-one/photo').flush(null, { status: 404, statusText: 'Not Found' });
+    const check = http.expectOne(api);
+    if (status === 404) check.flush(null, { status: 404, statusText: 'Not Found' });
+    else check.flush({ title: 'Current mix', versionNumber: 1 });
+    fixture.detectChanges();
+    expect(host.querySelector('article')?.textContent.includes('SL') ?? false).toBe(status === 200);
+    expect(!!host.querySelector('textarea')).toBe(status === 200);
+  });
+
   it('uses server totals and preserves the selected reaction on failure', () => {
     const like = button('Like');
     like.click();

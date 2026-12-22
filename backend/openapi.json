@@ -1802,7 +1802,10 @@
             },
             "headers": {
               "Content-Disposition": {
-                "schema": { "type": "string", "example": "attachment; filename=demo-v1.mp3" }
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=demo-v1.mp3"
+                }
               },
               "Cache-Control": {
                 "description": "Audio responses are private and must not be stored.",
@@ -1832,7 +1835,10 @@
                 }
               },
               "Content-Disposition": {
-                "schema": { "type": "string", "example": "attachment; filename=demo-v1.mp3" }
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=demo-v1.mp3"
+                }
               },
               "Cache-Control": {
                 "description": "Audio responses are private and must not be stored.",
@@ -3206,6 +3212,489 @@
           }
         }
       }
+    },
+    "/api/demos/{id}/versions/{versionId}/comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      }
+    },
+    "/api/users/profile/photo": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get your profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Profile picture unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Upload or replace your profile picture",
+        "description": "Accepts JPEG, PNG or WebP up to 8 MB and 16 megapixels. The API stores only the square, metadata-free JPEG.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "photo"
+                ],
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Profile picture saved"
+          },
+          "400": {
+            "description": "Invalid image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "413": {
+            "description": "Image exceeds upload size limit"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Remove your profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Profile picture removed"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3571,19 +4060,29 @@
           "userId": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
-            "example": "6acae2f4e205dac0284f8c68"
+            "example": "6acae2f4e205dac0284f8c68",
+            "description": "Stored author account ID. Legacy records without an account ID can omit this field."
           },
           "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 5000
+          },
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthor"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "band"
+            ]
           }
         },
         "required": [
           "_id",
           "versionId",
-          "userId",
-          "text"
+          "text",
+          "author"
         ]
       },
       "CommentInput": {
@@ -3750,14 +4249,16 @@
           "id",
           "authorName",
           "text",
-          "createdAt"
+          "createdAt",
+          "author"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
           "authorName": {
-            "type": "string"
+            "type": "string",
+            "description": "Current username, or Unavailable author if the account cannot be resolved."
           },
           "text": {
             "type": "string"
@@ -3765,6 +4266,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthor"
           }
         }
       },
@@ -3812,6 +4316,86 @@
               "mindBlown",
               null
             ]
+          }
+        }
+      },
+      "CommentAuthor": {
+        "type": "object",
+        "nullable": true,
+        "description": "The current account identity. Null means the author is unavailable.",
+        "required": [
+          "id",
+          "username",
+          "hasPhoto"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "username": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "Whether the account currently has a profile picture."
+          }
+        }
+      },
+      "CommentAuthorProfile": {
+        "type": "object",
+        "description": "The commenter’s identity and any musician details visible to this viewer under band sharing settings.",
+        "required": [
+          "id",
+          "username",
+          "hasPhoto"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "username": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "Whether the account currently has a profile picture."
+          },
+          "bio": {
+            "type": "string"
+          },
+          "instruments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "_id",
+                "name",
+                "instruments"
+              ],
+              "properties": {
+                "_id": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "instruments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         }
       }

@@ -44,7 +44,7 @@ export class PhotoAvatar {
           this.image.set(objectUrl);
         },
         error: (error: HttpErrorResponse) => {
-          if (error.status === 403) this.denied.emit(error);
+          if ([401, 403, 404, 409].includes(error.status)) this.denied.emit(error);
         },
       });
       cleanup(() => {

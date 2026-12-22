@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import type { ThreadIdentity } from '../models/comment';
 import { ThreadAuthor } from './thread-author';
 
@@ -51,6 +51,7 @@ export class Feedback {
   private readonly http = inject(HttpClient);
   private song = new Subscription();
   private thread = new Subscription();
+  private recheckingAuthor = false;
 
   constructor() {
     effect(cleanup => {
@@ -135,7 +136,31 @@ export class Feedback {
     }
   }
 
-  checkAccess(error: HttpErrorResponse) {
+  authorAccessFailed(error: HttpErrorResponse) {
+    if (error.status === 401 || error.status === 403) {
+      this.checkAccess(error);
+      return;
+    }
+    if (this.history() || this.recheckingAuthor || this.blocked()) return;
+    if (error.status === 409) {
+      this.stale.emit();
+      return;
+    }
+    if (error.status !== 404) return;
+
+    // A missing author or picture can look like a revoked link. Check the link itself.
+    this.recheckingAuthor = true;
+    this.song.add(this.http.get<{ versionNumber: number }>(this.api()).pipe(
+      finalize(() => { this.recheckingAuthor = false; }),
+    ).subscribe({
+      next: mix => {
+        if (mix.versionNumber !== this.version()) this.stale.emit();
+      },
+      error: accessError => this.checkAccess(accessError),
+    }));
+  }
+
+  private checkAccess(error: HttpErrorResponse) {
     if (![401, 403, 404].includes(error.status)) return;
     this.song.unsubscribe();
     this.thread.unsubscribe();
