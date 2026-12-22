@@ -47,7 +47,7 @@
 - [x] Task 9n — Show clickable usernames and profile pictures beside private and shared comments. b10ec54 and 8f2940f. Both reviews, 93 backend and 114 frontend tests, both builds and Chromium author/photo checks passed.
 - [x] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments. 16a2ffe, 656c1d2 and 04d8c0f. Both reviews, 106 backend and 118 frontend tests, both builds and two-account desktop/mobile-width Chromium smoke passed.
 - [x] Task 10 — Package the single-host deploy and run local restart smoke checks. b684d0a and d769309. Both reviews, 106 backend and 122 frontend tests, both builds, Docker image build, graceful restart and two-copy backfill passed with generated audio.
-- [ ] Review the full branch, run both suites and builds, and record pilot verification.
+- [x] Review the full branch, run both suites and builds, and record pilot verification. Follow-ups 479a7db, 25af7d5, 8998468 and b44c6c9 passed final review. Final verification passed 112 backend tests, 123 frontend tests, both builds, the Docker graceful restart and backfill smoke, and automated Chromium sample checks.
 
 Mark each task complete after implementation, spec review and code-quality review. Record the commit and verification notes as work proceeds. Run the human pilot with consenting listeners and sample recordings when a reachable environment is available. Hosting and any paid services require separate approval.
 
@@ -61,7 +61,10 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 
 ### Implementation checkpoint
 
-Implementation through Task 10 is complete. Full branch review follows. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Implementation through Task 10 and the final branch review are complete. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+
+- [ ] Run the physical iOS Safari and Android Chrome menu checks and the human pilot with consenting listeners and sample audio.
+- [ ] Decide what happens to active links created by a member who leaves or is removed. Existing creator-only revocation is behind the member guard, which can leave an active link without a revocation owner.
 
 ## Review Focus
 
@@ -605,7 +608,7 @@ assert.equal(afterRestart.versionNumber,2)
 - [x] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
 - [x] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
 - [x] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Verify membership removal and the favourite fallback after deployment.
-- [x] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
+- [x] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Complete the separately tracked physical-device and human pilot checks before real recordings.
 - [x] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
 - [x] Commit in Root.
 
