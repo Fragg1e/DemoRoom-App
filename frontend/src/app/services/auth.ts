@@ -1,7 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Account } from '../models/account';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { tap } from 'rxjs';
+import { shareState } from '../guards/share-state';
 
 
 export interface MusicianProfile {
@@ -13,6 +15,7 @@ export interface MusicianProfile {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
     private http = inject(HttpClient);
+    private router = inject(Router, { optional: true });
     private baseUrl = '/api/users';
 
     private accessToken = signal<string | null>(null);
@@ -66,7 +69,7 @@ export class AuthService {
     private scheduleExpiry(expiresAt: number) {
         const remaining = expiresAt - Date.now();
         if (remaining <= 0) {
-            this.logout();
+            this.expire();
             return;
         }
         this.expiryTimer = setTimeout(() => this.scheduleExpiry(expiresAt), Math.min(remaining, 2_147_483_647));
@@ -90,6 +93,13 @@ export class AuthService {
 
     removePhoto() {
         return this.http.delete<void>(this.photoUrl);
+    }
+
+    expire() {
+        this.logout();
+        if (this.router && this.router.url !== '/login') {
+            void this.router.navigate(['/login'], { state: shareState(this.router.url) });
+        }
     }
 
     logout() {

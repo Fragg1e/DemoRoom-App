@@ -2,7 +2,7 @@ import { Player } from './player';
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { shareState } from './guards/auth.guard';
+import { shareState } from './guards/share-state';
 import { AuthService } from './services/auth';
 
 @Component({
