@@ -46,9 +46,6 @@ describe('Shared link sign-in', () => {
     expect(router.url).toBe('/register');
     (harness.routeDebugElement!.componentInstance as Register).submit();
     http.expectOne(r => /users\/register/.test(r.url)).flush({});
-    await harness.fixture.whenStable();
-    expect(router.url).toBe('/login');
-    (harness.routeDebugElement!.componentInstance as Login).submit();
     http.expectOne(r => /users\/login/.test(r.url)).flush({token: 'jwt', user: {id: 'me'}});
     await harness.fixture.whenStable();
     expect(router.url).toBe(path);

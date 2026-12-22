@@ -3,6 +3,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
 import { readShareState } from '../guards/auth.guard';
 import { AuthService } from '../services/auth';
 
@@ -95,15 +96,25 @@ export class Register {
     this.submitting.set(true);
     this.errorMessage.set('');
 
-    this.auth.register(this.username.trim(), this.email.trim(), this.password).subscribe({
+    const email = this.email.trim();
+    const password = this.password;
+    let accountCreated = false;
+    this.auth.register(this.username.trim(), email, password).pipe(
+      switchMap(() => {
+        accountCreated = true;
+        return this.auth.login(email, password);
+      }),
+    ).subscribe({
       next: () => {
         this.submitting.set(false);
-        void this.router.navigateByUrl('/login', { state: this.shareState });
+        void this.router.navigateByUrl(this.shareState.returnTo ?? '/');
       },
       error: (error) => {
         this.submitting.set(false);
 
-        if (error.status === 409) {
+        if (accountCreated) {
+          this.errorMessage.set('Your account was created. Log in to continue.');
+        } else if (error.status === 409) {
           this.errorMessage.set('An account already uses that email. Try logging in.');
         } else if (error.status === 400) {
           const passwordIssue = error.error?.errors?.find?.(
