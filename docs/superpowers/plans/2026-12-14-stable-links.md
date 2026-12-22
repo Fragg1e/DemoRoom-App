@@ -40,7 +40,7 @@
 - [x] Task 9g — Style **Room** in the DemoRoom wordmark with the existing orange accent. Keep **Demo** in the standard text colour and preserve the accessible name DemoRoom. Verify contrast in both themes on desktop and mobile. 8ee1d88. Both reviews, 81 frontend tests, build and computed styles at 390 and 1366 px passed.
 - [x] Task 9h — Add an optional bio and instrument selection to Account. 9927cb5 and 104d64f. Both reviews, 76 backend and 83 frontend tests, builds and keyboard, mobile, custom instrument and re-login checks passed.
 - [x] Task 9i — Choose instruments on joining and show band lineups with clickable member profiles. e76593a, 0d88c6e, b34f54c and fae6cec. Both reviews, 77 backend and 85 frontend tests and builds passed. Verified two bands, three accounts, opt-ins, keyboard navigation, acceptance and removal.
-- [ ] Task 9j — Create and save private single, EP and album drafts.
+- [x] Task 9j — Create and save private single, EP and album drafts. cd525e9. Both reviews, 78 backend and 86 frontend tests and both builds passed. Browser checks covered all types, editing, empty drafts, read-only access and membership removal.
 - [ ] Task 9k — Arrange tracklists, select mixes and edit cover art.
 - [ ] Task 9l — Preview releases in streaming-service layouts on phone and desktop.
 - [ ] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume — 17 December
+### Resume after Task 9j
 
-Task 9 and account UI approved. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Tasks through 9j are complete. Next is 9k, tracklists and cover art, followed by 9l–9o and 10. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -528,10 +528,10 @@ expect(missingCopy.status).toBe(503)
 
 **Goal** — Start a private release in My demos or a band workspace, save it while incomplete and return to it later.
 
-- [ ] Write failing tests for creating, reopening and editing each release type, empty drafts, workspace isolation and loss of membership.
-- [ ] Add Releases to each workspace. Let the creator set or change the release type, title, artist credit and optional release date. Save drafts without requiring finished tracks or artwork.
-- [ ] Restrict reading to current workspace members and editing to the release creator while still a member. Enforce access on the server. Keep drafts separate from demo sharing links.
-- [ ] Run both suites and builds, commit and complete both reviews.
+- [x] Write failing tests for creating, reopening and editing each release type, empty drafts, workspace isolation and loss of membership.
+- [x] Add Releases to each workspace. Let the creator set or change the release type, title, artist credit and optional release date. Save drafts without requiring finished tracks or artwork.
+- [x] Restrict reading to current workspace members and editing to the release creator while still a member. Enforce access on the server. Keep drafts separate from demo sharing links.
+- [x] Run both suites and builds, commit and complete both reviews.
 
 ### Task 9k · Arrange tracks and edit cover art
 
