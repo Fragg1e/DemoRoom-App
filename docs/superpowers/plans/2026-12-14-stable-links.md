@@ -46,7 +46,7 @@
 - [x] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks. 740b0f4 and c4e4b65. Both reviews, 89 backend and 109 frontend tests, both builds and Chromium simulated touch and keyboard checks passed. Physical device verification is open below.
 - [x] Task 9n — Show clickable usernames and profile pictures beside private and shared comments. b10ec54 and 8f2940f. Both reviews, 93 backend and 114 frontend tests, both builds and Chromium author/photo checks passed.
 - [x] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments. 16a2ffe, 656c1d2 and 04d8c0f. Both reviews, 106 backend and 118 frontend tests, both builds and two-account desktop/mobile-width Chromium smoke passed.
-- [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
+- [x] Task 10 — Package the single-host deploy and run local restart smoke checks. b684d0a and d769309. Both reviews, 106 backend and 122 frontend tests, both builds, Docker image build, graceful restart and two-copy backfill passed with generated audio.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
 
 Mark each task complete after implementation, spec review and code-quality review. Record the commit and verification notes as work proceeds. Run the human pilot with consenting listeners and sample recordings when a reachable environment is available. Hosting and any paid services require separate approval.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume after Task 9o
+### Implementation checkpoint
 
-Implementation through 9o is complete. Next is Task 10 and the full branch review. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Implementation through Task 10 is complete. Full branch review follows. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -593,7 +593,7 @@ expect(missingCopy.status).toBe(503)
 
 **Produces** — Single image with Angular SPA fallback excluding /api and the existing Express API
 
-- [ ] Add these smoke checks to the local deployment script. Use generated sample recordings and disposable accounts. Each line gives the core assertion.
+- [x] Add these smoke checks to the local deployment script. Use generated sample recordings and disposable accounts. Each line gives the core assertion.
 
 ```ts
 // node smoke script, using node:assert/strict
@@ -602,12 +602,12 @@ assert.equal(unknownApi.status,404)
 assert.equal(afterRestart.versionNumber,2)
 ```
 
-- [ ] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
-- [ ] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
-- [ ] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Verify membership removal and the favourite fallback after deployment.
-- [ ] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
-- [ ] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
-- [ ] Commit in Root.
+- [x] Run `node scripts/smoke.mjs` and confirm failure on package a persistent single-host deployment.
+- [x] Create frontend/proxy.conf.json and wire it into angular.json. Use relative /api paths and a local Angular proxy to port 3000. Update interceptor and service URL fixtures together. Serve built browser files from Express. Keep /api failures out of the SPA fallback.
+- [x] Install FFmpeg in the runtime image. Mount private persistent storage for listening-copies alongside uploads, exclude both directories from image builds and verify backfill before cutover. Build both lockfiles in separate stages. Exclude secrets, uploads and node_modules. Run from /app/backend with /app/backend/uploads mounted. Document proxy limits above 50 MiB, HTTPS, log redaction, backup and restore. Verify the bundled recordings are appropriate for the deployment. Real recordings belong on the private volume. Verify membership removal and the favourite fallback after deployment.
+- [x] Run docker build -t demoroom . and node scripts/smoke.mjs against staging using sample data. Restart the container between v2 upload and reread. Verify the pilot checklist before real recordings.
+- [x] Run `node scripts/smoke.mjs` and `docker build -t demoroom .`. Expect zero failures and a successful build.
+- [x] Commit in Root.
 
 ```sh
 git add frontend/proxy.conf.json frontend/src/app/services/*.spec.ts frontend/src/app/demos/*/*.spec.ts Dockerfile .dockerignore docs/hosting.md scripts/smoke.mjs backend/src/app.ts backend/src/server.ts frontend/angular.json frontend/src/app/services/api-credentials.ts frontend/src/app/services/auth.ts frontend/src/app/services/demo.ts frontend/src/app/services/version.ts frontend/src/app/services/comment.ts frontend/src/app/services/band.ts frontend/src/app/services/api-credentials.spec.ts
