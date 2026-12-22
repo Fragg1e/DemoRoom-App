@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Account } from '../models/account';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { tap } from 'rxjs';
 
 
@@ -17,6 +17,7 @@ export class AuthService {
 
     private accessToken = signal<string | null>(null);
     private account = signal<Account | null>(null);
+    private expiryTimer?: ReturnType<typeof setTimeout>;
 
     readonly currentUser = this.account.asReadonly();
     readonly token = this.accessToken.asReadonly();
@@ -24,6 +25,10 @@ export class AuthService {
     readonly isAuthenticated = computed(
         () => this.token() !== null
     );
+
+    constructor() {
+        inject(DestroyRef).onDestroy(() => clearTimeout(this.expiryTimer));
+    }
 
     register(username: string, email: string, password: string) {
         return this.http.post<Account>(
@@ -40,8 +45,31 @@ export class AuthService {
             tap(response => {
                 this.accessToken.set(response.token);
                 this.account.set(response.user);
+                clearTimeout(this.expiryTimer);
+                const expiresAt = this.expiryTime(response.token);
+                if (expiresAt !== undefined) this.scheduleExpiry(expiresAt);
             })
         );
+    }
+
+    private expiryTime(token: string): number | undefined {
+        try {
+            const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const { exp } = JSON.parse(atob(payload));
+            if (typeof exp === 'number' && Number.isFinite(exp * 1000)) return exp * 1000;
+        } catch {
+            // The server still enforces the session deadline on each request.
+        }
+        return undefined;
+    }
+
+    private scheduleExpiry(expiresAt: number) {
+        const remaining = expiresAt - Date.now();
+        if (remaining <= 0) {
+            this.logout();
+            return;
+        }
+        this.expiryTimer = setTimeout(() => this.scheduleExpiry(expiresAt), Math.min(remaining, 2_147_483_647));
     }
 
     profile() {
@@ -65,6 +93,8 @@ export class AuthService {
     }
 
     logout() {
+        clearTimeout(this.expiryTimer);
+        this.expiryTimer = undefined;
         this.accessToken.set(null);
         this.account.set(null);
     }
