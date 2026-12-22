@@ -239,4 +239,3 @@ export class ActionMenu implements AfterViewInit {
     this.origin = undefined;
   }
 }
-

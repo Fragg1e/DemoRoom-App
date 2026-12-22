@@ -5,4 +5,3 @@ export interface Band {
     ownerId: string;
     memberIds: string[];
 }
-
