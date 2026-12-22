@@ -44,7 +44,7 @@
 - [x] Task 9k — Arrange tracklists, select mixes and edit cover art. 68524eb and 578751b. Both reviews, 86 backend and 90 frontend tests, both builds and the sample browser pilot passed. Restart recovered the same draft and cover bytes.
 - [x] Task 9l — Preview releases in streaming-service layouts on phone and desktop. 525394f, f4793d2 and 7cef1fb. Both reviews, 89 backend and 94 frontend tests, both builds and Chromium sample release checks at 390 and 1366 px passed.
 - [x] Task 9m — Add right-click and long-press menus to bands, demos, versions, members, releases and tracks. 740b0f4 and c4e4b65. Both reviews, 89 backend and 109 frontend tests, both builds and Chromium simulated touch and keyboard checks passed. Physical device verification is open below.
-- [ ] Task 9n — Show clickable usernames and profile pictures beside private and shared comments.
+- [x] Task 9n — Show clickable usernames and profile pictures beside private and shared comments. b10ec54 and 8f2940f. Both reviews, 93 backend and 114 frontend tests, both builds and Chromium author/photo checks passed.
 - [ ] Task 9o — Right-click or long-press to react with emojis, reply, or edit and delete your own comments.
 - [ ] Task 10 — Package the single-host deploy and run local restart smoke checks.
 - [ ] Review the full branch, run both suites and builds, and record pilot verification.
@@ -59,9 +59,9 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 - [x] Account and band UI. Show identity, account ID, sign-out, band memberships, invites, create, leave, member management, favourite selection and band navigation. Open the favourite on the homepage with a personal fallback. Keep a direct route to personal demos and scope demo lists and uploads to the selected workspace.
 - [x] Polish the responsive visual design across the library, account, bands, authentication, player and forms. Verify desktop and phone layouts with sample data. 08f07d5. Both reviews, 45 frontend tests, production build and light/dark walkthroughs at 390 and 1366 px passed.
 
-### Resume after Task 9m
+### Resume after Task 9n
 
-Implementation through 9m is complete. Next is 9n, comment author profiles, followed by 9o and 10. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
+Implementation through 9n is complete. Next is 9o, comment actions, followed by 10. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
 ## Review Focus
 
@@ -562,13 +562,13 @@ expect(missingCopy.status).toBe(503)
 
 ### Task 9n · Identify comment authors with usernames and profile pictures
 
-- [ ] Write failing tests for multiple authors, duplicate usernames, missing photos, older comments and revoked access in both private band discussions and listener threads.
-- [ ] Let users upload, change or remove their profile picture in Account. Validate and resize images, strip metadata and store them privately. Explain that people who can read their comments can see their username and picture.
-- [ ] Show a small avatar alongside the username on every comment, including earlier versions in the library. Use initials when a photo is missing or fails to load. Preserve comments whose author can no longer be resolved with a neutral avatar and an unavailable-author label.
-- [ ] Make the avatar (including fallback initials) and username a single accessible link to the author’s musician profile in both private and listener threads. Use the account ID to distinguish identical usernames. Leave unavailable authors unlinked.
-- [ ] Apply Task 9i visibility rules on the server. A listener with comment access alone sees only the author’s username and avatar. Test photo and name clicks, keyboard navigation, duplicate names, privacy and returning to the same comment without interrupting playback.
-- [ ] Resolve authors by stored account ID on the server. Respect thread access when serving photos and keep private account fields out of responses. Update the listener composer notice to mention profile pictures.
-- [ ] Verify desktop and mobile layouts with two accounts, photo changes and fallback avatars. Run both suites and builds, commit and complete both reviews.
+- [x] Write failing tests for multiple authors, duplicate usernames, missing photos, older comments and revoked access in both private band discussions and listener threads.
+- [x] Let users upload, change or remove their profile picture in Account. Validate and resize images, strip metadata and store them privately. Explain that people who can read their comments can see their username and picture.
+- [x] Show a small avatar alongside the username on every comment, including earlier versions in the library. Use initials when a photo is missing or fails to load. Preserve comments whose author can no longer be resolved with a neutral avatar and an unavailable-author label.
+- [x] Make the avatar (including fallback initials) and username a single accessible link to the author’s musician profile in both private and listener threads. Use the account ID to distinguish identical usernames. Leave unavailable authors unlinked.
+- [x] Apply Task 9i visibility rules on the server. A listener with comment access alone sees only the author’s username and avatar. Test photo and name clicks, keyboard navigation, duplicate names, privacy and returning to the same comment without interrupting playback.
+- [x] Resolve authors by stored account ID on the server. Respect thread access when serving photos and keep private account fields out of responses. Update the listener composer notice to mention profile pictures.
+- [x] Verify desktop and mobile layouts with two accounts, photo changes and fallback avatars. Run both suites and builds, commit and complete both reviews.
 
 ### Task 9o · React to comments, reply and manage your own posts
 
