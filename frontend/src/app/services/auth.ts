@@ -7,6 +7,7 @@ import { tap } from 'rxjs';
 export interface MusicianProfile {
     bio: string;
     instruments: string[];
+    hasPhoto?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -49,6 +50,18 @@ export class AuthService {
 
     saveProfile(profile: MusicianProfile) {
         return this.http.put<MusicianProfile>(this.baseUrl + '/profile', profile);
+    }
+
+    readonly photoUrl = this.baseUrl + '/profile/photo';
+
+    savePhoto(file: File) {
+        const form = new FormData();
+        form.set('photo', file);
+        return this.http.put<void>(this.photoUrl, form);
+    }
+
+    removePhoto() {
+        return this.http.delete<void>(this.photoUrl);
     }
 
     logout() {

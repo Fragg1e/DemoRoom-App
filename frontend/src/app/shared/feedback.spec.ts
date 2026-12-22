@@ -26,6 +26,28 @@ describe('Listener feedback', () => {
   });
   afterEach(() => http.verify());
 
+  it('renders duplicate names as distinct author links and shows a fallback for unresolved authors', () => {
+    fixture.componentInstance.load();
+    http.expectOne(thread).flush([
+      { id: 'one', author: { id: 'author-one', username: 'Sam Lee', hasPhoto: true }, text: 'First note' },
+      { id: 'two', author: { id: 'author-two', username: 'Sam Lee', hasPhoto: false }, text: 'Second note' },
+      { id: 'three', author: null, text: 'Old note' },
+    ]);
+    fixture.detectChanges();
+    http.expectOne(thread + '/authors/author-one/photo').flush(new Blob(['example'], { type: 'image/jpeg' }));
+    fixture.detectChanges();
+    const [first, second, third] = Array.from(host.querySelectorAll('article'));
+    const photo = first.querySelector('a img')!;
+    expect(photo).toBeTruthy();
+    photo.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(first.querySelector('a')?.textContent).toContain('SL');
+    expect(second.querySelector('a')?.textContent).toContain('SL');
+    expect(third.querySelector('a')).toBeNull();
+    expect(third.textContent).toContain('Unavailable author');
+    expect(host.querySelector('#audience')?.textContent).toContain('profile picture');
+  });
+
   it('uses server totals and preserves the selected reaction on failure', () => {
     const like = button('Like');
     like.click();

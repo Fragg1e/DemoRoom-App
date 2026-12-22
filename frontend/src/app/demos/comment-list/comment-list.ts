@@ -1,10 +1,12 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import type { DemoComment } from '../../models/comment';
 import { CommentService } from '../../services/comment';
+import { ThreadAuthor } from '../../shared/thread-author';
 
 @Component({
   selector: 'app-comment-list',
+  imports: [ThreadAuthor],
   styleUrl: './comment-list.css',
   templateUrl: './comment-list.html',
 })
@@ -16,7 +18,14 @@ export class CommentList {
   demoId = input.required<string>();
   versionNumber = input.required<number>();
   comments = signal<DemoComment[]>([]);
+  readonly scope = computed(() => this.commentService.threadUrl(this.demoId(), this.versionNumber()));
   loading = signal(true);
+
+  accessDenied() {
+    this.comments.set([]);
+    this.errorMessage.set('Band comments unavailable.');
+    this.denied.emit();
+  }
   errorMessage = signal<string | null>(null);
 
   posting = signal(false);
@@ -43,7 +52,7 @@ export class CommentList {
         this.posting.set(false);
       },
       error: error => {
-        if (error.status === 403) this.denied.emit();
+        if (error.status === 403) this.accessDenied();
         this.postError.set('Could not post comment. Please try again.');
         this.posting.set(false);
       },
@@ -60,7 +69,7 @@ export class CommentList {
         this.loading.set(false);
       },
       error: error => {
-        if (error.status === 403) this.denied.emit();
+        if (error.status === 403) this.accessDenied();
         this.errorMessage.set('Error fetching comments.');
         this.loading.set(false);
       },

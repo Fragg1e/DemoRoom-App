@@ -17,7 +17,7 @@
   }
   @for (note of notes(); track note.id) {
     <article>
-      <strong>{{ note.authorName }}</strong>
+      <app-thread-author [author]="note.author ?? null" [scope]="threadUrl()" (denied)="checkAccess($event)" />
       <time class="muted">{{ note.createdAt | date:'medium' }}</time>
       <p>{{ note.text }}</p>
     </article>
@@ -29,7 +29,7 @@
     @else { <p role="alert">Couldn’t load comments. <button (click)="load()">Retry</button></p> }
   }
   @if (!history()) {
-    <p class="muted" id="audience">Everyone with approved access can see your name and comment.</p>
+    <p class="muted" id="audience">Everyone with approved access can see your username, profile picture and comment.</p>
     <textarea #area aria-label="Listener comment" aria-describedby="audience" maxlength="5000"
       placeholder="What stood out?" [value]="draft()" (input)="draft.set(area.value)"
       [readOnly]="posting() || conflict() || reuse()"></textarea>

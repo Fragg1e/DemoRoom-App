@@ -1,3 +1,4 @@
+import { libraryAuthor } from "../controllers/comment.js";
 import { listenerHistory } from "../controllers/shared.js";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { versionParamsSchema } from "../models/demoVersionModel.js";
@@ -24,5 +25,8 @@ router.get<{ id: string, versionId: string }>("/:versionId/audio", authenticateJ
 router.get<{ id: string, versionId: string }>("/:versionId/download", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.downloadVersion);
 
 router.get<{ id: string, versionId: string }>("/:versionId/listener-comments", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, listenerHistory);
+
+router.get("/:versionId/listener-comments/authors/:authorId", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), versionController.requireBandMember, libraryAuthor("listeners", false));
+router.get("/:versionId/listener-comments/authors/:authorId/photo", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), versionController.requireBandMember, libraryAuthor("listeners", true));
 
 export default router;

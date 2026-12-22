@@ -27,6 +27,8 @@ export const profileSchema = z.object({
 });
 
 const userSchema = new Schema<IUser>({
+    profilePhoto: { type: Buffer, select: false },
+    hasProfilePhoto: { type: Boolean, select: false },
     bio: { type: String, select: false },
     instruments: { type: [String], default: undefined, select: false },
     favouriteBandId: { type: Schema.Types.ObjectId, ref: "Band", default: null },
@@ -50,6 +52,8 @@ const userSchema = new Schema<IUser>({
 }, { timestamps: true });
 
 export interface IUser {
+    profilePhoto?: Buffer;
+    hasProfilePhoto?: boolean;
     bio?: string;
     instruments?: string[];
     favouriteBandId?: Types.ObjectId | null;

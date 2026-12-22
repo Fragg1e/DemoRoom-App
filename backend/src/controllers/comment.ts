@@ -1,9 +1,29 @@
-import type { Request, Response } from "express";
-import { CommentService } from "../services/commentService.js";
+import type { Request, RequestHandler, Response } from "express";
+import { CommentService, sendThreadAuthor } from "../services/commentService.js";
 import {DemoVersionService} from "../services/demoVersionService.js";
+
+import { DemoModel } from "../models/demoModel.js";
+import { NotFoundError } from "../utils/apperrors.js";
+import { protectIdentity } from "../services/profilePhoto.js";
 
 const commentService = new CommentService();
 const demoVersionService = new DemoVersionService();
+
+export function libraryAuthor(audience: "band" | "listeners", photo: boolean): RequestHandler<{
+    id: string; versionId: string; authorId: string;
+}> {
+    return async (req, res) => {
+        protectIdentity(res);
+        const { id, versionId, authorId } = req.params;
+        const version = await demoVersionService.getVersionById(id, Number(versionId));
+        const demo = version && await DemoModel.findById(id).select("bandId");
+        if (!version || !demo) throw new NotFoundError("Version not found");
+
+        await sendThreadAuthor(res, {
+            versionId: version._id, bandId: demo.bandId, viewerId: req.user!.sub, audience
+        }, authorId, photo);
+    };
+}
 
 export class CommentController { 
     
@@ -19,6 +39,7 @@ export class CommentController {
         const comments = await commentService.getCommentsByVersionId(
             version._id.toString()
         );
+        protectIdentity(res);
         res.status(200).json(comments);
     };
 
@@ -37,6 +58,7 @@ export class CommentController {
         const userId = req.user!.sub;
 
         const comment = await commentService.createComment(version._id.toString(), userId, commentText); //creates the comment
+        protectIdentity(res);
         res.status(201).json(comment);
     }
 }

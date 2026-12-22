@@ -5,7 +5,10 @@
     <p>{{ errorMessage() }}</p>
   } @else {
     @for (comment of comments(); track comment._id) {
-      <p class="comment">{{ comment.text }}</p>
+      <article class="comment">
+        <app-thread-author [author]="comment.author ?? null" [scope]="scope()" (denied)="accessDenied()" />
+        <p>{{ comment.text }}</p>
+      </article>
     } @empty {
       <p>No comments yet.</p>
     }

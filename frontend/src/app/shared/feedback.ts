@@ -2,17 +2,19 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
+import type { ThreadIdentity } from '../models/comment';
+import { ThreadAuthor } from './thread-author';
 
 const choices = [
   ['like', '❤️ Like'], ['fire', '🔥 Fire'], ['applause', '👏 Applause'], ['mindBlown', '🤯 Mind blown'],
 ] as const;
 type Kind = typeof choices[number][0];
 interface Reactions { counts: Record<Kind, number>; mine: Kind | null }
-interface Note { id: string; authorName: string; text: string; createdAt: string }
+interface Note { id: string; author?: ThreadIdentity | null; text: string; createdAt: string }
 
 @Component({
   selector: 'app-feedback',
-  imports: [DatePipe],
+  imports: [DatePipe, ThreadAuthor],
   templateUrl: './feedback.html',
   styles: `
     :host { display: grid; gap: 1rem; min-width: 0 }
@@ -95,13 +97,13 @@ export class Feedback {
     }));
   }
 
-  private url() {
+  threadUrl() {
     return this.api() + '/versions/' + this.version() + (this.history() ? '/listener-comments' : '/comments');
   }
 
   load() {
     this.threadError.set(false);
-    this.thread.add(this.http.get<Note[]>(this.url()).subscribe({
+    this.thread.add(this.http.get<Note[]>(this.threadUrl()).subscribe({
       next: notes => this.notes.set(notes),
       error: error => this.fail(error),
     }));
@@ -112,7 +114,7 @@ export class Feedback {
     if (!text || this.posting() || this.reuse() || this.conflict()) return;
     this.posting.set(true);
     this.threadError.set(false);
-    this.thread.add(this.http.post<Note>(this.url(), { text }).subscribe({
+    this.thread.add(this.http.post<Note>(this.threadUrl(), { text }).subscribe({
       next: note => {
         this.notes.update(notes => [...(notes ?? []), note]);
         this.draft.set('');
@@ -133,7 +135,7 @@ export class Feedback {
     }
   }
 
-  private checkAccess(error: HttpErrorResponse) {
+  checkAccess(error: HttpErrorResponse) {
     if (![401, 403, 404].includes(error.status)) return;
     this.song.unsubscribe();
     this.thread.unsubscribe();

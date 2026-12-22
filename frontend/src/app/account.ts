@@ -1,22 +1,38 @@
-import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { InstrumentPicker } from './instrument-picker';
+import { PhotoAvatar } from './shared/photo-avatar';
 import { MusicianProfile, AuthService } from './services/auth';
 
 @Component({
-  imports: [RouterLink, InstrumentPicker],
+  imports: [RouterLink, InstrumentPicker, PhotoAvatar],
   template: `
     @if (auth.currentUser(); as account) {
       <main class="account-page">
         <h1>Account</h1>
         <section class="card">
           <header>
-            <span aria-hidden="true" class="avatar">{{ account.username.slice(0,1) }}</span>
+            <app-photo-avatar [username]="account.username" [photoUrl]="hasPhoto() ? auth.photoUrl : null"
+              [refresh]="photoRevision()" />
             <div>
               <h2>{{ account.username }}</h2>
               <span class="muted">{{ account.email }}</span>
             </div>
           </header>
+          <section class="picture">
+            <h2>Profile picture</h2>
+            <p class="muted">People who can read your comments can see your username and profile picture.</p>
+            <label>{{ hasPhoto() ? 'Change profile picture' : 'Upload profile picture' }}
+              <input #photo type="file" accept="image/jpeg,image/png,image/webp" [disabled]="savingPhoto() || !profile()" (change)="uploadPhoto(photo)" />
+            </label>
+            @if (hasPhoto()) {
+              <button type="button" class="secondary" [disabled]="savingPhoto()" (click)="removePhoto()">Remove picture</button>
+            }
+            @if (photoError()) { <p role="alert">{{ photoError() }}</p> }
+            @if (photoStatus()) { <p role="status">{{ photoStatus() }}</p> }
+          </section>
           <section class="profile">
             <h2>Musician profile</h2>
             <p class="muted">Your bio and instruments are private by default. Choose whether to share them with bandmates from each band's lineup.</p>
@@ -68,7 +84,8 @@ import { MusicianProfile, AuthService } from './services/auth';
     header, footer { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap }
     header { margin-bottom: 2rem }
     header div { flex: 1 1 10rem; min-width: 0 }
-    .avatar { width: 3.5rem; height: 3.5rem; font-size: 1.5rem }
+    header app-photo-avatar { --photo-avatar-size: 3.5rem; font-size: 1.5rem }
+    .picture { padding-bottom: 1.25rem }
     h2 { margin: 0 0 .25rem }
     input[readonly] { font-family: var(--mono) }
     footer {
@@ -82,7 +99,14 @@ import { MusicianProfile, AuthService } from './services/auth';
 export class AccountPage {
   auth = inject(AuthService);
   private router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
   message = signal('');
+
+  readonly hasPhoto = signal(false);
+  readonly photoRevision = signal(0);
+  readonly savingPhoto = signal(false);
+  readonly photoError = signal('');
+  readonly photoStatus = signal('');
 
   profile = signal<MusicianProfile | null>(null);
   instruments = signal<string[]>([]);
@@ -97,7 +121,10 @@ export class AccountPage {
   load() {
     this.error.set('');
     this.auth.profile().subscribe({
-      next: profile => this.profile.set(profile),
+      next: profile => {
+        this.hasPhoto.set(!!profile.hasPhoto);
+        this.profile.set(profile);
+      },
       error: () => this.error.set('Could not load your profile.'),
     });
   }
@@ -114,6 +141,39 @@ export class AccountPage {
       error: () => {
         this.saving.set(false);
         this.error.set('Could not save your profile. Please try again.');
+      },
+    });
+  }
+
+  uploadPhoto(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.updatePhoto(file);
+  }
+
+  removePhoto() {
+    this.updatePhoto();
+  }
+
+  private updatePhoto(file?: File) {
+    if (this.savingPhoto()) return;
+    this.savingPhoto.set(true);
+    this.photoError.set('');
+    this.photoStatus.set(file ? 'Uploading profile picture…' : 'Removing profile picture…');
+    const request = file ? this.auth.savePhoto(file) : this.auth.removePhoto();
+    request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.hasPhoto.set(!!file);
+        this.photoRevision.update(revision => revision + 1);
+        this.savingPhoto.set(false);
+        this.photoStatus.set(file ? 'Profile picture saved.' : 'Profile picture removed.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.savingPhoto.set(false);
+        this.photoStatus.set('');
+        this.photoError.set(error.status === 413 ? 'Choose an image no larger than 8 MB.' :
+          error.status === 400 ? (error.error?.message ?? 'Choose a JPEG, PNG or WebP.') :
+          'Could not update your picture. Please try again.');
       },
     });
   }

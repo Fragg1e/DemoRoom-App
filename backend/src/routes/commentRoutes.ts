@@ -3,7 +3,7 @@ import { Router } from "express";
 import { versionParamsSchema } from "../models/demoVersionModel.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { demoParamsSchema } from "../models/demoModel.js";
-import { CommentController } from "../controllers/comment.js";
+import { CommentController, libraryAuthor } from "../controllers/comment.js";
 import { VersionController } from "../controllers/version.js";
 import { createCommentSchema } from "../models/commentModel.js";
 
@@ -18,5 +18,8 @@ const router = Router({ mergeParams: true });
 router.post("/", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), requireBandMember, validate(createCommentSchema, "Invalid Comment"), commentController.createComment); //creates a new comment for a specific version of a demo
 
 router.get("/", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), requireBandMember, commentController.getCommentsByVersionId); //gets all comments for a specific version of a demo
+
+router.get("/authors/:authorId", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), requireBandMember, libraryAuthor("band", false));
+router.get("/authors/:authorId/photo", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), requireBandMember, libraryAuthor("band", true));
 
 export default router;

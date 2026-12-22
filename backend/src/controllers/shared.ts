@@ -1,6 +1,6 @@
 import { ReactionModel, type ReactionKind } from "../models/reactionModel.js";
 import mongoose, { type ClientSession } from "mongoose";
-import { CommentService } from "../services/commentService.js";
+import { CommentService, sendThreadAuthor } from "../services/commentService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
 import type { RequestHandler } from "express";
 import { BandModel } from "../models/bandModel.js";
@@ -8,6 +8,8 @@ import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { listeningCopyPath } from "../services/listeningCopy.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
+
+import { protectIdentity } from "../services/profilePhoto.js";
 
 const unavailable = () => new NotFoundError("Link unavailable");
 
@@ -22,7 +24,7 @@ export async function resolveShared(token: string, userId: string, session: Clie
 
     if (demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId)) ||
         await BandModel.exists({ _id: demo.bandId, memberIds: userId }).session(session)) {
-        return { allowed: true as const, demoId: demo._id, title: demo.title, version };
+        return { allowed: true as const, demoId: demo._id, bandId: demo.bandId, title: demo.title, version };
     }
     return { allowed: false as const, pending: demo.pendingIds?.some(id => id.equals(userId)) ?? false };
 }
@@ -100,9 +102,27 @@ export const postSharedComment: CommentRoute = async (req, res) => {
     return res.status(201).json(result.comment);
 };
 
+export function sharedAuthor(photo: boolean): RequestHandler<{
+    token: string; versionNumber: string; authorId: string;
+}> {
+    return async (req, res) => {
+        const viewerId = req.user!.sub;
+        const access = await resolveShared(req.params.token, viewerId);
+        if (!access.allowed) {
+            res.status(403).json({ pending: access.pending });
+            return;
+        }
+        requireCurrent(req.params.versionNumber, access.version.versionNumber);
+        await sendThreadAuthor(res, {
+            versionId: access.version._id, bandId: access.bandId, viewerId, audience: "listeners"
+        }, req.params.authorId, photo);
+    };
+}
+
 export const listenerHistory: RequestHandler<{ id: string; versionId: string }> = async (req, res) => {
     const version = await new DemoVersionService().getVersionById(req.params.id, Number(req.params.versionId));
     if (!version) throw new NotFoundError("Version not found");
+    protectIdentity(res);
     return res.json(await comments.listenerComments(version._id));
 };
 

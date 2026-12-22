@@ -207,7 +207,32 @@ describe('Workspace', () => {
     request('users/profile').flush({ bio: '', instruments: [] });
     expect(page().textContent).toContain('Alice');
     expect(page().textContent).toContain('a@b.c');
-    expect(page().querySelector('input')!.value).toBe('me');
+    expect(page().querySelector<HTMLInputElement>('input[readonly]')!.value).toBe('me');
+  });
+
+  it('uploads and removes a profile picture with a comment visibility notice', async () => {
+    await harness.navigateByUrl('/account');
+    request('users/profile').flush({ bio: '', instruments: [] });
+    harness.detectChanges();
+    expect(page().textContent).toContain('People who can read your comments');
+    const input = page().querySelector<HTMLInputElement>('input[type=file]')!;
+    expect(input).toBeTruthy();
+    Object.defineProperty(input, 'files', { value: [new File(['sample'], 'photo.png')] });
+    input.dispatchEvent(new Event('change'));
+    const upload = request('users/profile/photo');
+    expect(upload.request.method).toBe('PUT');
+    expect(upload.request.body.get('photo').name).toBe('photo.png');
+    upload.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    request('users/profile/photo').flush(new Blob(['photo'], { type: 'image/jpeg' }));
+    harness.detectChanges();
+    expect(page().querySelector('header img')).toBeTruthy();
+    click('Remove picture');
+    const remove = request('users/profile/photo');
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(page().querySelector('header img')).toBeNull();
   });
 
   it('explains per-band profile sharing on Account', async () => {
@@ -363,7 +388,7 @@ describe('Workspace', () => {
       await harness.fixture.whenStable();
       harness.detectChanges();
       expect(writeText).toHaveBeenCalledWith('me');
-      const input = page().querySelector('input')!;
+      const input = page().querySelector<HTMLInputElement>('input[readonly]')!;
       expect(input.selectionStart).toBe(0);
       expect(input.selectionEnd).toBe(input.value.length);
       expect(page().textContent).toContain('Copy the selected ID manually');

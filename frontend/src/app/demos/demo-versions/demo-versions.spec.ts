@@ -84,6 +84,46 @@ describe('DemoVersions', () => {
     expect(details.querySelector('button, textarea')).toBeNull();
   });
 
+  it('opens the exact comment author and preserves the player and focus on return', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    const player = audio()!;
+    const details = root.querySelector<HTMLDetailsElement>('article:last-child details')!;
+    details.open = true;
+    const commentList = root.querySelectorAll('app-comment-list')[1];
+    commentList.querySelector('textarea')!.value = 'First note';
+    commentList.querySelector('button')!.click();
+    const thread = versionsUrl + '/1/comments';
+    http.expectOne(thread).flush({
+      _id: 'one', author: { id: 'author-one', username: 'Sam Lee', hasPhoto: false }, text: 'First note',
+    });
+    fixture.detectChanges();
+    const link = commentList.querySelector('a')!;
+    expect(link).toBeTruthy();
+    const modal = commentList.querySelector('dialog')!;
+    // jsdom has no dialog methods. The browser pilot exercises the native modal.
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => {
+      modal.open = false;
+      modal.dispatchEvent(new Event('close'));
+    };
+    link.focus();
+    link.click();
+    http.expectOne(thread + '/authors/author-one').flush({
+      id: 'author-one', username: 'Sam Lee', hasPhoto: false, bio: 'Musician biography',
+    });
+    fixture.detectChanges();
+    const dialog = commentList.querySelector('dialog[open]')!;
+    expect(dialog.textContent).toContain('Musician biography');
+    expect(audio()).toBe(player);
+    dialog.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(commentList.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(link);
+    expect(audio()).toBe(player);
+  });
+
   it('requests a fresh original each time and handles lost membership', async () => {
     const button = root.querySelector<HTMLButtonElement>('button[aria-label="Download MP3 for version 2"]')!;
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
