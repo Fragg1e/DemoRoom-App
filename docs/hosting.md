@@ -18,7 +18,7 @@ docker run -d --name demoroom --restart unless-stopped --stop-timeout 60 \
   demoroom
 ```
 
-The image runs as the Node user from `/app/backend`. For bind mounts, create both host directories first and give that user (UID/GID 1000 in the image) read and write access. Keep the two mounts outside any web root. The uploads mount also holds profile photos and release cover art. Reuse the same mounts when replacing the container.
+The image runs as the Node user from `/app/backend`. For bind mounts, create both host directories first and give that user (UID/GID 1000 in the image) read and write access. Keep the two mounts outside any web root. MongoDB holds profile photos, release cover sources and the generated cover images. Reuse the same mounts when replacing the container.
 
 On SIGTERM or SIGINT the app stops accepting new connections, waits for active HTTP requests, and disconnects from MongoDB. Docker waits up to the configured stop timeout before forcing termination. For planned restarts, stop new uploads at the proxy and let active uploads finish first. Set the timeout to fit the host's observed drain time. [Docker stop timeout](https://docs.docker.com/reference/cli/docker/container/run/#stop-timeout)
 

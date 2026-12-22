@@ -2,7 +2,8 @@ import mongoose, { type HydratedDocument } from "mongoose";
 import { DemoModel, type IDemo } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
-import { ConflictError, NotFoundError } from "../utils/apperrors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
+import { lockBandMembership } from "./bandManagement.js";
 import { DemoService } from "./demoService.js";
 import { createListeningCopy, removeListeningCopy } from "./listeningCopy.js";
 
@@ -26,11 +27,11 @@ export class DemoVersionService {
 
     async createDemoWithVersion(details: NewDemoDetails, audioPath: string) {
         const demo = new DemoModel({ ...details, key: details.key?.trim() || undefined });
-        return this.publishVersion(demo.id, audioPath, "Initial version", demo);
+        return this.publishVersion(demo.id, audioPath, "Initial version", details.userId, demo);
     }
 
-    async createDemoVersion(demoId: string, audioPath: string, changeNote: string) {
-        const { firstVersion: version } = await this.publishVersion(demoId, audioPath, changeNote);
+    async createDemoVersion(demoId: string, audioPath: string, changeNote: string, actorId: string) {
+        const { firstVersion: version } = await this.publishVersion(demoId, audioPath, changeNote, actorId);
         return version;
     }
 
@@ -38,6 +39,7 @@ export class DemoVersionService {
         demoId: string,
         audioPath: string,
         changeNote: string,
+        actorId: string,
         newDemo?: HydratedDocument<IDemo>
     ) {
         const storedPath = relativeAudioPath(audioPath);
@@ -74,6 +76,11 @@ export class DemoVersionService {
                 // conflict here and retry with a fresh transaction snapshot.
                 demo.currentVersionId = versionId;
                 await demo.save({ session });
+
+                if (!await lockBandMembership(demo.bandId, actorId, session)) {
+                    throw new ForbiddenError("You must be a member of this band");
+                }
+
                 await version.save({ session });
                 commitMayHaveStarted = true;
                 return { demo, firstVersion: version };

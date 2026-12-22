@@ -335,7 +335,8 @@ describe("Version upload", () => {
         expect(services.createDemoVersion).toHaveBeenCalledWith(
             demoId,
             expect.stringMatching(/\.mp3$/),
-            "Added chorus"
+            "Added chorus",
+            userId
         );
     });
 });

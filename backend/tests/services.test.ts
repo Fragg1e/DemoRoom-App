@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { type ClientSession } from "mongoose";
+import { BandModel } from "../src/models/bandModel.js";
 import { DemoModel } from "../src/models/demoModel.js";
 import { DemoVersionModel } from "../src/models/demoVersionModel.js";
 import { CommentModel } from "../src/models/commentModel.js";
@@ -19,6 +20,7 @@ vi.mock("../src/services/listeningCopy.js", () => ({
 }));
 
 const demoId = "507f1f77bcf86cd799439011";
+const actorId = new mongoose.Types.ObjectId().toString();
 const versionId = new mongoose.Types.ObjectId();
 const session = {} as ClientSession;
 const demo = new DemoModel({ _id: demoId });
@@ -33,6 +35,9 @@ beforeEach(() => {
     demo.currentVersionId = null;
     transaction.mockImplementation(callback => callback(session));
     saveDemo.mockResolvedValue(demo);
+    vi.spyOn(BandModel, "updateOne").mockResolvedValue({
+        acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0, upsertedId: null
+    });
     saveVersion.mockResolvedValue(undefined as any);
     findDemo.mockReturnValue({ session: vi.fn().mockResolvedValue(demo) } as any);
     vi.spyOn(DemoVersionModel, "findOne").mockReturnValue({
@@ -54,13 +59,13 @@ describe("Demo services", () => {
 
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(
         "stores a portable path for %s", async (file) => {
-            const version = await demoVersionService.createDemoVersion(demoId, file, "New take");
+            const version = await demoVersionService.createDemoVersion(demoId, file, "New take", actorId);
             expect(version.audioPath).toBe("uploads/take.mp3");
         }
     );
 
     it("creates version 1 and makes it current in the same transaction", async () => {
-        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Initial version");
+        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Initial version", actorId);
 
         expect(version.versionNumber).toBe(1);
         expect(version.demoId.toString()).toBe(demoId);
@@ -77,7 +82,7 @@ describe("Demo services", () => {
         saveVersion.mockRejectedValueOnce(new Error("Write conflict"));
         latestLookup.mockResolvedValueOnce(null).mockResolvedValueOnce({ versionNumber: 1 });
 
-        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus");
+        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId);
 
         expect(version.versionNumber).toBe(2);
         expect(demo.currentVersionId).toBe(version._id);
@@ -89,7 +94,7 @@ describe("Demo services", () => {
         const error = new Error("Save failed");
         saveVersion.mockRejectedValue(error);
 
-        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus"))
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toBe(error);
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
         expect(removeListeningCopy).toHaveBeenCalledOnce();
@@ -97,7 +102,7 @@ describe("Demo services", () => {
 
     it("turns duplicate version numbers into a publication conflict", async () => {
         saveVersion.mockRejectedValue(Object.assign(new Error("Duplicate"), { code: 11000 }));
-        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus"))
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toThrow("Version number already exists");
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
         expect(removeListeningCopy).toHaveBeenCalledOnce();
@@ -106,7 +111,7 @@ describe("Demo services", () => {
     it("never starts publication if transcoding fails", async () => {
         vi.mocked(createListeningCopy).mockRejectedValue(new Error("Transcode failed"));
 
-        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus"))
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toThrow("Transcode failed");
         expect(transaction).not.toHaveBeenCalled();
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
@@ -119,7 +124,7 @@ describe("Demo services", () => {
             throw error;
         });
 
-        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus"))
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toBe(error);
         expect(unlink).not.toHaveBeenCalled();
         expect(removeListeningCopy).not.toHaveBeenCalled();

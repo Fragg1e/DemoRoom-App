@@ -42,7 +42,8 @@ export class VersionController {
         const version = await demoVersionService.createDemoVersion(
             req.params.id,
             req.file.path,
-            result.data.changeNote
+            result.data.changeNote,
+            req.user!.sub
         );
 
         res.status(201).json(version);

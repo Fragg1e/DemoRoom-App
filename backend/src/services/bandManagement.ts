@@ -13,6 +13,17 @@ function requireMatch(result: { matchedCount: number }) {
     if (!result.matchedCount) throw new NotFoundError("Band or invitation unavailable");
 }
 
+// Changing the band document makes a stale transactional membership check conflict with removal.
+export async function lockBandMembership(bandId: string | mongoose.Types.ObjectId, memberId: string,
+    session: mongoose.ClientSession) {
+    const membership = await BandModel.updateOne(
+        { _id: bandId, memberIds: memberId },
+        { $inc: { __v: 1 } },
+        { session, timestamps: false }
+    );
+    return membership.matchedCount > 0;
+}
+
 export async function favourite(userId: string) {
     const user = await UserModel.findById(userId).select("favouriteBandId");
     if (!user) throw new NotFoundError("Account unavailable");
