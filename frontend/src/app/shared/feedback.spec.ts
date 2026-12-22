@@ -245,6 +245,10 @@ describe('Listener feedback', () => {
     http.expectOne({ method: 'DELETE', url: thread + '/one' }).flush(null);
     fixture.detectChanges();
     expect(post.textContent?.trim()).toBe('Deleted comment');
+    const [tombstone] = fixture.componentInstance.notes()!;
+    expect(tombstone.author).toBeNull();
+    expect(tombstone).not.toHaveProperty('editedAt');
+    expect(tombstone).not.toHaveProperty('reactions');
     expect(reply.textContent).toContain('A reply');
   });
 

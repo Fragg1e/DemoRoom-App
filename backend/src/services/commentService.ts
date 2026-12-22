@@ -66,25 +66,27 @@ function reactionGroups(comment: IComment, allowed: Set<string>, viewerId: strin
 }
 
 function present(comment: StoredComment, author: Author | null, scope: CommentScope, allowed = new Set<string>()) {
-    const reactions = reactionGroups(comment, allowed, scope.viewerId);
+    const reactions = comment.deletedAt ? [] : reactionGroups(comment, allowed, scope.viewerId);
+    const identity = comment.deletedAt ? null : author;
     const common = {
         text: comment.deletedAt ? "" : comment.text,
         createdAt: comment.createdAt,
-        author: author ? authorIdentity(author) : null,
+        author: identity ? authorIdentity(identity) : null,
         ...(comment.parentId && { parentId: String(comment.parentId) }),
         ...(comment.deletedAt ? { deleted: true } : comment.editedAt && { editedAt: comment.editedAt }),
         ...(reactions.length && { reactions })
     };
     return scope.audience === "listeners" ?
-        { id: String(comment._id), authorName: author?.username ?? "Unavailable author", ...common } :
-        { _id: String(comment._id), versionId: String(comment.versionId), userId: comment.userId?.toString(),
+        { id: String(comment._id), authorName: identity?.username ?? "Unavailable author", ...common } :
+        { _id: String(comment._id), versionId: String(comment.versionId),
+            ...(!comment.deletedAt && { userId: comment.userId?.toString() }),
             updatedAt: comment.updatedAt, __v: comment.__v, audience: "band", ...common };
 }
 
 export class CommentService {
     async list(scope: CommentScope) {
         const comments = await CommentModel.find(threadFilter(scope)).sort({ createdAt: 1, _id: 1 }).lean();
-        const ids = [...new Set(comments.flatMap(comment => comment.userId ? [String(comment.userId)] : []))];
+        const ids = [...new Set(comments.flatMap(comment => !comment.deletedAt && comment.userId ? [String(comment.userId)] : []))];
         const [users, allowed] = await Promise.all([
             UserModel.find({ _id: { $in: ids } }).select(authorFields).lean(),
             comments.some(comment => comment.reactionUsers?.length) ? currentAudience(scope, null) : new Set<string>()
@@ -137,9 +139,9 @@ export class CommentService {
     async remove(scope: CommentScope, id: string, session: ClientSession) {
         const comment = await this.target(scope, id, session);
         if (!comment.userId?.equals(scope.viewerId)) return false;
-        // Hold the ID for descendants while removing the actual content and all emoji choices.
+        // Keep the comment ID for descendants while erasing the author, text and emoji choices.
         await CommentModel.updateOne({ _id: comment._id }, {
-            $set: { deletedAt: new Date() }, $unset: { text: 1, editedAt: 1, reactionUsers: 1 }
+            $set: { deletedAt: new Date() }, $unset: { userId: 1, text: 1, editedAt: 1, reactionUsers: 1 }
         }, { session });
         return true;
     }
@@ -173,7 +175,7 @@ export class CommentService {
 // Call only after authorizing the corresponding thread.
 export async function sendThreadAuthor(res: Response, scope: CommentScope, authorId: string, photo: boolean) {
     if (!isObjectIdOrHexString(authorId)) throw new NotFoundError("Author unavailable");
-    const filter = threadFilter(scope);
+    const filter = { ...threadFilter(scope), deletedAt: { $exists: false } };
     const isAuthor = await CommentModel.exists({ ...filter, userId: authorId });
     if (!isAuthor && (!await CommentModel.exists({ ...filter, "reactionUsers.userId": authorId }) ||
         !(await currentAudience(scope, null, true)).has(authorId))) throw new NotFoundError("Author unavailable");

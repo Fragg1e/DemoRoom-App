@@ -34,7 +34,9 @@ export function commentId(comment: ThreadComment) {
   return '_id' in comment ? comment._id : comment.id;
 }
 
-export function removeThreadComment<T extends ThreadComment>(comments: T[], id: string): T[] {
+export function removeThreadComment(comments: DemoComment[], id: string): DemoComment[];
+export function removeThreadComment(comments: ListenerComment[], id: string): ListenerComment[];
+export function removeThreadComment(comments: ThreadComment[], id: string): ThreadComment[] {
   const tombstones = new Map(
     comments.filter(comment => comment.deleted || commentId(comment) === id).map(comment => [commentId(comment), comment]),
   );
@@ -51,6 +53,9 @@ export function removeThreadComment<T extends ThreadComment>(comments: T[], id: 
     const key = commentId(comment);
     if (!tombstones.has(key)) return [comment];
     if (!needed.has(key)) return [];
-    return key === id ? [{ ...comment, text: '', reactions: [], deleted: true }] : [comment];
+    if (key !== id) return [comment];
+    const { createdAt, parentId } = comment;
+    const tombstone = { createdAt, parentId, text: '', author: null, deleted: true };
+    return ['_id' in comment ? { _id: key, ...tombstone } : { id: key, ...tombstone }];
   });
 }

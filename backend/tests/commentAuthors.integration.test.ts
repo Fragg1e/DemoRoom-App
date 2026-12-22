@@ -279,4 +279,35 @@ describe.skipIf(!uri)("Author identities in comment threads", () => {
             race.mockRestore();
         }
     });
+    it.each(["band", "listeners"] as const)("redacts a deleted %s comment and removes its identity grants", async audience => {
+        const { owner, member, guest, outsider, band, demo, library, link } = await setup();
+        const author = audience === "band" ? member : guest;
+        const path = audience === "band" ? library + "/comments" : link + "/versions/1/comments";
+        await BandModel.updateOne({ _id: band.id }, { $addToSet: { memberIds: outsider.user.id } });
+        await DemoModel.updateOne({ _id: demo.id }, { $addToSet: { listenerIds: outsider.user.id } });
+        for (const person of [author, outsider]) {
+            await api.put(photo).set(person.auth).attach("photo", await image("red"), "example.png").expect(204);
+        }
+        const original = (await api.post(path).set(author.auth).send({ text: "Original" }).expect(201)).body;
+        const id = original.id ?? original._id;
+        await api.post(path).set(owner.auth).send({ text: "Surviving reply", parentId: id }).expect(201);
+        await api.put(path + "/" + id + "/reactions").set(outsider.auth).send({ emoji: "🔥" }).expect(200);
+        const authorUrl = path + "/authors/" + author.user.id;
+        const reactorUrl = path + "/authors/" + outsider.user.id;
+        for (const url of [authorUrl, reactorUrl]) {
+            await api.get(url).set(owner.auth).expect(200);
+            await api.get(url + "/photo").set(owner.auth).expect(200);
+        }
+        await api.delete(path + "/" + id).set(author.auth).expect(204);
+
+        const response = await api.get(path).set(owner.auth).expect(200);
+        expect(response.body).toMatchObject([{ text: "", author: null, deleted: true }, { parentId: id, text: "Surviving reply" }]);
+        expect(response.body[0]).not.toHaveProperty("userId");
+        expect(response.body[0]).not.toHaveProperty("reactions");
+        if (audience === "listeners") expect(response.body[0].authorName).toBe("Unavailable author");
+        for (const url of [authorUrl, reactorUrl]) {
+            await api.get(url).set(owner.auth).expect(404);
+            await api.get(url + "/photo").set(owner.auth).expect(404);
+        }
+    });
 });
