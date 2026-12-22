@@ -10,8 +10,16 @@ function encodeAudio(args: string[]): Promise<number | undefined> {
         const child = spawn("ffmpeg", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         let durationSeconds: number | undefined;
         let stderr = "";
+        let processError: Error | undefined;
+
+        const stopOnPipeError = (error: Error) => {
+            if (processError) return;
+            processError = error;
+            child.kill();
+        };
 
         const progress = createInterface({ input: child.stdout, crlfDelay: Infinity });
+        progress.on("error", stopOnPipeError);
         progress.on("line", line => {
             // Older FFmpeg reports microseconds under the out_time_ms key.
             const match = /^out_time_(?:us|ms)=(\d+)$/.exec(line);
@@ -19,13 +27,16 @@ function encodeAudio(args: string[]): Promise<number | undefined> {
             const seconds = Number(match[1]) / 1_000_000;
             if (Number.isFinite(seconds) && seconds > 0) durationSeconds = seconds;
         });
+        child.stderr.on("error", stopOnPipeError);
         child.stderr.setEncoding("utf8").on("data", chunk => {
             const remaining = 64 * 1024 - stderr.length;
             if (remaining > 0) stderr += chunk.slice(0, remaining);
         });
-        child.once("error", reject);
+        child.on("error", error => { processError ??= error; });
         child.once("close", (code, signal) => {
-            if (code === 0) {
+            if (processError) {
+                reject(processError);
+            } else if (code === 0) {
                 resolve(durationSeconds);
             } else if (code !== null &&
                 /Invalid data found when processing input|Failed to find two consecutive MPEG audio frames|Error while decoding stream|Header missing/i.test(stderr)) {
