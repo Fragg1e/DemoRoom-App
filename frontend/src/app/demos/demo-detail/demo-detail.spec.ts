@@ -22,9 +22,9 @@ describe('DemoDetail', () => {
     component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/demos/abc').flush({ _id: 'abc', title: 'First take', description: 'Live' });
+    http.expectOne('/api/demos/abc').flush({ _id: 'abc', title: 'First take', description: 'Live' });
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/demos/abc/versions').flush([]);
+    http.expectOne('/api/demos/abc/versions').flush([]);
     await fixture.whenStable();
     http.verify();
   });
@@ -51,7 +51,7 @@ describe('DemoDetail', () => {
     vi.spyOn(component.router, 'navigate').mockResolvedValue(true);
     component.deleteDemo();
     TestBed.inject(HttpTestingController)
-      .expectOne({ method: 'DELETE', url: 'http://localhost:3000/api/demos/abc' })
+      .expectOne({ method: 'DELETE', url: '/api/demos/abc' })
       .flush(null, { status: 204, statusText: 'No Content' });
     expect(component.demo()).toBeNull();
     expect(component.router.navigate).toHaveBeenCalledWith(['/']);

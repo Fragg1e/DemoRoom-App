@@ -1,6 +1,6 @@
 <main>
   <a routerLink="/" class="back-link">← Back to demos</a>
-  <h1>Create a demo</h1>
+  <h1>Upload a demo</h1>
 
   <div class="create-layout">
     <form class="form-panel" [formGroup]="createForm" (ngSubmit)="onSubmit()">
@@ -13,9 +13,9 @@
         <textarea matInput id="demo-description" formControlName="description"></textarea>
       </mat-form-field>
 
-      <label for="bandId">Band</label>
+      <label for="bandId">Workspace</label>
       <select id="bandId" formControlName="bandId">
-        <option value="">Select a band</option>
+        <option value="">Personal workspace</option>
         @for (band of bands(); track band._id) {
           <option [value]="band._id">{{ band.name }}</option>
         }
@@ -28,6 +28,8 @@
       <p role="status">{{ createMessage() }}</p>
     </form>
 
+    <details>
+      <summary>Create a band workspace</summary>
     <form class="form-panel" [formGroup]="bandForm" (ngSubmit)="onCreateBand()">
       <h2>Create a band</h2>
       <mat-form-field appearance="outline">
@@ -42,5 +44,6 @@
       </button>
       <p role="status">{{ bandMessage() }}</p>
     </form>
+    </details>
   </div>
 </main>

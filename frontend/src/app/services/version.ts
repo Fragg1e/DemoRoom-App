@@ -9,7 +9,7 @@ import { inject, Injectable } from '@angular/core';
 export class VersionService {
 
     private http = inject(HttpClient);
-    private baseUrl = 'http://localhost:3000/api/demos';
+    private baseUrl = '/api/demos';
 
 
     getVersion(demoId: string, versionId: string) {
@@ -20,8 +20,10 @@ export class VersionService {
         return this.http.get<Version[]>(`${this.baseUrl}/${demoId}/versions`);
     }
 
-    getAudioUrl(demoId: string, versionNumber: number): string {
-        return `${this.baseUrl}/${demoId}/versions/${versionNumber}/audio`;
+    getAudio(demoId: string, versionNumber: number) {
+        return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/audio`, {
+            responseType: 'blob',
+        });
     }
 
     addVersion(demoId: string, audio: File, changeNote: string) {

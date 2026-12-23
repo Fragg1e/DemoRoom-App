@@ -18,7 +18,7 @@ describe('authInterceptor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('adds the bearer token to API requests', () => {
-    const url = 'http://localhost:3000/api/bands';
+    const url = '/api/bands';
     TestBed.inject(HttpClient).get(url).subscribe();
     const req = TestBed.inject(HttpTestingController).expectOne(url);
     expect(req.request.headers.get('Authorization')).toBe('Bearer test-token');

@@ -40,10 +40,13 @@ const demoVersionSchema = new Schema<IDemoVersion>({
 
 }, { timestamps: true });
 
+demoVersionSchema.index({ demoId: 1, versionNumber: 1 });
+
 export interface IDemoVersion {
     demoId: Types.ObjectId;
     versionNumber: number;
     audioPath: string;
+    createdAt?: Date;
     changeNote: string;
 }
 

@@ -8,9 +8,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const token = auth.token();
-  const apiUrl = 'http://localhost:3000/api/';
+  const apiUrl = '/api/';
 
-  if (!token || !request.url.startsWith(apiUrl) || request.url === apiUrl + 'users/login') {
+  if (!token || !request.url.startsWith(apiUrl) || /^\/api\/users\/(login|logout|session)$/.test(request.url)) {
     return next(request);
   }
 
@@ -22,7 +22,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse && error.status === 401 && auth.token() === token) {
         auth.logout();
-        void router.navigate(['/login']);
+        void router.navigate(['/login'], router.url.startsWith('/s/') ? { queryParams: { returnTo: router.url } } : undefined);
       }
 
       return throwError(() => error);

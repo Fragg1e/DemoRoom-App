@@ -20,3 +20,7 @@ export function relativeAudioPath(value: string): string | undefined {
     const bundled = match[1] === "uploads" && bundledUploads.get(match[2]!);
     return bundled ? `recordings/${bundled}` : relative;
 }
+
+export function listeningCopyPath(versionId: string) {
+    return `uploads/listen-${versionId}.mp3`;
+}

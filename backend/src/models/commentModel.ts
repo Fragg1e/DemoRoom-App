@@ -18,6 +18,7 @@ const commentSchema = new Schema<IComment>({
         ref: "User",
         required: true
     },
+    listener: { type: Boolean },
     text: {
         type: String,
         required: true,
@@ -26,10 +27,13 @@ const commentSchema = new Schema<IComment>({
 
 }, { timestamps: true });
 
+commentSchema.index({ versionId: 1 });
+
 export interface IComment {
     versionId: Types.ObjectId;
     userId: Types.ObjectId;
     text: string;
+    listener?: boolean;
 }
 
 export const CommentModel = model<IComment>("Comment", commentSchema);

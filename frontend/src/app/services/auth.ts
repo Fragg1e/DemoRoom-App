@@ -1,13 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { Account } from '../models/account';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { tap } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
     private http = inject(HttpClient);
-    private baseUrl = 'http://localhost:3000/api/users';
+    private baseUrl = '/api/users';
 
     private accessToken = signal<string | null>(null);
     private account = signal<Account | null>(null);
@@ -38,7 +38,19 @@ export class AuthService {
         );
     }
 
+    restore() {
+        return this.http.get<{ token: string; user: Account }>(`${this.baseUrl}/session`).pipe(
+            tap(({ token, user }) => {
+                this.accessToken.set(token);
+                this.account.set(user);
+            }),
+            map(() => true),
+            catchError(() => of(false)),
+        );
+    }
+
     logout() {
+        this.http.post(`${this.baseUrl}/logout`, {}).subscribe({ error: () => undefined });
         this.accessToken.set(null);
         this.account.set(null);
     }

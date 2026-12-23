@@ -25,7 +25,7 @@ export class DemoCreate {
   createForm = new FormGroup({
     title: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
     description: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
-    bandId: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
+    bandId: new FormControl('', {nonNullable: true}),
   });
 
 
@@ -74,15 +74,13 @@ onCreateBand() {
 
   onFileSelected(event: Event) { //dropdown to select band
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.selectedFile = input.files?.[0] ?? null;
-    }
+    this.selectedFile = input.files?.[0] ?? null;
   }
 
   ngOnInit() {
     this.bandService.getBands().subscribe({
       next: (data) => { //gets all the bands for the form
-        this.bands.set(data.map(band => ({ _id: band._id, name: band.name })));
+        this.bands.set(data.filter(band => !band.personal).map(band => ({ _id: band._id, name: band.name })));
       },
       error: (error: Error) => {
         console.error('Error fetching bands:', error);
@@ -101,7 +99,7 @@ onCreateBand() {
       return;
     }
 
-    if (!this.selectedFile || this.selectedFile.type !== 'audio/mpeg') {
+    if (!this.selectedFile?.name.toLowerCase().endsWith('.mp3')) {
       this.createMessage.set('Please select an MP3 file.');
       return;
     }
@@ -109,14 +107,13 @@ onCreateBand() {
     const formData = new FormData();
     formData.append('title', this.createForm.get('title')?.value || '');
     formData.append('description', this.createForm.get('description')?.value || '');
-    formData.append('bandId', this.createForm.get('bandId')?.value || '');
     formData.append('audio', this.selectedFile);
 
     this.creating.set(true);
     this.createMessage.set("Creating...");
 
     //creates the demo with the entered data
-    this.demoService.createDemo(formData).subscribe({
+    this.demoService.createDemo(this.createForm.controls.bandId.value, formData).subscribe({
       next: (createdDemo ) => {
         this.creating.set(false);
         this.createMessage.set('Demo created successfully.');

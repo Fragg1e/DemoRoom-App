@@ -9,7 +9,7 @@ describe('BandService', () => {
     const http = TestBed.inject(HttpTestingController);
 
     service.createBand('Example Band').subscribe();
-    const req = http.expectOne({ method: 'POST', url: 'http://localhost:3000/api/bands' });
+    const req = http.expectOne({ method: 'POST', url: '/api/bands' });
     expect(req.request.body).toEqual({ name: 'Example Band' });
     req.flush({ _id: 'abc', name: 'Example Band' });
     http.verify();

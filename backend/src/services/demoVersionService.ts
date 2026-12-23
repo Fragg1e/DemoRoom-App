@@ -1,8 +1,9 @@
 import { DemoVersionModel } from "../models/demoVersionModel.js";
-import { DemoService } from "./demoService.js";
+import { DemoModel } from "../models/demoModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
-
-const demoService = new DemoService();
+import { NotFoundError } from "../utils/apperrors.js";
+import type { ClientSession } from "mongoose";
+import { AudioCleanupModel } from "../models/audioCleanupModel.js";
 
 export class DemoVersionService {
     //gets all versions for a specific demo
@@ -25,33 +26,36 @@ export class DemoVersionService {
     async createDemoVersion(
         demoId: string,
         audioPath: string,
-        changeNote: string
+        changeNote: string,
+        options: { session?: ClientSession; staged?: boolean } = {}
     ) {
-        const demo = await demoService.getDemoById(demoId);
-
-        if (!demo) {
-            throw new Error("Demo not found");
-        }
-
-        const latestVersion = await DemoVersionModel
-            .findOne({ demoId })
-            .sort({ versionNumber: -1 });
-
         const storedPath = relativeAudioPath(audioPath);
         if (!storedPath) throw new Error("Invalid recording path");
 
-        const demoVersion = new DemoVersionModel({
-            demoId,
-            versionNumber: (latestVersion?.versionNumber ?? 0) + 1,
-            audioPath: storedPath,
-            changeNote
-        });
+        const publish = async (transaction: ClientSession) => {
+            const demoVersion = new DemoVersionModel({ demoId, audioPath: storedPath, changeNote });
+            // Write the parent first so uploads, comments and deletes contend on one document.
+            const result = await DemoModel.updateOne({ _id: demoId }, {
+                $set: { currentVersionId: demoVersion._id }
+            }, { session: transaction });
+            if (!result.matchedCount) throw new NotFoundError("Demo not found");
 
-        await demoVersion.save();
+            if (options.staged) {
+                const stage = await AudioCleanupModel.deleteOne(
+                    { path: storedPath, staged: true, claimed: { $ne: true } }, { session: transaction }
+                );
+                if (!stage.deletedCount) throw new NotFoundError("Upload expired");
+            }
 
-        demo.currentVersionId = demoVersion._id;
-        await demo.save();
+            const latestVersion = await DemoVersionModel
+                .findOne({ demoId }, null, { session: transaction })
+                .sort({ versionNumber: -1 });
 
-        return demoVersion;
+            demoVersion.versionNumber = (latestVersion?.versionNumber ?? 0) + 1;
+            await demoVersion.save({ session: transaction });
+            return demoVersion;
+        };
+
+        return options.session ? publish(options.session) : DemoModel.db.transaction(publish);
     }
 }

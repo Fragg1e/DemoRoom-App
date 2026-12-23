@@ -5,6 +5,9 @@ export interface Demo {
   bandId: string;
   userId: string;
   currentVersionId: string | null;
+  sharingEnabled?: boolean;
+  versionNumber?: number;
+  updatedAt?: string;
   tempo?: number;
   key?: string;
 }

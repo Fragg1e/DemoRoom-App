@@ -24,19 +24,10 @@ export class CommentController {
 
     createComment = async (req: Request<{ id: string; versionId: string }>, res: Response): Promise<void> => {
         const { id, versionId } = req.params;
-        const version = await demoVersionService.getVersionById(id, Number(versionId));
-
-         if (!version) {
-            res.status(404).json({
-                message: "Version not found"
-            });
-            return;
-        }
-
         const { text: commentText } = req.body;
         const userId = req.user!.sub;
 
-        const comment = await commentService.createComment(version._id.toString(), userId, commentText); //creates the comment
+        const comment = await commentService.createComment(id, Number(versionId), userId, commentText);
         res.status(201).json(comment);
     }
 }

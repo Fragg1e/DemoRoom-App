@@ -1,0 +1,58 @@
+<main>
+  @if (unavailable()) {
+    <h1>This link is unavailable</h1>
+  } @else if (state(); as page) {
+    @if (page.state === 'approved') {
+      <h1>{{ page.title }}</h1>
+      @if (current(); as mix) {
+        <p>Version {{ mix.number }} · {{ mix.date | date:'mediumDate' }}</p>
+        @if (audio(); as source) {
+          <audio [src]="source" controls autoplay controlsList="nodownload" aria-label="Demo recording"></audio>
+        } @else if (mix.id === page.version.id) {
+          <button type="button" (click)="play(mix)" [disabled]="busy()">Load recording</button>
+        }
+        @if (mix.id !== page.version.id) {
+          <p role="status">Version {{ page.version.number }} is ready. Review the new mix before posting.</p>
+          <button type="button" (click)="play(page.version)" [disabled]="busy()">Play new version</button>
+        }
+        <div class="actions" aria-label="Song reactions">
+          @for (reaction of reactions; track reaction.id) {
+            <button type="button" [disabled]="busy()" [attr.aria-pressed]="page.reactions.mine === reaction.id"
+              (click)="react(reaction.id)">{{ reaction.label }} · {{ page.reactions.counts[reaction.id] }}</button>
+          }
+        </div>
+        <section>
+          <h2>Listener comments</h2>
+          @if (mix.id === page.version.id) {
+            @for (comment of page.comments; track comment.id) {
+              <p><strong>{{ comment.name }}</strong> · {{ comment.text }}</p>
+            } @empty {
+              <p>No comments on this version yet.</p>
+            }
+          }
+          <form class="form-panel" (ngSubmit)="post()">
+            <p id="comment-visibility">Everyone with approved access can see your name and comment.</p>
+            <label for="listener-comment">Comment</label>
+            <textarea id="listener-comment" name="comment" maxlength="5000"
+              aria-describedby="comment-visibility" [(ngModel)]="draft" [readOnly]="busy()"></textarea>
+            <button type="submit" [disabled]="busy() || !draft.trim() || mix.id !== page.version.id">Post comment</button>
+          </form>
+        </section>
+      }
+    } @else if (page.state === 'pending') {
+      <h1>Access pending</h1>
+      <button type="button" (click)="refresh()" [disabled]="busy()">Check approval</button>
+    } @else {
+      <h1>Request to listen</h1>
+      <button type="button" (click)="requestAccess()" [disabled]="busy()">Request access</button>
+    }
+  } @else if (!busy()) {
+    <button type="button" (click)="refresh()">Try again</button>
+  }
+  @if (busy()) {
+    <p role="status">Loading…</p>
+  }
+  @if (message()) {
+    <p role="alert">{{ message() }}</p>
+  }
+</main>

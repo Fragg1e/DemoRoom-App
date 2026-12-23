@@ -12,6 +12,15 @@ export async function connectDatabase(): Promise<void> {
     }
 
     await mongoose.connect(uri); //connects to it 
+    try {
+        const topology = await mongoose.connection.db!.admin().command({ hello: 1 });
+        if (!topology.setName && topology.msg !== "isdbgrid") {
+            throw new Error("DemoRoom requires a MongoDB replica set or sharded cluster for recording transactions");
+        }
+    } catch (error) {
+        await mongoose.disconnect();
+        throw error;
+    }
 
     console.log("Connected to MongoDB");
 }

@@ -2,6 +2,9 @@
 
 <div class="version-layout">
   <section class="versions-list" aria-labelledby="versions-heading">
+    @if (downloadError(); as error) {
+      <p role="alert">{{ error }}</p>
+    }
     @if (loading()) {
       <p role="status">Loading versions…</p>
     } @else if (errorMessage()) {
@@ -16,15 +19,43 @@
             }
           </div>
           <p class="change-note">{{ version.changeNote }}</p>
-          <audio
-            controls
-            [attr.preload]="latest ? 'metadata' : 'none'"
-            [src]="versionService.getAudioUrl(demoId(), version.versionNumber)"
-            [attr.aria-label]="'Recording for version ' + version.versionNumber"
-          ></audio>
-          <details>
+          @if (audio(); as recording) {
+            @if (recording.version === version.versionNumber && recording.url) {
+              <audio controls [src]="recording.url"
+                [attr.aria-label]="'Recording for version ' + version.versionNumber"></audio>
+            }
+            @if (recording.version === version.versionNumber && recording.error) {
+              <p role="alert">{{ recording.error }}</p>
+            }
+          }
+          @if (audio()?.version !== version.versionNumber || !audio()?.url) {
+            <button type="button" [disabled]="audio()?.loading" (click)="loadAudio(version.versionNumber)">
+              {{ audio()?.loading && audio()?.version === version.versionNumber ? 'Loading recording…' : 'Load recording' }}
+            </button>
+          }
+          <button type="button" (click)="downloadAudio(version.versionNumber)">Download original MP3</button>
+          @if (showListenerComments()) {
+            <details #listenerComments (toggle)="openListenerThread(version, listenerComments)">
+              <summary>Listener comments</summary>
+              @let thread = listenerThreads()[version._id];
+              @if (thread === 'loading') {
+                <p role="status">Loading listener comments…</p>
+              } @else if (thread === 'error') {
+                <p role="alert">Could not load listener comments.</p>
+              } @else if (thread) {
+                @for (comment of thread; track comment.id) {
+                  <p><strong>{{ comment.name }}</strong> · {{ comment.text }}</p>
+                } @empty {
+                  <p>No listener comments on this version.</p>
+                }
+              }
+            </details>
+          }
+          <details #comments (toggle)="openComments(version._id, comments)">
             <summary>Comments</summary>
-            <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+            @if (openedComments().has(version._id)) {
+              <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+            }
           </details>
         </article>
       } @empty {

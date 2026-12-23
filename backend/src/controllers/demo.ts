@@ -4,14 +4,18 @@ import { BandService } from "../services/bandService.js";
 import { DemoService } from "../services/demoService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
 import { NotFoundError } from "../utils/apperrors.js";
+import mongoose from "mongoose";
+import { commitMayHaveSucceeded } from "../utils/commitMayHaveSucceeded.js";
+import { validateMp3 } from "../utils/validateMp3.js";
 
 const bandService = new BandService();
 const demoService = new DemoService();
 const demoVersionService = new DemoVersionService();
 
 export class DemoController {
-    getAllDemos = async (_req: Request, res: Response): Promise<void> => {
-        const demos = await demoService.getAllDemos();
+    getAllDemos = async (req: Request, res: Response): Promise<void> => {
+        const bands = await bandService.getBandsByUserId(req.user!.sub);
+        const demos = await demoService.getAllDemos(bands.map(band => band._id.toString()));
         res.json(demos);
     };
 
@@ -19,6 +23,7 @@ export class DemoController {
         const body = req.body ?? {};
         const result = demoDetailsSchema.shape.body.safeParse({
             ...body,
+            bandId: res.locals.uploadBandId,
             tempo: body.tempo ? Number(body.tempo) : undefined
         });
 
@@ -35,54 +40,22 @@ export class DemoController {
 
         const { title, description, bandId, tempo, key } = result.data;
         const userId = req.user!.sub;
-        let createdDemoId: string | undefined;
-
+        let created;
         try {
-            const band = await bandService.findBandById(bandId);
-
-            if (!band) {
-                await demoService.removeUpload(file.path);
-                res.status(404).json({ message: "Band not found" });
-                return;
-            }
-
-            if (!band.memberIds.some(memberId => memberId.toString() === userId)) {
-                await demoService.removeUpload(file.path);
-                res.status(403).json({ message: "You must be a member of this band" });
-                return;
-            }
-
-            const demo = await demoService.createDemo(
-                title,
-                description,
-                userId,
-                bandId,
-                tempo,
-                key
-            );
-
-            createdDemoId = demo._id.toString();
-
-            const firstVersion = await demoVersionService.createDemoVersion(
-                createdDemoId,
-                file.path,
-                "Initial version"
-            );
-            const updatedDemo = await demoService.getDemoById(createdDemoId);
-
-            res.status(201).json({ demo: updatedDemo, firstVersion });
+            await validateMp3(file.path);
+            created = await mongoose.connection.transaction(async session => {
+                const demo = await demoService.createDemo(title, description, userId, bandId, tempo, key, session);
+                const firstVersion = await demoVersionService.createDemoVersion(
+                    demo._id.toString(), file.path, "Initial version", { session, staged: true }
+                );
+                demo.currentVersionId = firstVersion._id;
+                return { demo, firstVersion };
+            });
         } catch (error) {
-            if (createdDemoId) {
-                try {
-                    await demoService.deleteDemo(createdDemoId);
-                } catch {
-                    console.error("Could not clean up incomplete demo");
-                }
-            }
-
-            await demoService.removeUpload(file.path);
+            if (!commitMayHaveSucceeded(error)) await demoService.removeUpload(file.path);
             throw error;
         }
+        res.status(201).json(created);
     };
 
     getDemoById = async (req: Request<{ id: string }>, res: Response): Promise<void> => {
