@@ -1,0 +1,107 @@
+@for (row of rows(); track commentId(row.comment)) {
+  @let comment = row.comment;
+  @let id = commentId(comment);
+  @let owned = viewer?.currentUser()?.id === comment.author?.id && !!comment.author;
+  <article class="comment" [style.--reply-depth]="row.depth" tabindex="0">
+    @if (comment.deleted) {
+      <p class="muted">Deleted comment</p>
+    } @else {
+      <app-thread-author [author]="comment.author ?? null" [scope]="scope()" (denied)="authorFailed.emit($event)" />
+      <time class="muted">{{ comment.createdAt | date:'medium' }}</time>
+      @if (comment.editedAt) { <span class="muted edited">Edited</span> }
+      @if (canPost()) {
+        <app-action-menu #menu [label]="'comment by ' + (comment.author?.username ?? 'unavailable author')">
+          <button type="button" role="menuitem" tabindex="-1" (click)="reply.emit(comment)">Reply</button>
+          <hr role="separator" />
+          @for (choice of quick; track choice[0]) {
+            <button type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="react(comment, choice[0])">
+              {{ mine(choice[0], comment) ? 'Remove' : 'React with' }} {{ choice[0] }} {{ choice[1] }}
+            </button>
+          }
+          <button type="button" role="menuitem" tabindex="-1" (click)="openPicker(comment, picker, menu.triggerElement)">
+            More emojis
+          </button>
+          @if (owned) {
+            <hr role="separator" />
+            <button type="button" role="menuitem" tabindex="-1" (click)="beginEdit(comment, editArea)">Edit</button>
+            <button type="button" role="menuitem" tabindex="-1" (click)="askDelete(comment, confirm, menu.triggerElement)">Delete</button>
+          }
+        </app-action-menu>
+        <div class="edit" [hidden]="!owned || editing() !== id">
+          <label>Edit comment
+            <textarea #editArea maxlength="5000" [value]="editing() === id ? editText() : ''"
+              (input)="editText.set(editArea.value)" [readOnly]="busy()"></textarea>
+          </label>
+          <button type="button" (click)="saveEdit(comment, menu.triggerElement)" [disabled]="busy() || !editText().trim()">Save</button>
+          <button type="button" class="secondary" (click)="stopEditing(menu.triggerElement)" [disabled]="busy()">Cancel</button>
+        </div>
+      }
+      @if (editing() !== id) { <p>{{ comment.text }}</p> }
+      @if (comment.reactions?.length) {
+        <button #summary type="button" class="secondary reaction-summary" aria-haspopup="dialog"
+          (click)="openList(comment, reactionList, summary)">
+          <span class="visually-hidden">View reactions</span>
+          @for (reaction of comment.reactions; track reaction.emoji) {
+            <span class="reaction-count" [class.chosen]="reaction.mine">
+              {{ reaction.emoji }} {{ reaction.count }}
+              @if (reaction.mine) { <span class="visually-hidden">including yours</span> }
+            </span>
+          }
+        </button>
+      }
+    }
+  </article>
+}
+
+@if (error()) { <p role="alert">Couldn’t load or update this comment. Please try again.</p> }
+
+<dialog #reactionList aria-label="Comment reactions" (close)="closeList()">
+  <h2>Comment reactions</h2>
+  @if (reactors()) {
+    <div class="filters" role="group" aria-label="Filter reactions">
+      <button type="button" class="secondary" [attr.aria-pressed]="filter() === null" (click)="filter.set(null)">All</button>
+      @for (emoji of reactionOptions(); track emoji) {
+        <button type="button" class="secondary" [attr.aria-pressed]="filter() === emoji"
+          [attr.aria-label]="'Filter by ' + emoji" (click)="filter.set(emoji)">{{ emoji }}</button>
+      }
+    </div>
+    <ul class="reactors">
+      @for (person of visibleReactors(); track person.author.id) {
+        <li>
+          <app-thread-author [author]="person.author" [scope]="scope()" (denied)="authorFailed.emit($event)" />
+          <span>{{ person.emojis.join(' ') }}</span>
+        </li>
+      } @empty {
+        <li>No reactions to show.</li>
+      }
+    </ul>
+  } @else {
+    <p role="status">Loading comment reactions…</p>
+  }
+  <button type="button" class="secondary" autofocus (click)="reactionList.close()">Close reactions</button>
+</dialog>
+
+<dialog #picker aria-label="Choose an emoji" (close)="closeActionDialog()">
+  <h2>Choose an emoji</h2>
+  @if (choosing(); as comment) {
+    <div class="emoji-grid">
+      @for (choice of more; track choice[0]) {
+        <button type="button" class="secondary" [attr.aria-label]="choice[1]" [disabled]="busy()"
+          [attr.aria-pressed]="mine(choice[0], comment)" (click)="react(comment, choice[0]); picker.close()">{{ choice[0] }}</button>
+      }
+    </div>
+  }
+  <button type="button" class="secondary" autofocus (click)="picker.close()">Cancel</button>
+</dialog>
+
+<dialog #confirm aria-label="Delete comment" (close)="closeActionDialog()">
+  <h2>Delete comment?</h2>
+  <p>Your comment will be removed. Other people’s replies will remain.</p>
+  <div class="filters">
+    <button type="button" class="secondary" autofocus (click)="confirm.close()" [disabled]="busy()">Cancel</button>
+    @if (deleting(); as comment) {
+      <button type="button" (click)="confirmDelete(comment, confirm)" [disabled]="busy()">Delete comment</button>
+    }
+  </div>
+  @if (error()) { <p role="alert">Couldn’t delete this comment. Please try again.</p> }
+</dialog>

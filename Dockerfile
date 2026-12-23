@@ -1,22 +1,33 @@
-FROM node:26-bookworm-slim AS build
-WORKDIR /app
-COPY frontend/package*.json frontend/
-COPY backend/package*.json backend/
-RUN npm --prefix frontend ci && npm --prefix backend ci
-COPY frontend frontend
-COPY backend backend
-RUN npm --prefix frontend run build && npm --prefix backend run build     && npm --prefix backend prune --omit=dev
+FROM node:22-bookworm-slim AS frontend-build
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/angular.json frontend/tsconfig*.json ./
+COPY frontend/src ./src
+COPY frontend/public ./public
+RUN npm run build
 
-FROM node:26-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg     && rm -rf /var/lib/apt/lists/*
+FROM node:22-bookworm-slim AS backend-build
+WORKDIR /build/backend
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-bookworm-slim
 ENV NODE_ENV=production
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o node -g node -m 0700 /app/backend/uploads /app/backend/listening-copies
 WORKDIR /app/backend
-COPY --from=build /app/frontend/dist /app/frontend/dist
-COPY --from=build /app/backend/dist ./dist
-COPY --from=build /app/backend/node_modules ./node_modules
-COPY --from=build /app/backend/package.json /app/backend/openapi.json ./
-COPY --from=build /app/backend/recordings ./recordings
-RUN install -d -o node -g node /app/backend/uploads
+COPY --from=backend-build /build/backend/package.json ./
+COPY --from=backend-build /build/backend/node_modules ./node_modules
+COPY --from=backend-build /build/backend/dist ./dist
+COPY backend/openapi.json ./
+COPY backend/scripts/backfill-listening-copies.mjs ./scripts/
+COPY --from=frontend-build /build/frontend/dist/demoroom-frontend/browser /app/frontend/dist/demoroom-frontend/browser
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]

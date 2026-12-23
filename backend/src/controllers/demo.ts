@@ -4,9 +4,6 @@ import { BandService } from "../services/bandService.js";
 import { DemoService } from "../services/demoService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
 import { NotFoundError } from "../utils/apperrors.js";
-import mongoose from "mongoose";
-import { commitMayHaveSucceeded } from "../utils/commitMayHaveSucceeded.js";
-import { validateMp3 } from "../utils/validateMp3.js";
 
 const bandService = new BandService();
 const demoService = new DemoService();
@@ -23,7 +20,6 @@ export class DemoController {
         const body = req.body ?? {};
         const result = demoDetailsSchema.shape.body.safeParse({
             ...body,
-            bandId: res.locals.uploadBandId,
             tempo: body.tempo ? Number(body.tempo) : undefined
         });
 
@@ -40,22 +36,32 @@ export class DemoController {
 
         const { title, description, bandId, tempo, key } = result.data;
         const userId = req.user!.sub;
-        let created;
+
+        let band;
         try {
-            await validateMp3(file.path);
-            created = await mongoose.connection.transaction(async session => {
-                const demo = await demoService.createDemo(title, description, userId, bandId, tempo, key, session);
-                const firstVersion = await demoVersionService.createDemoVersion(
-                    demo._id.toString(), file.path, "Initial version", { session, staged: true }
-                );
-                demo.currentVersionId = firstVersion._id;
-                return { demo, firstVersion };
-            });
+            band = await bandService.findBandById(bandId);
         } catch (error) {
-            if (!commitMayHaveSucceeded(error)) await demoService.removeUpload(file.path);
+            await demoService.removeUpload(file.path);
             throw error;
         }
-        res.status(201).json(created);
+
+        if (!band) {
+            await demoService.removeUpload(file.path);
+            res.status(404).json({ message: "Band not found" });
+            return;
+        }
+
+        if (!band.memberIds.some(memberId => memberId.toString() === userId)) {
+            await demoService.removeUpload(file.path);
+            res.status(403).json({ message: "You must be a member of this band" });
+            return;
+        }
+
+        const publication = await demoVersionService.createDemoWithVersion(
+            { title, description, userId, bandId, tempo, key },
+            file.path
+        );
+        res.status(201).json(publication);
     };
 
     getDemoById = async (req: Request<{ id: string }>, res: Response): Promise<void> => {

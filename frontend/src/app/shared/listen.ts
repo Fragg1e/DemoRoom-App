@@ -1,144 +1,166 @@
+import { Feedback } from './feedback';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { firstValueFrom, type Observable } from 'rxjs';
-import { type ListeningState, type Mix, type Reaction, reactions, SharingService } from './sharing-service';
+import { Subscription } from 'rxjs';
+import { AuthService } from '../services/auth';
+
+import { Playback, Mix } from '../player';
 
 @Component({
   selector: 'app-listen',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, Feedback],
   templateUrl: './listen.html',
-  styles: ['audio { display: block; width: 100%; margin-block: 1rem; } .actions { display: flex; flex-wrap: wrap; gap: .5rem; } button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: 2px; }'],
+  host: { '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()' },
+  styles: `
+    main { max-width: 46rem; margin: auto; display: grid; gap: 1rem }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .65rem 0 }
+    .jacket p { margin: 0 }
+    .label { font: bold .8rem var(--mono); letter-spacing: .12em; color: #ff997e }
+    code { display: block; font-size: 1rem; user-select: all }
+    button { margin-top: .75rem }
+  `,
 })
 export class Listen {
-  private readonly sharing = inject(SharingService);
-  private readonly destroy = inject(DestroyRef);
-  private token = '';
-  private navigation = 0;
-  protected readonly state = signal<ListeningState | null>(null);
-  protected readonly current = signal<Mix | null>(null);
-  protected readonly audio = signal<string | null>(null);
-  protected readonly busy = signal(false);
-  protected readonly unavailable = signal(false);
-  protected readonly message = signal('');
-  protected readonly reactions = reactions;
-  protected draft = '';
+  private readonly http = inject(HttpClient);
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
+  readonly user = inject(AuthService).currentUser;
+  readonly access = signal<'checking' | 'request' | 'pending' | 'unavailable' | 'approved'>('checking');
+  readonly mix = signal<Mix | null>(null);
+  readonly newer = signal<Mix | null>(null);
+  readonly hasListened = signal(false);
+  readonly playback = inject(Playback);
+  source() {
+    const track = this.playback.track();
+    return track?.api === this.api ? track.url : null;
+  }
+  readonly loadingVersion = signal<number | null>(null);
+  readonly busy = signal(false);
+  readonly failed = signal(false);
+  protected api = '';
+  private request?: Subscription;
+  private audio?: Subscription;
+  private audioFailed = false;
 
   constructor() {
-    this.destroy.onDestroy(() => {
-      this.navigation++;
-      this.clearAudio();
-    });
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
-      this.navigation++;
-      this.token = params.get('token') ?? '';
-      this.clearAudio();
-      this.current.set(null);
-      this.state.set(null);
-      this.draft = '';
-      this.busy.set(false);
-      void this.refresh();
-    });
-  }
-
-  @HostListener('window:focus')
-  protected refresh() {
-    return this.run(async navigation => {
-      const result = await this.read(this.sharing.listen(this.token));
-      if (navigation !== this.navigation) return;
-      this.state.set(result);
-      if (result.state !== 'approved') {
-        this.current.set(null);
-        this.clearAudio();
-      } else if (!this.current()) {
-        this.current.set(result.version);
+    effect(onCleanup => {
+      const token = this.params().get('token');
+      if (!this.user()) return;
+      if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        this.access.set('unavailable');
+        return;
       }
+      this.api = '/api/shared/' + token;
+      untracked(() => this.refresh());
+      onCleanup(() => {
+        this.api = '';
+        this.request?.unsubscribe();
+        this.clearPlayer(false);
+        this.failed.set(false);
+        this.access.set('checking');
+      });
     });
   }
 
-  protected requestAccess() {
-    return this.run(async navigation => {
-      await this.read(this.sharing.requestAccess(this.token));
-      if (navigation !== this.navigation) return;
-      const result = await this.read(this.sharing.listen(this.token));
-      if (navigation === this.navigation) {
-        this.state.set(result);
-        if (result.state === 'approved') this.current.set(result.version);
-      }
-    });
-  }
-
-  protected play(version: Mix) {
-    return this.run(async navigation => {
-      const file = await this.read(this.sharing.audio(this.token, version.id));
-      if (navigation !== this.navigation) return;
-      this.clearAudio();
-      this.current.set(version);
-      this.audio.set(URL.createObjectURL(file));
-    }, true).then(status => {
-      if (status === 404) void this.refresh();
-    });
-  }
-
-  protected post() {
-    const version = this.current();
-    const state = this.state();
-    const text = this.draft.trim();
-    if (!text || state?.state !== 'approved' || state.version.id !== version?.id) return;
-    return this.run(async navigation => {
-      const comments = await this.read(this.sharing.postComment(this.token, version.id, text));
-      if (navigation !== this.navigation) return;
-      this.state.set({ ...state, comments });
-      this.draft = '';
-    }).then(status => {
-      if (status === 409) void this.refresh();
-    });
-  }
-
-  protected react(reaction: Reaction) {
-    const state = this.state();
-    if (state?.state !== 'approved') return;
-    return this.run(async navigation => {
-      const summary = await this.read(this.sharing.react(this.token, state.reactions.mine === reaction ? null : reaction));
-      if (navigation === this.navigation) this.state.set({ ...state, reactions: summary });
-    });
-  }
-
-  private read<T>(request: Observable<T>) {
-    return firstValueFrom(request.pipe(takeUntilDestroyed(this.destroy)));
-  }
-
-  private async run(action: (navigation: number) => Promise<void>, preservePlayer = false): Promise<number | undefined> {
-    if (this.busy()) return undefined;
-    const navigation = this.navigation;
+  refresh(staleVersion?: number, explicitRetry = false): void {
+    if (!this.api || !this.user() || this.busy()) return;
+    const retryAudio = explicitRetry && this.audioFailed;
+    const retry = this.failed() || staleVersion !== undefined;
+    this.failed.set(false);
     this.busy.set(true);
-    this.unavailable.set(false);
-    this.message.set('');
-    try {
-      await action(navigation);
-      return undefined;
-    } catch (error) {
-      if (navigation !== this.navigation) return undefined;
-      const status = (error as { status?: number }).status;
-      if (status === 404 && !preservePlayer) {
-        this.unavailable.set(true);
-        this.state.set(null);
-        this.current.set(null);
-        this.clearAudio();
-      } else {
-        this.message.set(status === 409 ? 'The current mix changed. Your draft is still here.' : 'Could not complete the request. Try again.');
-      }
-      return status;
-    } finally {
-      if (navigation === this.navigation) this.busy.set(false);
+    this.request = this.http.get<Mix>(this.api).subscribe({
+      next: current => {
+        this.busy.set(false);
+        this.access.set('approved');
+        const active = this.playback.track();
+        const displayed = active?.api === this.api ? active.mix : this.mix();
+        if (this.source()) this.hasListened.set(true);
+        if (this.hasListened() && displayed && displayed.versionNumber !== current.versionNumber) {
+          this.mix.set(displayed);
+          this.newer.set(current);
+          if (retryAudio) this.load(current);
+          return;
+        }
+        this.newer.set(null);
+        this.mix.set(current);
+        if (this.loadingVersion() === current.versionNumber) return;
+        if (staleVersion === current.versionNumber) this.failed.set(true);
+        else if (retryAudio || (!active && (!displayed || retry || this.loadingVersion() !== null))) this.load(current);
+      },
+      error: error => this.handleError(error),
+    });
+  }
+
+  requestAccess(): void {
+    if (this.busy() || !this.api || this.access() !== 'request') return;
+    this.busy.set(true);
+    this.failed.set(false);
+    this.request = this.http.post(this.api + '/request', {}).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.access.set('pending');
+      },
+      error: error => this.handleError(error),
+    });
+  }
+
+  load(next: Mix): void {
+    this.audioFailed = false;
+    this.audio?.unsubscribe();
+    this.loadingVersion.set(next.versionNumber);
+    this.failed.set(false);
+    const previous = this.playback.track();
+    this.audio = this.http.get(this.api + '/audio/' + next.versionNumber, {responseType: 'blob'}).subscribe({
+      next: bytes => {
+        this.loadingVersion.set(null);
+        if (previous !== this.playback.track()) return;
+        this.hasListened.set(true);
+        this.mix.set(next);
+        if (this.newer()?.versionNumber === next.versionNumber) this.newer.set(null);
+        this.playback.select(this.api, next, true, bytes);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.loadingVersion.set(null);
+        this.audioFailed = true;
+        if (error.status === 403) {
+          // Blob requests hide the JSON pending flag. Check access again without the player.
+          this.request?.unsubscribe();
+          this.clearPlayer();
+          this.access.set('checking');
+          this.refresh(next.versionNumber);
+        } else if (error.status === 404) {
+          // A new publication can invalidate the audio URL between the two GETs.
+          this.request?.unsubscribe();
+          this.busy.set(false);
+          this.refresh(next.versionNumber);
+        } else {
+          this.handleError(error, true);
+        }
+      },
+    });
+  }
+
+  protected handleError(error: HttpErrorResponse, fromAudio = false): void {
+    if (!fromAudio) this.busy.set(false);
+    if ([401, 403, 404].includes(error.status)) {
+      this.request?.unsubscribe();
+      this.clearPlayer();
+      this.access.set(error.status === 403 ? (error.error?.pending ? 'pending' : 'request') : 'unavailable');
+    } else {
+      this.failed.set(true);
     }
   }
 
-  private clearAudio() {
-    const source = this.audio();
-    if (source) URL.revokeObjectURL(source);
-    this.audio.set(null);
+  private clearPlayer(stop = true): void {
+    this.audioFailed = false;
+    this.audio?.unsubscribe();
+    this.loadingVersion.set(null);
+    if (stop) this.playback.stop(this.api);
+    this.hasListened.set(false);
+    this.mix.set(null);
+    this.newer.set(null);
+    this.busy.set(false);
   }
 }

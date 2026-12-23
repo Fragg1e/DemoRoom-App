@@ -1,49 +1,93 @@
-import { Component, computed, inject } from '@angular/core';
-import { DemoService } from '../../services/demo';
-import { Demo } from '../../models/demo';
-import { signal } from '@angular/core';
+import { ActionMenu } from '../../shared/action-menu';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { DemoService } from '../../services/demo';
+import { BandService } from '../../services/band';
+import { Band } from '../../models/band';
+import { Demo } from '../../models/demo';
 
+import { AuthService } from '../../services/auth';
 
 @Component({
-  imports: [RouterLink, DatePipe],
+  imports: [ActionMenu, RouterLink, DatePipe],
   selector: 'app-demo-list',
   styleUrl: './demo-list.css',
   templateUrl: './demo-list.html',
 })
 export class DemoList {
-
-  demos$ = inject(DemoService).getDemos(); //an observable list so it updates after changes
-
-  demos = signal<Demo[]>([]);
-
-  protected readonly query = signal('');
-  protected readonly visibleDemos = computed(() => {
-    const query = this.query().trim().toLowerCase();
-    return this.demos().filter(demo => demo.title.toLowerCase().includes(query))
-      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  private bands = inject(BandService);
+  private demos = inject(DemoService);
+  private route = inject(ActivatedRoute);
+  private rows = signal<Demo[]>([]);
+  band = signal<Band | null>(null);
+  loading = signal(true);
+  errorMessage = signal('');
+  query = signal('');
+  visibleDemos = computed(() => {
+    const term = this.query().trim().toLowerCase();
+    return this.rows().filter(d => d.title.toLowerCase().includes(term))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   });
 
-  loading = signal<boolean>(true);
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
-  errorMessage = signal<string | null>(null);
-
-  ngOnInit() {
-    //gets all demos
-    this.demos$.subscribe({
-      next: (data: Demo[]) => {
-        this.demos.set(data);
-        this.loading.set(false);
-      },
-      error: (error: Error) => {
-        console.error('Error fetching demos:', error);
-        this.errorMessage.set('Error fetching demos.');
-        this.loading.set(false);
-      }
+  protected openAction(demo: Demo, action: 'play' | 'edit' | 'upload' | 'share') {
+    const band = this.band();
+    this.router.navigate(['/demos', demo._id], {
+      queryParams: { band: band?.personal ? null : band?._id, all: band ? null : 1,
+        library: band?.personal ? 1 : null, action },
     });
-    
   }
 
-}
+  constructor() {
+    this.route.paramMap.pipe(
+      switchMap(params => {
+        this.rows.set([]);
+        this.band.set(null);
+        this.query.set('');
+        this.loading.set(true);
+        this.errorMessage.set('');
+        return this.workspace(params.get('id')).pipe(
+          switchMap(band => {
+            this.band.set(band);
+            return this.demos.getDemos().pipe(
+              map(rows => band ? rows.filter(d => d.bandId === band._id) : rows),
+            );
+          }),
+          catchError(() => {
+            this.errorMessage.set('Could not open this library. Check your membership and try again.');
+            this.loading.set(false);
+            return EMPTY;
+          }),
+        );
+      }),
+      takeUntilDestroyed(),
+    ).subscribe(rows => {
+      this.rows.set(rows);
+      this.loading.set(false);
+    });
+  }
 
+  private workspace(id: string | null): Observable<Band | null> {
+    if (id) return this.bands.getBands().pipe(map(bands => {
+      const match = bands.find(b => b._id === id && !b.personal);
+      if (!match) throw new Error('Band unavailable');
+      return match;
+    }));
+    switch (this.route.snapshot.routeConfig?.path) {
+      case 'all': return of(null);
+      case 'library': return this.bands.personal();
+      default:
+        return forkJoin([this.bands.getBands(), this.bands.favourite()]).pipe(
+          switchMap(([bands, preference]) => {
+            const favourite = bands.find(b => !b.personal && b._id === preference.favouriteBandId);
+            return favourite ? of(favourite) : this.bands.personal();
+          }),
+        );
+    }
+  }
+}

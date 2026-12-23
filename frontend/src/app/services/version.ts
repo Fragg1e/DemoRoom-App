@@ -1,6 +1,7 @@
 import { Version } from '../models/version';
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { Observable } from 'rxjs';
 
 
 @Injectable({
@@ -20,10 +21,12 @@ export class VersionService {
         return this.http.get<Version[]>(`${this.baseUrl}/${demoId}/versions`);
     }
 
-    getAudio(demoId: string, versionNumber: number) {
-        return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/audio`, {
-            responseType: 'blob',
-        });
+    getAudio(demoId: string, versionNumber: number): Observable<Blob> {
+        return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/audio`, { responseType: 'blob' });
+    }
+
+    downloadOriginal(demoId: string, versionNumber: number): Observable<Blob> {
+        return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/download`, { responseType: 'blob' });
     }
 
     addVersion(demoId: string, audio: File, changeNote: string) {

@@ -2,7 +2,7 @@
 
 **The promise** — Upload a demo once, send a link to the group chat and keep using that link through every revision. Friends sign in on their phones and request access once. The creator approves each listener for this demo and future revisions. The musician keeps the files, history and sharing controls in a private library.
 
-[Hosting and pilot verification](../hosting.md) · [Build plan](plans/2026-12-14-stable-links.md)
+[Build plan](plans/2026-12-14-stable-links.md) · Supersedes the private-room-first roadmap. This describes the target product. The imported application still uses public read routes and local storage.
 
 ## First release
 

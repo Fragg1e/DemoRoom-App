@@ -7,16 +7,20 @@ export class CommentService {
   private http = inject(HttpClient);
   private baseUrl = '/api/demos';
 
+  threadUrl(demoId: string, versionNumber: number) {
+    return `${this.baseUrl}/${demoId}/versions/${versionNumber}/comments`;
+  }
+
   getComments(demoId: string, versionNumber: number) {
     return this.http.get<DemoComment[]>(
-      `${this.baseUrl}/${demoId}/versions/${versionNumber}/comments`,
+      this.threadUrl(demoId, versionNumber),
     );
   }
 
-  addComment(demoId: string, versionNumber: number, text: string) {
+  addComment(demoId: string, versionNumber: number, text: string, parentId?: string) {
     return this.http.post<DemoComment>(
-      `${this.baseUrl}/${demoId}/versions/${versionNumber}/comments`,
-      { text },
+      this.threadUrl(demoId, versionNumber),
+      parentId ? { text, parentId } : { text },
     );
   }
 }

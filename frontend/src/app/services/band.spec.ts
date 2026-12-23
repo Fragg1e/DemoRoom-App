@@ -8,9 +8,9 @@ describe('BandService', () => {
     const service = TestBed.inject(BandService);
     const http = TestBed.inject(HttpTestingController);
 
-    service.createBand('Example Band').subscribe();
+    service.createBand('Example Band', ['Bass']).subscribe();
     const req = http.expectOne({ method: 'POST', url: '/api/bands' });
-    expect(req.request.body).toEqual({ name: 'Example Band' });
+    expect(req.request.body).toEqual({ name: 'Example Band', instruments: ['Bass'] });
     req.flush({ _id: 'abc', name: 'Example Band' });
     http.verify();
   });

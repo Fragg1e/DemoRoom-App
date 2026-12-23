@@ -1,16 +1,14 @@
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth';
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
-  const router = inject(Router);
   const token = auth.token();
   const apiUrl = '/api/';
 
-  if (!token || !request.url.startsWith(apiUrl) || /^\/api\/users\/(login|logout|session)$/.test(request.url)) {
+  if (!token || !request.url.startsWith(apiUrl) || request.url === apiUrl + 'users/login') {
     return next(request);
   }
 
@@ -21,8 +19,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   return next(authenticatedRequest).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse && error.status === 401 && auth.token() === token) {
-        auth.logout();
-        void router.navigate(['/login'], router.url.startsWith('/s/') ? { queryParams: { returnTo: router.url } } : undefined);
+        auth.expire();
       }
 
       return throwError(() => error);

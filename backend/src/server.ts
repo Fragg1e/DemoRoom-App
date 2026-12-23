@@ -1,34 +1,51 @@
 import "dotenv/config";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import mongoose from "mongoose";
 import app from "./app.js";
 import { connectDatabase } from "./config/database.js";
-import { DemoService } from "./services/demoService.js";
 
-const demos = new DemoService();
+const server = createServer(app);
+let stopping = false;
 
-async function cleanDeletedAudio() {
-    try {
-        await demos.cleanDeletedAudio();
-    } catch (error) {
-        console.error("Could not process audio cleanup queue", error instanceof Error ? error.name : "");
-    } finally {
-        setTimeout(() => void cleanDeletedAudio(), 30_000).unref();
-    }
+async function startServer() {
+    await connectDatabase();
+    if (stopping) return;
+
+    server.listen(3000);
+    await once(server, "listening");
+    console.log("DemoRoom is running at http://localhost:3000");
 }
 
-//starts the server and connects to the database
-async function startServer() {
+async function stopServer() {
+    if (stopping) return;
+    stopping = true;
+
+    await startup;
     try {
-        await connectDatabase();
-        void cleanDeletedAudio();
-        app.listen(3000, () => {
-            console.log("DemoRoom is running at http://localhost:3000");
-        });
+        try {
+            if (server.listening) {
+                await new Promise<void>((resolve, reject) => {
+                    server.close(error => error ? reject(error) : resolve());
+                });
+            }
+        } finally {
+            await mongoose.disconnect();
+        }
+        console.log("DemoRoom shutdown complete");
     } catch (error) {
-        console.error("Startup failed:", error instanceof Error && error.message.startsWith("DemoRoom requires")
-            ? error.message
-            : error instanceof Error ? error.name : "Unknown error");
+        console.error("Shutdown failed:", error instanceof Error ? error.name : "Unknown error");
         process.exitCode = 1;
     }
 }
 
-startServer();
+const startup = startServer().catch(async error => {
+    console.error("Startup failed:", error instanceof Error ? error.name : "Unknown error");
+    process.exitCode = 1;
+    await mongoose.disconnect().catch(() => {
+        console.error("MongoDB disconnect failed after startup failure");
+    });
+});
+
+process.on("SIGTERM", stopServer);
+process.on("SIGINT", stopServer);

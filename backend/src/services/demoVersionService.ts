@@ -1,61 +1,107 @@
+import mongoose, { type HydratedDocument } from "mongoose";
+import { DemoModel, type IDemo } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
-import { DemoModel } from "../models/demoModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
-import { NotFoundError } from "../utils/apperrors.js";
-import type { ClientSession } from "mongoose";
-import { AudioCleanupModel } from "../models/audioCleanupModel.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
+import { lockBandMembership } from "./bandManagement.js";
+import { DemoService } from "./demoService.js";
+import { createListeningCopy, removeListeningCopy } from "./listeningCopy.js";
+
+const demoService = new DemoService();
+
+interface NewDemoDetails extends Pick<IDemo, "title" | "description"> {
+    userId: string;
+    bandId: string;
+    tempo?: number | undefined;
+    key?: string | undefined;
+}
 
 export class DemoVersionService {
-    //gets all versions for a specific demo
     async getVersionsByDemoId(demoId: string) {
-        return await DemoVersionModel.find({ demoId }).sort({versionNumber:1})
+        return await DemoVersionModel.find({ demoId }).sort({ versionNumber: 1 });
     }
 
-    //gets a specific version of a demo by its demo ID and version number
-    async getVersionById(
-        demoId: string,
-        versionNumber: number
-    ) {
-        return await DemoVersionModel.findOne({
-            demoId,
-            versionNumber
-        });
+    async getVersionById(demoId: string, versionNumber: number) {
+        return await DemoVersionModel.findOne({ demoId, versionNumber });
     }
 
-    //creates a new version of a specific demo with the given audio file path and change note
-    async createDemoVersion(
+    async createDemoWithVersion(details: NewDemoDetails, audioPath: string) {
+        const demo = new DemoModel({ ...details, key: details.key?.trim() || undefined });
+        return this.publishVersion(demo.id, audioPath, "Initial version", details.userId, demo);
+    }
+
+    async createDemoVersion(demoId: string, audioPath: string, changeNote: string, actorId: string) {
+        const { firstVersion: version } = await this.publishVersion(demoId, audioPath, changeNote, actorId);
+        return version;
+    }
+
+    private async publishVersion(
         demoId: string,
         audioPath: string,
         changeNote: string,
-        options: { session?: ClientSession; staged?: boolean } = {}
+        actorId: string,
+        newDemo?: HydratedDocument<IDemo>
     ) {
         const storedPath = relativeAudioPath(audioPath);
         if (!storedPath) throw new Error("Invalid recording path");
 
-        const publish = async (transaction: ClientSession) => {
-            const demoVersion = new DemoVersionModel({ demoId, audioPath: storedPath, changeNote });
-            // Write the parent first so uploads, comments and deletes contend on one document.
-            const result = await DemoModel.updateOne({ _id: demoId }, {
-                $set: { currentVersionId: demoVersion._id }
-            }, { session: transaction });
-            if (!result.matchedCount) throw new NotFoundError("Demo not found");
+        const versionId = new mongoose.Types.ObjectId();
+        let copyCreated = false;
+        let commitMayHaveStarted = false;
 
-            if (options.staged) {
-                const stage = await AudioCleanupModel.deleteOne(
-                    { path: storedPath, staged: true, claimed: { $ne: true } }, { session: transaction }
-                );
-                if (!stage.deletedCount) throw new NotFoundError("Upload expired");
+        try {
+            const durationSeconds = await createListeningCopy(versionId.toString(), storedPath);
+            copyCreated = true;
+
+            return await mongoose.connection.transaction(async session => {
+                commitMayHaveStarted = false;
+                const demo = newDemo ?? await DemoModel.findById(demoId).session(session);
+                if (!demo) throw new NotFoundError("Demo not found");
+
+                const latest = newDemo ? null : await DemoVersionModel
+                    .findOne({ demoId })
+                    .sort({ versionNumber: -1 })
+                    .session(session);
+
+                const version = new DemoVersionModel({
+                    _id: versionId,
+                    demoId,
+                    versionNumber: (latest?.versionNumber ?? 0) + 1,
+                    audioPath: storedPath,
+                    durationSeconds,
+                    changeNote
+                });
+
+                // Write the owning demo first. Concurrent publications and deletions
+                // conflict here and retry with a fresh transaction snapshot.
+                demo.currentVersionId = versionId;
+                await demo.save({ session });
+
+                if (!await lockBandMembership(demo.bandId, actorId, session)) {
+                    throw new ForbiddenError("You must be a member of this band");
+                }
+
+                await version.save({ session });
+                commitMayHaveStarted = true;
+                return { demo, firstVersion: version };
+            }, { writeConcern: { w: "majority" } });
+        } catch (error) {
+            // The driver retries ambiguous commits. If it ultimately cannot tell
+            // whether a completed callback committed, leave both files intact.
+            const mongoError = error as mongoose.mongo.MongoError | undefined;
+            const definitelyAborted = !commitMayHaveStarted ||
+                (mongoError?.hasErrorLabel?.("TransientTransactionError") &&
+                    !mongoError.hasErrorLabel("UnknownTransactionCommitResult"));
+
+            if (definitelyAborted) {
+                if (copyCreated) await removeListeningCopy(versionId.toString());
+                if (storedPath.startsWith("uploads/")) await demoService.removeUpload(storedPath);
             }
 
-            const latestVersion = await DemoVersionModel
-                .findOne({ demoId }, null, { session: transaction })
-                .sort({ versionNumber: -1 });
-
-            demoVersion.versionNumber = (latestVersion?.versionNumber ?? 0) + 1;
-            await demoVersion.save({ session: transaction });
-            return demoVersion;
-        };
-
-        return options.session ? publish(options.session) : DemoModel.db.transaction(publish);
+            if (definitelyAborted && (error as { code?: number } | undefined)?.code === 11000) {
+                throw new ConflictError("Version number already exists");
+            }
+            throw error;
+        }
     }
 }

@@ -3,12 +3,12 @@
   "info": {
     "title": "DemoRoom API",
     "version": "1.0.0",
-    "description": "Private demo library and account-approved listening links. Demo history, band notes and original audio require current band membership."
+    "description": "DemoRoom API for band demos, MP3 revisions and version-specific feedback. Register and log in to obtain a short-lived JWT. Send it as a Bearer token for protected operations. Demo, version, audio and comment reads require current band membership. Recordings are stored on the API server."
   },
   "servers": [
     {
-      "url": "/",
-      "description": "DemoRoom server"
+      "url": "http://localhost:3000",
+      "description": "Local development server"
     }
   ],
   "tags": [
@@ -26,13 +26,754 @@
     },
     {
       "name": "Users"
-    },
-    {
-      "name": "Sharing"
     }
   ],
   "paths": {
-    "/healthz": {
+    "/api/shared/{token}": {
+      "get": {
+        "summary": "Read the current shared mix",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only the title, version number and version creation date are exposed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "title",
+                    "versionNumber",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "versionNumber": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/request": {
+      "post": {
+        "summary": "Request listener approval",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted without demo details"
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          },
+          "429": {
+            "description": "Limit of ten submissions per account per minute"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/audio/{versionNumber}": {
+      "get": {
+        "summary": "Play the current listening copy",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current MP3 listening copy",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Current MP3 listening copy",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          },
+          "416": {
+            "description": "Range unavailable"
+          },
+          "503": {
+            "description": "Listening copy unavailable"
+          }
+        }
+      }
+    },
+    "/api/bands/favourite": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Read your favourite band, clearing stale membership to null",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandFavourite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Choose a named band you belong to or send null to unset",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BandFavourite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandFavourite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/invitations": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "List your pending band invitations",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "_id",
+                      "name"
+                    ],
+                    "properties": {
+                      "_id": {
+                        "type": "string",
+                        "pattern": "^[a-fA-F0-9]{24}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/members": {
+      "get": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "List named band members and pending invitations as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members",
+                    "invitations"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BandAccount"
+                      }
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BandAccount"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/invitations": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Invite an existing account to a named band as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accountId"
+                ],
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{24}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          },
+          "409": {
+            "description": "Already a member or invited."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/invitations/{accountId}": {
+      "delete": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Cancel a pending invitation as owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/accept": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Accept your pending invitation and join the band",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/decline": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Decline your pending invitation",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/members/{accountId}": {
+      "delete": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Remove another member as owner, retaining separate listener grants",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/api/bands/{id}/leave": {
+      "post": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Leave a named band as a non-owner",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Band MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "description": "Invalid ID or request body."
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Band, account, membership or invitation unavailable to caller."
+          }
+        }
+      }
+    },
+    "/": {
       "get": {
         "tags": [
           "Demos"
@@ -58,23 +799,23 @@
         "tags": [
           "Demos"
         ],
-        "summary": "List demos in the signed-in user’s bands",
+        "summary": "List demos from the signed-in user's bands",
         "responses": {
           "200": {
-            "description": "Demos in the signed-in user’s bands",
+            "description": "Demos from bands where the caller is a current member",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Demo"
+                    "$ref": "#/components/schemas/DemoListItem"
                   }
                 }
               }
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
             "content": {
               "application/json": {
                 "schema": {
@@ -105,7 +846,7 @@
           "Demos"
         ],
         "summary": "Upload a new demo and version 1",
-        "description": "The signed-in user must belong to the selected band. Upload one MP3 and the demo details to create the demo and its first recording. The server assigns the uploader from the token.",
+        "description": "The signed-in user must belong to the selected band. Upload one MP3 and the demo details. The demo and its first recording are committed together after a listening copy has been produced. The server assigns the uploader from the token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -138,7 +879,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the selected band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -176,33 +927,11 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Too many concurrent uploads",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         },
         "security": [
           {
             "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "bandId",
-            "in": "query",
-            "required": false,
-            "description": "Omit to use a personal workspace. If supplied, band membership is checked before accepting audio.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-fA-F0-9]{24}$"
-            }
           }
         ]
       }
@@ -248,7 +977,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -258,7 +997,7 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -335,7 +1074,7 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
             "content": {
               "application/json": {
                 "schema": {
@@ -345,7 +1084,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -432,7 +1171,7 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
             "content": {
               "application/json": {
                 "schema": {
@@ -442,7 +1181,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -512,7 +1251,7 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
             "content": {
               "application/json": {
                 "schema": {
@@ -522,7 +1261,7 @@
             }
           },
           "403": {
-            "description": "Only the demo creator can perform this operation.",
+            "description": "Only a current band member who created the demo can perform this operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -603,7 +1342,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -613,7 +1362,7 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -644,6 +1393,7 @@
           "Versions"
         ],
         "summary": "Upload a new audio revision",
+        "description": "The signed-in user must belong to the demo's band. Upload one MP3 and a change note. The recording becomes current after a listening copy has been produced and publication commits.",
         "parameters": [
           {
             "name": "id",
@@ -689,7 +1439,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -699,7 +1459,17 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That version number already exists",
             "content": {
               "application/json": {
                 "schema": {
@@ -727,24 +1497,13 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Too many concurrent uploads",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "The signed-in user must belong to the demo's band. Upload one MP3 and a change note. The new revision becomes the current version."
+        ]
       }
     },
     "/api/demos/{id}/versions/{versionId}": {
@@ -799,7 +1558,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -809,7 +1578,7 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo or version not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -885,6 +1654,15 @@
                   "format": "binary"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
             }
           },
           "206": {
@@ -904,6 +1682,13 @@
                   "type": "string",
                   "example": "bytes 0-1023/8192"
                 }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
               }
             }
           },
@@ -918,7 +1703,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -928,7 +1723,164 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo, version or audio file not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/download": {
+      "get": {
+        "tags": [
+          "Versions"
+        ],
+        "summary": "Download the original MP3 as an attachment (current band members only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Demo MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "Version number within this demo (not the MongoDB version _id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "Optional byte range for seeking within the MP3.",
+            "schema": {
+              "type": "string",
+              "example": "bytes=0-1023"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP3 audio",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=demo-v1.mp3"
+                }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial MP3 audio for a byte-range request",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "description": "Byte range included in this response and the total size.",
+                "schema": {
+                  "type": "string",
+                  "example": "bytes 0-1023/8192"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=demo-v1.mp3"
+                }
+              },
+              "Cache-Control": {
+                "description": "Audio responses are private and must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Demo, version or audio file not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1010,7 +1962,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1020,7 +1982,7 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo or version not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1107,7 +2069,17 @@
             }
           },
           "401": {
-            "description": "Bearer token is missing, invalid or expired",
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1117,7 +2089,7 @@
             }
           },
           "404": {
-            "description": "Demo or requested version unavailable to this account",
+            "description": "Demo or version not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1314,16 +2286,6 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "Too many account requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -1385,16 +2347,34 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "Too many account requests",
+          }
+        }
+      }
+    },
+    "/api/bands/personal": {
+      "put": {
+        "tags": [
+          "Bands"
+        ],
+        "summary": "Get or create the caller's private My demos band",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's personal band",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/Band"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired."
           }
         }
       }
@@ -1532,23 +2512,25 @@
         }
       }
     },
-    "/api/demos/{id}/sharing": {
+    "/api/demos/{id}/share": {
       "parameters": [
         {
           "name": "id",
           "in": "path",
           "required": true,
+          "description": "Demo MongoDB ObjectId",
           "schema": {
             "type": "string",
-            "pattern": "^[a-fA-F0-9]{24}$"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
           }
         }
       ],
       "get": {
         "tags": [
-          "Sharing"
+          "Demos"
         ],
-        "summary": "Read sharing settings as the creator",
+        "summary": "Get the current share link",
         "security": [
           {
             "BearerAuth": []
@@ -1556,28 +2538,44 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Relative path or null when disabled",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SharingState"
+                  "type": "object",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "nullable": true,
+                      "pattern": "^/s/[A-Za-z0-9_-]{43}$"
+                    }
+                  }
                 }
               }
             }
           },
+          "400": {
+            "description": "Invalid path ID"
+          },
           "401": {
-            "description": "Sign in required"
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
           },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
+            "description": "Demo not found"
           }
         }
       },
       "put": {
         "tags": [
-          "Sharing"
+          "Demos"
         ],
-        "summary": "Enable or revoke the demo link as the creator",
+        "summary": "Enable sharing or return the existing link",
         "security": [
           {
             "BearerAuth": []
@@ -1585,184 +2583,47 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Stable relative path",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SharingState"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign in required"
-          },
-          "404": {
-            "description": "Link, demo, listener or recording unavailable"
-          },
-          "400": {
-            "description": "Invalid request"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "enabled"
-                ],
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
+                  "type": "object",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "nullable": false,
+                      "pattern": "^/s/[A-Za-z0-9_-]{43}$"
+                    }
                   }
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/demos/{id}/sharing/{listener}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[a-fA-F0-9]{24}$"
-          }
-        },
-        {
-          "name": "listener",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[a-fA-F0-9]{24}$"
-          }
-        }
-      ],
-      "put": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Approve a pending listener as the creator",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SharingState"
-                }
-              }
-            }
+          },
+          "400": {
+            "description": "Invalid path ID"
           },
           "401": {
-            "description": "Sign in required"
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
           },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
+            "description": "Demo not found"
+          },
+          "409": {
+            "description": "Concurrent revocation or token conflict"
           }
         }
       },
       "delete": {
         "tags": [
-          "Sharing"
+          "Demos"
         ],
-        "summary": "Remove one listener grant as the creator",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SharingState"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign in required"
-          },
-          "404": {
-            "description": "Link, demo, listener or recording unavailable"
-          }
-        }
-      }
-    },
-    "/api/shared/{token}": {
-      "parameters": [
-        {
-          "name": "token",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Get access state and, when approved, the current mix",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListeningState"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign in required"
-          },
-          "404": {
-            "description": "Link, demo, listener or recording unavailable"
-          }
-        }
-      }
-    },
-    "/api/shared/{token}/request": {
-      "parameters": [
-        {
-          "name": "token",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
-          }
-        }
-      ],
-      "post": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Request access to the demo",
+        "summary": "Revoke the link and clear requests and grants",
         "security": [
           {
             "BearerAuth": []
@@ -1770,43 +2631,42 @@
         ],
         "responses": {
           "204": {
-            "description": "Request recorded"
+            "description": "Sharing disabled"
+          },
+          "400": {
+            "description": "Invalid path ID"
           },
           "401": {
-            "description": "Sign in required"
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
           },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
+            "description": "Demo not found"
           }
         }
       }
     },
-    "/api/shared/{token}/audio/{version}": {
+    "/api/demos/{id}/share/listeners": {
       "parameters": [
         {
-          "name": "token",
+          "name": "id",
           "in": "path",
           "required": true,
+          "description": "Demo MongoDB ObjectId",
           "schema": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
-          }
-        },
-        {
-          "name": "version",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[a-fA-F0-9]{24}$"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
           }
         }
       ],
       "get": {
         "tags": [
-          "Sharing"
+          "Demos"
         ],
-        "summary": "Read the separately encoded current mix",
+        "summary": "List listener requests and approvals",
         "security": [
           {
             "BearerAuth": []
@@ -1814,56 +2674,171 @@
         ],
         "responses": {
           "200": {
-            "description": "Listening copy",
+            "description": "Listeners",
             "content": {
-              "audio/mpeg": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "username",
+                      "status"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-fA-F0-9]{24}$",
+                        "example": "6acae2f4e205dac0284f8c68"
+                      },
+                      "username": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "approved"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
           },
+          "400": {
+            "description": "Invalid path ID"
+          },
           "401": {
-            "description": "Sign in required"
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
           },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
-          },
-          "206": {
-            "description": "Partial listening copy"
-          },
-          "503": {
-            "description": "Encoder busy"
+            "description": "Demo not found"
           }
         }
       }
     },
-    "/api/shared/{token}/comments": {
+    "/api/demos/{id}/share/listeners/{userId}": {
       "parameters": [
         {
-          "name": "token",
+          "name": "id",
           "in": "path",
           "required": true,
+          "description": "Demo MongoDB ObjectId",
           "schema": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "description": "Listener MongoDB ObjectId",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
           }
         }
       ],
-      "post": {
+      "put": {
         "tags": [
-          "Sharing"
+          "Demos"
         ],
-        "summary": "Comment on the current mix",
+        "summary": "Approve a pending listener",
         "security": [
           {
             "BearerAuth": []
           }
         ],
         "responses": {
-          "201": {
-            "description": "Updated listener thread",
+          "204": {
+            "description": "Approved"
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo, active link or pending request not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Demos"
+        ],
+        "summary": "Remove an approval or dismiss a request",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Access removed"
+          },
+          "400": {
+            "description": "Invalid path ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Requires the demo creator with current band membership"
+          },
+          "404": {
+            "description": "Demo or active link not found"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "summary": "List listener comments on the current mix",
+        "responses": {
+          "200": {
+            "description": "Listener comments in chronological order",
             "content": {
               "application/json": {
                 "schema": {
@@ -1878,31 +2853,74 @@
           "401": {
             "description": "Sign in required"
           },
-          "404": {
-            "description": "Link, demo, listener or recording unavailable"
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "400": {
-            "description": "Invalid request"
+          "404": {
+            "description": "Link or version unavailable"
           },
           "409": {
-            "description": "Access or the current mix changed"
+            "description": "The current mix has changed"
           }
-        },
+        }
+      },
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "summary": "Comment on the current mix",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
-                  "versionId",
                   "text"
                 ],
                 "properties": {
-                  "versionId": {
-                    "type": "string",
-                    "pattern": "^[a-fA-F0-9]{24}$"
-                  },
                   "text": {
                     "type": "string",
                     "minLength": 1,
@@ -1912,7 +2930,159 @@
               }
             }
           }
+        },
+        "responses": {
+          "201": {
+            "description": "Published comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenerComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link or version unavailable"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
         }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "List listener comments on any version as a band member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Demo MongoDB ObjectId",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "6acae2f4e205dac0284f8c68"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "Version number within this demo (not the MongoDB version _id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listener comments in chronological order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListenerComment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, JSON, fields or file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not a member of the demo's band.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Demo or version not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/api/shared/{token}/reaction": {
@@ -1927,11 +3097,8 @@
           }
         }
       ],
-      "put": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Set or remove your song-level reaction",
+      "get": {
+        "summary": "Read song reaction totals and your choice",
         "security": [
           {
             "BearerAuth": []
@@ -1939,11 +3106,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Current totals and your choice",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReactionSummary"
+                  "$ref": "#/components/schemas/SongReactions"
                 }
               }
             }
@@ -1951,11 +3118,43 @@
           "401": {
             "description": "Sign in required"
           },
+          "403": {
+            "description": "Access required"
+          },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
+            "description": "Link unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set or replace your reaction across all versions",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current totals and your choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongReactions"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid reaction"
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "403": {
+            "description": "Access required"
+          },
+          "404": {
+            "description": "Link unavailable"
           }
         },
         "requestBody": {
@@ -1964,53 +3163,28 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
-                  "reaction"
+                  "kind"
                 ],
                 "properties": {
-                  "reaction": {
+                  "kind": {
                     "type": "string",
                     "enum": [
-                      "heart",
+                      "like",
                       "fire",
                       "applause",
-                      "mindblown"
-                    ],
-                    "nullable": true
+                      "mindBlown"
+                    ]
                   }
                 }
               }
             }
           }
         }
-      }
-    },
-    "/api/demos/{id}/versions/{versionId}/listener-comments": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[a-fA-F0-9]{24}$"
-          }
-        },
-        {
-          "name": "versionId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]*$"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Read a version listener thread as the creator",
+      },
+      "delete": {
+        "summary": "Remove your song reaction",
         "security": [
           {
             "BearerAuth": []
@@ -2018,14 +3192,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Current totals and your choice",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ListenerComment"
-                  }
+                  "$ref": "#/components/schemas/SongReactions"
                 }
               }
             }
@@ -2033,8 +3204,494 @@
           "401": {
             "description": "Sign in required"
           },
+          "403": {
+            "description": "Access required"
+          },
           "404": {
-            "description": "Link, demo, listener or recording unavailable"
+            "description": "Link unavailable"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          }
+        }
+      }
+    },
+    "/api/demos/{id}/versions/{versionId}/listener-comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments/authors/{authorId}": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s musician profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible musician profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      }
+    },
+    "/api/shared/{token}/versions/{versionNumber}/comments/authors/{authorId}/photo": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Get a commenter’s profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "versionNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "authorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Thread access required"
+          },
+          "404": {
+            "description": "Thread or author unavailable, or no profile picture"
+          },
+          "409": {
+            "description": "The current mix has changed"
+          }
+        }
+      }
+    },
+    "/api/users/profile/photo": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get your profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized JPEG profile picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Profile picture unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Upload or replace your profile picture",
+        "description": "Accepts JPEG, PNG or WebP up to 8 MB and 16 megapixels. The API stores only the square, metadata-free JPEG.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "photo"
+                ],
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Profile picture saved"
+          },
+          "400": {
+            "description": "Invalid image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "413": {
+            "description": "Image exceeds upload size limit"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Remove your profile picture",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Profile picture removed"
+          },
+          "401": {
+            "description": "Authentication required"
           }
         }
       }
@@ -2042,6 +3699,35 @@
   },
   "components": {
     "schemas": {
+      "BandFavourite": {
+        "type": "object",
+        "required": [
+          "favouriteBandId"
+        ],
+        "properties": {
+          "favouriteBandId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "nullable": true
+          }
+        }
+      },
+      "BandAccount": {
+        "type": "object",
+        "required": [
+          "_id",
+          "username"
+        ],
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "Error": {
         "type": "object",
         "properties": {
@@ -2085,6 +3771,30 @@
         },
         "required": [
           "message"
+        ]
+      },
+      "DemoListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Demo"
+          },
+          {
+            "type": "object",
+            "required": [
+              "shared",
+              "currentVersionNumber"
+            ],
+            "properties": {
+              "shared": {
+                "type": "boolean"
+              },
+              "currentVersionNumber": {
+                "type": "integer",
+                "minimum": 1,
+                "nullable": true
+              }
+            }
+          }
         ]
       },
       "Demo": {
@@ -2216,6 +3926,11 @@
             "minLength": 1,
             "maxLength": 5000
           },
+          "bandId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "example": "6acae2f4e205dac0284f8c68"
+          },
           "tempo": {
             "type": "number",
             "minimum": 1,
@@ -2234,6 +3949,7 @@
         "required": [
           "title",
           "description",
+          "bandId",
           "audio"
         ]
       },
@@ -2344,19 +4060,29 @@
           "userId": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
-            "example": "6acae2f4e205dac0284f8c68"
+            "example": "6acae2f4e205dac0284f8c68",
+            "description": "Stored author account ID. Legacy records without an account ID can omit this field."
           },
           "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 5000
+          },
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthor"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "band"
+            ]
           }
         },
         "required": [
           "_id",
           "versionId",
-          "userId",
-          "text"
+          "text",
+          "author"
         ]
       },
       "CommentInput": {
@@ -2375,6 +4101,10 @@
       "Band": {
         "type": "object",
         "properties": {
+          "personal": {
+            "type": "boolean",
+            "default": false
+          },
           "_id": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
@@ -2443,8 +4173,9 @@
           },
           "password": {
             "type": "string",
-            "minLength": 15,
+            "minLength": 12,
             "maxLength": 256,
+            "description": "Must pass the server's password strength check.",
             "format": "password",
             "writeOnly": true
           }
@@ -2515,51 +4246,50 @@
       },
       "ListenerComment": {
         "type": "object",
+        "required": [
+          "id",
+          "authorName",
+          "text",
+          "createdAt",
+          "author"
+        ],
         "properties": {
           "id": {
             "type": "string"
           },
-          "name": {
-            "type": "string"
+          "authorName": {
+            "type": "string",
+            "description": "Current username, or Unavailable author if the account cannot be resolved."
           },
           "text": {
             "type": "string"
-          }
-        }
-      },
-      "SharingState": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string",
-            "nullable": true
           },
-          "listeners": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "approved": {
-                  "type": "boolean"
-                }
-              }
-            }
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthor"
           }
         }
       },
-      "ReactionSummary": {
+      "SongReactions": {
         "type": "object",
+        "required": [
+          "counts",
+          "mine"
+        ],
         "properties": {
           "counts": {
             "type": "object",
+            "required": [
+              "like",
+              "fire",
+              "applause",
+              "mindBlown"
+            ],
             "properties": {
-              "heart": {
+              "like": {
                 "type": "integer",
                 "minimum": 0
               },
@@ -2571,7 +4301,7 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "mindblown": {
+              "mindBlown": {
                 "type": "integer",
                 "minimum": 0
               }
@@ -2579,56 +4309,94 @@
           },
           "mine": {
             "type": "string",
+            "nullable": true,
             "enum": [
-              "heart",
+              "like",
               "fire",
               "applause",
-              "mindblown"
-            ],
-            "nullable": true
+              "mindBlown",
+              null
+            ]
           }
         }
       },
-      "ListeningState": {
+      "CommentAuthor": {
         "type": "object",
+        "nullable": true,
+        "description": "The current account identity. Null means the author is unavailable.",
         "required": [
-          "state"
+          "id",
+          "username",
+          "hasPhoto"
         ],
         "properties": {
-          "state": {
+          "id": {
             "type": "string",
-            "enum": [
-              "request",
-              "pending",
-              "approved"
-            ]
+            "pattern": "^[a-fA-F0-9]{24}$"
           },
-          "title": {
+          "username": {
             "type": "string"
           },
-          "version": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "number": {
-                "type": "integer"
-              },
-              "date": {
-                "type": "string",
-                "format": "date-time"
-              }
-            }
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "Whether the account currently has a profile picture."
+          }
+        }
+      },
+      "CommentAuthorProfile": {
+        "type": "object",
+        "description": "The commenter’s identity and any musician details visible to this viewer under band sharing settings.",
+        "required": [
+          "id",
+          "username",
+          "hasPhoto"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
           },
-          "comments": {
+          "username": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "Whether the account currently has a profile picture."
+          },
+          "bio": {
+            "type": "string"
+          },
+          "instruments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ListenerComment"
+              "type": "string"
             }
           },
-          "reactions": {
-            "$ref": "#/components/schemas/ReactionSummary"
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "_id",
+                "name",
+                "instruments"
+              ],
+              "properties": {
+                "_id": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "instruments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         }
       }

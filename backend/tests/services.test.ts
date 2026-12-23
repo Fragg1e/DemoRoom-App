@@ -1,118 +1,154 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import mongoose, { type ClientSession } from "mongoose";
+import { BandModel } from "../src/models/bandModel.js";
 import { DemoModel } from "../src/models/demoModel.js";
 import { DemoVersionModel } from "../src/models/demoVersionModel.js";
 import { CommentModel } from "../src/models/commentModel.js";
+import { ReactionModel } from "../src/models/reactionModel.js";
 import { unlink } from "node:fs/promises";
 import { DemoVersionService } from "../src/services/demoVersionService.js";
 import { DemoService } from "../src/services/demoService.js";
-import { AudioCleanupModel } from "../src/models/audioCleanupModel.js";
+import { createListeningCopy, removeListeningCopy } from "../src/services/listeningCopy.js";
 
 const demoVersionService = new DemoVersionService();
 const demoService = new DemoService();
 
-// Models and file deletion are mocked so the tests leave real data untouched.
-vi.mock("../src/models/demoModel.js", () => ({
-    DemoModel: {
-        db: { transaction: (run: (session: object) => unknown) => run({}) },
-        updateOne: vi.fn(),
-        findOneAndDelete: vi.fn()
-    }
-}));
-
-vi.mock("../src/models/audioCleanupModel.js", () => ({
-    AudioCleanupModel: { insertMany: vi.fn(), find: vi.fn() }
-}));
-
-vi.mock("../src/models/demoVersionModel.js", () => ({
-    DemoVersionModel: class {
-        static find = vi.fn();
-        static findOne = vi.fn();
-        static deleteMany = vi.fn();
-        _id = "507f1f77bcf86cd799439014";
-        save = vi.fn().mockResolvedValue(undefined);
-
-        constructor(data: Record<string, unknown>) {
-            Object.assign(this, data);
-        }
-    }
-}));
-
-vi.mock("../src/models/commentModel.js", () => ({
-    CommentModel: { deleteMany: vi.fn() }
-}));
-
 vi.mock("node:fs/promises", () => ({ unlink: vi.fn() }));
+vi.mock("../src/services/listeningCopy.js", () => ({
+    createListeningCopy: vi.fn(),
+    removeListeningCopy: vi.fn()
+}));
 
 const demoId = "507f1f77bcf86cd799439011";
-const versionId = "507f1f77bcf86cd799439014";
-const latestVersion = vi.fn();
+const actorId = new mongoose.Types.ObjectId().toString();
+const versionId = new mongoose.Types.ObjectId();
+const session = {} as ClientSession;
+const demo = new DemoModel({ _id: demoId });
+const saveDemo = vi.spyOn(DemoModel.prototype, "save");
+const saveVersion = vi.spyOn(DemoVersionModel.prototype, "save");
+const findDemo = vi.spyOn(DemoModel, "findById");
+const transaction = vi.spyOn(mongoose.connection, "transaction");
+const latestLookup = vi.fn();
 
 beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(DemoModel.findOneAndDelete).mockResolvedValue({ _id: demoId });
-    vi.mocked(DemoModel.updateOne).mockResolvedValue({ matchedCount: 1 } as Awaited<ReturnType<typeof DemoModel.updateOne>>);
-    vi.mocked(DemoVersionModel.findOne).mockReturnValue({ sort: latestVersion } as any);
-    latestVersion.mockResolvedValue(null);
-    vi.mocked(unlink).mockResolvedValue(undefined);
+    vi.resetAllMocks();
+    demo.currentVersionId = null;
+    transaction.mockImplementation(callback => callback(session));
+    saveDemo.mockResolvedValue(demo);
+    vi.spyOn(BandModel, "updateOne").mockResolvedValue({
+        acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0, upsertedId: null
+    });
+    saveVersion.mockResolvedValue(undefined as any);
+    findDemo.mockReturnValue({ session: vi.fn().mockResolvedValue(demo) } as any);
+    vi.spyOn(DemoVersionModel, "findOne").mockReturnValue({
+        sort: vi.fn().mockReturnValue({ session: latestLookup })
+    } as any);
+    latestLookup.mockResolvedValue(null);
 });
 
-
 describe("Demo services", () => {
+    it("queries only demos with band IDs in the supplied set", async () => {
+        const bandIds = ["507f1f77bcf86cd799439012", "507f1f77bcf86cd799439016"];
+        vi.spyOn(DemoModel, "find").mockResolvedValue([demo]);
+
+        expect(await demoService.getAllDemos(bandIds)).toEqual([
+            { ...demo.toJSON(), shared: false, currentVersionNumber: null }
+        ]);
+        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } }, "+shareToken");
+    });
+
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(
         "stores a portable path for %s", async (file) => {
-            const version = await demoVersionService.createDemoVersion(demoId, file, "New take");
+            const version = await demoVersionService.createDemoVersion(demoId, file, "New take", actorId);
             expect(version.audioPath).toBe("uploads/take.mp3");
         }
     );
 
-    it("keeps shared recordings when deleting a demo", async () => {
-        vi.mocked(DemoVersionModel.find).mockResolvedValue([
-            { _id: versionId, audioPath: "recordings/sample.mp3" }
-        ]);
-        await demoService.deleteDemo(demoId);
-        expect(AudioCleanupModel.insertMany).toHaveBeenCalledWith(
-            [{ path: `uploads/listen-${versionId}.mp3` }], { session: {} }
-        );
-    });
-
-    it("creates version 1 and makes it the current recording", async () => {
-        const version = await demoVersionService.createDemoVersion(demoId, "uploads/first.mp3", "Initial version");
+    it("creates version 1 and makes it current in the same transaction", async () => {
+        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Initial version", actorId);
 
         expect(version.versionNumber).toBe(1);
-        expect(version.demoId).toBe(demoId);
-        expect(version.audioPath).toBe("uploads/first.mp3");
-        expect(version.save).toHaveBeenCalledOnce();
-        expect(DemoModel.updateOne).toHaveBeenCalledWith(
-            { _id: demoId }, { $set: { currentVersionId: versionId } }, { session: {} }
-        );
+        expect(version.demoId.toString()).toBe(demoId);
+        expect(demo.currentVersionId).toBe(version._id);
+        expect(saveVersion).toHaveBeenCalledWith({ session });
+        expect(saveDemo).toHaveBeenCalledWith({ session });
     });
 
-    it("creates version 2 when version 1 already exists", async () => {
-        latestVersion.mockResolvedValue({ versionNumber: 1 });
+    it("reruns the latest-version lookup after a transaction retry", async () => {
+        transaction.mockImplementation(async callback => {
+            await callback(session).catch(() => undefined);
+            return callback(session);
+        });
+        saveVersion.mockRejectedValueOnce(new Error("Write conflict"));
+        latestLookup.mockResolvedValueOnce(null).mockResolvedValueOnce({ versionNumber: 1 });
 
-        const version = await demoVersionService.createDemoVersion(demoId, "uploads/second.mp3", "Added chorus");
+        const version = await demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId);
 
         expect(version.versionNumber).toBe(2);
-        expect(version.changeNote).toBe("Added chorus");
-        expect(version.save).toHaveBeenCalledOnce();
+        expect(demo.currentVersionId).toBe(version._id);
+        expect(latestLookup).toHaveBeenCalledTimes(2);
+        expect(createListeningCopy).toHaveBeenCalledOnce();
     });
 
-    it("deletes metadata and queues audio cleanup within one transaction", async () => {
-        vi.mocked(DemoVersionModel.find).mockResolvedValue([
-            { _id: versionId, audioPath: "uploads/first.mp3" }
-        ]);
+    it("rejects a failed insert and removes its files after a definite abort", async () => {
+        const error = new Error("Save failed");
+        saveVersion.mockRejectedValue(error);
 
-        const deleted = await demoService.deleteDemo(demoId);
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
+            .rejects.toBe(error);
+        expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
+        expect(removeListeningCopy).toHaveBeenCalledOnce();
+    });
 
-        expect(deleted).toBe(true);
-        expect(CommentModel.deleteMany).toHaveBeenCalledWith({
-            versionId: { $in: [versionId] }
-        }, { session: {} });
-        expect(DemoVersionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session: {} });
-        expect(DemoModel.findOneAndDelete).toHaveBeenCalledWith({ _id: demoId }, { session: {} });
-        expect(AudioCleanupModel.insertMany).toHaveBeenCalledWith([
-            { path: "uploads/first.mp3" }, { path: `uploads/listen-${versionId}.mp3` }
-        ], { session: {} });
+    it("turns duplicate version numbers into a publication conflict", async () => {
+        saveVersion.mockRejectedValue(Object.assign(new Error("Duplicate"), { code: 11000 }));
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
+            .rejects.toThrow("Version number already exists");
+        expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
+        expect(removeListeningCopy).toHaveBeenCalledOnce();
+    });
+
+    it("never starts publication if transcoding fails", async () => {
+        vi.mocked(createListeningCopy).mockRejectedValue(new Error("Transcode failed"));
+
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
+            .rejects.toThrow("Transcode failed");
+        expect(transaction).not.toHaveBeenCalled();
+        expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
+    });
+
+    it("retains files when the commit result is unknown", async () => {
+        const error = new Error("Connection interrupted");
+        transaction.mockImplementation(async callback => {
+            await callback(session);
+            throw error;
+        });
+
+        await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
+            .rejects.toBe(error);
         expect(unlink).not.toHaveBeenCalled();
+        expect(removeListeningCopy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["recordings/sample.mp3", false],
+        ["uploads/first.mp3", true]
+    ])("deletes version data and copies for %s", async (audioPath, owned) => {
+        vi.spyOn(DemoVersionModel, "find").mockReturnValue({
+            session: vi.fn().mockResolvedValue([{ _id: versionId, id: versionId.toString(), audioPath }])
+        } as any);
+        vi.spyOn(DemoModel, "findOneAndDelete").mockResolvedValue(demo);
+        vi.spyOn(DemoVersionModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
+        vi.spyOn(CommentModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
+        vi.spyOn(ReactionModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
+
+        expect(await demoService.deleteDemo(demoId)).toBe(true);
+        expect(CommentModel.deleteMany).toHaveBeenCalledWith({ versionId: { $in: [versionId] } }, { session });
+        expect(ReactionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
+        expect(DemoVersionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
+        expect(DemoModel.findOneAndDelete).toHaveBeenCalledWith({ _id: demoId }, { session });
+        expect(removeListeningCopy).toHaveBeenCalledWith(versionId.toString());
+        if (owned) expect(unlink).toHaveBeenCalledWith(audioPath);
+        else expect(unlink).not.toHaveBeenCalled();
     });
 });

@@ -2,16 +2,15 @@
 
 <div class="version-layout">
   <section class="versions-list" aria-labelledby="versions-heading">
-    @if (downloadError(); as error) {
-      <p role="alert">{{ error }}</p>
-    }
-    @if (loading()) {
+    @if (!isSignedIn()) {
+      <p>Sign in to view recordings.</p>
+    } @else if (loading()) {
       <p role="status">Loading versions…</p>
     } @else if (errorMessage()) {
       <p role="alert">{{ errorMessage() }}</p>
     } @else {
       @for (version of newestFirst(); track version._id; let latest = $first) {
-        <article class="card version-card" [class.latest-version]="latest">
+        <article class="card version-card" tabindex="0" [class.latest-version]="latest">
           <div class="recording-header">
             <h3>Version {{ version.versionNumber }}</h3>
             @if (latest) {
@@ -19,42 +18,47 @@
             }
           </div>
           <p class="change-note">{{ version.changeNote }}</p>
-          @if (audio(); as recording) {
-            @if (recording.version === version.versionNumber && recording.url) {
-              <audio controls [src]="recording.url"
-                [attr.aria-label]="'Recording for version ' + version.versionNumber"></audio>
-            }
-            @if (recording.version === version.versionNumber && recording.error) {
-              <p role="alert">{{ recording.error }}</p>
-            }
-          }
-          @if (audio()?.version !== version.versionNumber || !audio()?.url) {
-            <button type="button" [disabled]="audio()?.loading" (click)="loadAudio(version.versionNumber)">
-              {{ audio()?.loading && audio()?.version === version.versionNumber ? 'Loading recording…' : 'Load recording' }}
+          @if (selected() === version.versionNumber) {
+            <p role="status">In the player</p>
+          } @else {
+            <button
+              type="button"
+              (click)="loadAudio(version.versionNumber)"
+              [disabled]="audioStatus()[version.versionNumber] === 'pending'"
+              [attr.aria-label]="'Load recording for version ' + version.versionNumber"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>
+              {{ audioStatus()[version.versionNumber] === 'pending' ? 'Loading recording…' : 'Load recording' }}
             </button>
+            @if (audioStatus()[version.versionNumber] === 'failed') {
+              <p role="alert">Could not load recording. Please try again.</p>
+            }
           }
-          <button type="button" (click)="downloadAudio(version.versionNumber)">Download original MP3</button>
-          @if (showListenerComments()) {
-            <details #listenerComments (toggle)="openListenerThread(version, listenerComments)">
-              <summary>Listener comments</summary>
-              @let thread = listenerThreads()[version._id];
-              @if (thread === 'loading') {
-                <p role="status">Loading listener comments…</p>
-              } @else if (thread === 'error') {
-                <p role="alert">Could not load listener comments.</p>
-              } @else if (thread) {
-                @for (comment of thread; track comment.id) {
-                  <p><strong>{{ comment.name }}</strong> · {{ comment.text }}</p>
-                } @empty {
-                  <p>No listener comments on this version.</p>
-                }
-              }
-            </details>
+          @let download = downloadStatus()[version.versionNumber];
+          <button type="button" class="secondary" [disabled]="download === 'pending'"
+            [attr.aria-label]="'Download MP3 for version ' + version.versionNumber"
+            (click)="downloadOriginal(version.versionNumber)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+            {{ download === 'pending' ? 'Downloading…' : 'Download MP3' }}
+          </button>
+          @if (download === 'denied') {
+            <p role="alert">Only current band members can download originals.</p>
+          } @else if (download === 'failed') {
+            <p role="alert">Could not download the MP3. Please try again.</p>
           }
-          <details #comments (toggle)="openComments(version._id, comments)">
-            <summary>Comments</summary>
-            @if (openedComments().has(version._id)) {
-              <app-comment-list [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+          <app-action-menu [label]="'Version ' + version.versionNumber">
+            <button type="button" role="menuitem" tabindex="-1" [disabled]="audioStatus()[version.versionNumber] === 'pending'" (click)="loadAudio(version.versionNumber, true)">Play</button>
+            <button type="button" role="menuitem" tabindex="-1" [disabled]="download === 'pending' || download === 'denied'" (click)="downloadOriginal(version.versionNumber)">Download original</button>
+          </app-action-menu>
+          <details>
+            <summary>Band comments</summary>
+            <app-comment-list (denied)="playback.stop(api())" [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+          </details>
+          <details #listeners (toggle)="listeners.open">
+            <summary>Listener comments</summary>
+            @if (listeners.open) {
+              <app-feedback [history]="true" [api]="api()" (denied)="playback.stop(api())"
+                [version]="version.versionNumber" />
             }
           </details>
         </article>
@@ -67,7 +71,7 @@
   <aside class="card demo-controls" aria-labelledby="demo-actions-heading">
     <h2 id="demo-actions-heading">Demo actions</h2>
     @if (isSignedIn()) {
-      <details class="upload-panel">
+      <details class="upload-panel" [open]="showUpload()">
         <summary>Upload a new version</summary>
         <div class="upload-fields">
           <label>

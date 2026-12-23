@@ -6,6 +6,10 @@ const bandService = new BandService();
 
 export class BandController {
 
+    getPersonalBand = async (req: Request, res: Response): Promise<void> => {
+        res.status(200).json(await bandService.getPersonalBand(req.user!.sub));
+    };
+
     getBands = async(req: Request, res: Response): Promise<void> =>{
         
         const userId = req.user!.sub;
@@ -39,9 +43,11 @@ export class BandController {
         const band = await bandService.createBand({
             name,
             ownerId,
+            lineup: new Map([[userId, { instruments: req.body.instruments }]]),
             memberIds: [ownerId]
         });
 
-        res.status(201).json(band);
+        const { lineup, ...created } = band.toObject();
+        res.status(201).json(created);
     };
 }

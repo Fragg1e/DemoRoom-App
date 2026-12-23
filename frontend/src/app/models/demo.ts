@@ -1,13 +1,13 @@
 export interface Demo {
   _id: string;
+  updatedAt: string;
+  currentVersionNumber?: number | null;
+  shared?: boolean;
   title: string;
   description: string;
   bandId: string;
   userId: string;
   currentVersionId: string | null;
-  sharingEnabled?: boolean;
-  versionNumber?: number;
-  updatedAt?: string;
   tempo?: number;
   key?: string;
 }

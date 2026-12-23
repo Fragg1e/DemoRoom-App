@@ -1,106 +1,85 @@
+import { ReactionModel } from "../models/reactionModel.js";
+import mongoose from "mongoose";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { CommentModel } from "../models/commentModel.js";
 import { unlink } from "node:fs/promises";
-import { listeningCopyPath, relativeAudioPath } from "../utils/audioPaths.js";
-import { AudioCleanupModel } from "../models/audioCleanupModel.js";
-import type { ClientSession } from "mongoose";
+import { relativeAudioPath } from "../utils/audioPaths.js";
+import { removeListeningCopy } from "./listeningCopy.js";
 
 export class DemoService {
-    //gets all demos in the database
     async getAllDemos(bandIds: string[]) {
-        const demos = await DemoModel.find({ bandId: { $in: bandIds } }).select("+share");
-        const versions = await DemoVersionModel.find({
-            _id: { $in: demos.flatMap(demo => demo.currentVersionId ? [demo.currentVersionId] : []) }
-        }).select("versionNumber");
-        const numbers = new Map(versions.map(version => [version.id, version.versionNumber]));
+        const demos = await DemoModel.find({ bandId: { $in: bandIds } }, "+shareToken");
+        const ids = demos.flatMap(demo => demo.currentVersionId ? [demo.currentVersionId] : []);
+        const versions = ids.length
+            ? await DemoVersionModel.find({ _id: { $in: ids } }, "demoId versionNumber").lean()
+            : [];
+        const byId = new Map(versions.map(version => [version._id.toString(), version]));
+
         return demos.map(demo => {
-            const { share, ...details } = demo.toObject();
+            const current = demo.currentVersionId && byId.get(demo.currentVersionId.toString());
             return {
-                ...details,
-                sharingEnabled: !!share,
-                versionNumber: demo.currentVersionId ? numbers.get(demo.currentVersionId.toString()) : undefined
+                ...demo.toJSON(),
+                shared: Boolean(demo.shareToken),
+                currentVersionNumber: current?.demoId.equals(demo._id) ? current.versionNumber : null
             };
         });
     }
 
-    //gets a specific demo by its ID
     async getDemoById(id: string) {
         return await DemoModel.findById(id);
     }
 
-    //creates a demo for the supplied user and band
-    async createDemo(title: string, description: string, userId: string, bandId: string, tempo: number | undefined, key: string | undefined, session: ClientSession) {
-        const demo = new DemoModel({
-            title,
-            description,
-            userId,
-            bandId
-        });
-
-        if (tempo !== undefined) {
-            demo.tempo = tempo;
-        }
-
-        if (key !== undefined && key.trim() !== "") {
-            demo.key = key.trim();
-        }
-
-        return await demo.save({ session });
-    }
-
-    //deletes a specific demo by its ID, along with all of its versions and comments
     async deleteDemo(id: string) {
-        return DemoModel.db.transaction(async session => {
+        let candidates: { id: string; audioPath: string }[] | undefined;
+        const versions = await mongoose.connection.transaction(async session => {
+            candidates = undefined;
+            // Take the same write conflict as publication before reading versions.
             const demo = await DemoModel.findOneAndDelete({ _id: id }, { session });
-            if (!demo) return false;
+            if (!demo) return null;
 
-            const versions = await DemoVersionModel.find({ demoId: id }, null, { session });
-            await CommentModel.deleteMany({ versionId: { $in: versions.map(version => version._id) } }, { session });
+            const versions = await DemoVersionModel.find({ demoId: id }).session(session);
+            const versionIds = versions.map(version => version._id);
+
+            await ReactionModel.deleteMany({ demoId: id }, { session });
+            await CommentModel.deleteMany({ versionId: { $in: versionIds } }, { session });
             await DemoVersionModel.deleteMany({ demoId: id }, { session });
+            candidates = versions.map(({ id, audioPath }) => ({ id, audioPath }));
+            return candidates;
+        }, { writeConcern: { w: "majority" } }).catch(async error => {
+            // Only a completed final callback could have reached commit.
+            if (!candidates) throw error;
+            const versionIds = candidates.map(version => version.id);
+            const confirmed = await Promise.all([
+                DemoModel.exists({ _id: id }).read("primary").readConcern("majority"),
+                DemoVersionModel.exists({ $or: [{ demoId: id }, { _id: { $in: versionIds } }] })
+                    .read("primary").readConcern("majority")
+            ]).then(([demo, version]) => !demo && !version, () => false);
+            if (confirmed) return candidates;
 
-            const paths = new Set(versions.flatMap(version => [
-                relativeAudioPath(version.audioPath), listeningCopyPath(version._id.toString())
-            ]));
-            const jobs = [...paths].filter(path => path?.startsWith("uploads/")).map(path => ({ path }));
-            if (jobs.length) await AudioCleanupModel.insertMany(jobs, { session });
-            return true;
+            console.error("Could not confirm demo deletion. Files retained for reconciliation.",
+                { demoId: id, versionIds });
+            throw error;
         });
-    }
 
-    async cleanDeletedAudio() {
-        const due = { availableAt: { $lte: new Date() } };
-        const jobs = await AudioCleanupModel.find(due).sort({ availableAt: 1, _id: 1 }).limit(100);
-        for (const candidate of jobs) {
-            const job = await AudioCleanupModel.findOneAndUpdate(
-                { _id: candidate._id, ...due },
-                { $set: { claimed: true, availableAt: new Date(Date.now() + 60_000) } }
-            );
-            if (!job) continue;
+        if (!versions) return false;
 
-            const audioPath = relativeAudioPath(job.path);
-            try {
-                if (audioPath?.startsWith("uploads/")) await unlink(audioPath);
-            } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-                    console.error("Audio cleanup failed", job.id);
-                    continue;
-                }
-            }
-            await job.deleteOne();
+        for (const version of versions) {
+            const audioPath = relativeAudioPath(version.audioPath);
+            if (audioPath?.startsWith("uploads/")) await this.removeUpload(audioPath);
+            await removeListeningCopy(version.id);
         }
+        return true;
     }
 
-    // removes audio file when error occurs during a method
     async removeUpload(audioPath?: string) {
         if (!audioPath) return;
 
         try {
             await unlink(audioPath);
         } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-                console.error("Could not remove uploaded audio");
-            }
+            const { code } = error as NodeJS.ErrnoException;
+            if (code !== "ENOENT") console.error("Could not remove uploaded audio:", code);
         }
     }
 }

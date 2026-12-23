@@ -27,6 +27,7 @@ const demoVersionSchema = new Schema<IDemoVersion>({
         required: true,
         min: 1
     },
+    durationSeconds: { type: Number, min: 0 },
     audioPath: {
         type: String,
         required: true,
@@ -38,15 +39,18 @@ const demoVersionSchema = new Schema<IDemoVersion>({
         trim: true
     }
 
-}, { timestamps: true });
+}, { timestamps: true, autoIndex: false });
 
-demoVersionSchema.index({ demoId: 1, versionNumber: 1 });
+demoVersionSchema.index(
+    { demoId: 1, versionNumber: 1 },
+    { unique: true, name: "unique_demo_version_number" }
+);
 
 export interface IDemoVersion {
     demoId: Types.ObjectId;
     versionNumber: number;
     audioPath: string;
-    createdAt?: Date;
+    durationSeconds?: number;
     changeNote: string;
 }
 

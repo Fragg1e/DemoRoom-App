@@ -5,15 +5,21 @@ import { NotFoundError } from "../utils/apperrors.js";
 
 export class BandService {
 
-    async getPersonalWorkspace(userId: string) {
-        const owner = { ownerId: userId, personal: true };
+    async getPersonalBand(ownerId: string) {
+        const filter = { ownerId, personal: true };
         try {
-            return await BandModel.findOneAndUpdate(owner, {
-                $setOnInsert: { name: "Personal workspace", memberIds: [userId] }
-            }, { upsert: true, returnDocument: "after" });
+            return await BandModel.findOneAndUpdate(
+                filter,
+                { $setOnInsert: { name: "My demos", memberIds: [ownerId] } },
+                { upsert: true, returnDocument: "after" }
+            );
         } catch (error) {
-            if ((error as { code?: number }).code !== 11000) throw error;
-            return await BandModel.findOne(owner).orFail();
+            // Another first request may have inserted the personal band concurrently.
+            if (error instanceof Error && "code" in error && error.code === 11000) {
+                const winner = await BandModel.findOne(filter);
+                if (winner) return winner;
+            }
+            throw error;
         }
     }
 

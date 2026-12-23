@@ -1,0 +1,47 @@
+<section class="card" aria-labelledby="share-heading">
+  <div class="row">
+    <h2 id="share-heading">Listening link</h2>
+    <button class="secondary" (click)="share('GET')" [disabled]="busy()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1 5"/></svg>
+      Refresh
+    </button>
+  </div>
+  @if (busy()) { <p role="status">Checking access…</p> }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (url() === null) {
+    <p><strong>Private</strong> · Only band members can listen.</p>
+    <p class="muted">Enable a link so friends can sign in and request access to this demo and future versions.</p>
+    <button (click)="share('PUT')" [disabled]="busy()">Enable sharing</button>
+  } @else if (url(); as link) {
+    <p>Friends sign in and request access. Once approved, they can use this link for every new mix.</p>
+    <div class="row">
+      <input #field readonly aria-label="Listening link" [value]="link" (click)="field.select()" />
+      <button (click)="copy(field)" [disabled]="busy()">Copy link</button>
+    </div>
+    <p role="status">{{ notice() }}</p>
+    @if (listeners(); as people) {
+      <h3>Listeners</h3>
+      @if (people.length) {
+        <p class="muted">Names may repeat. Verify the account ID with your friend before approving.</p>
+      }
+      @for (person of people; track person.id) {
+        <div class="row person" role="group" [attr.aria-label]="person.username + ' ' + person.id">
+          <div>
+            <strong>{{ person.username }}</strong> · {{ person.status === 'pending' ? 'Pending' : 'Approved' }}
+            <div class="muted">Account ID <code>{{ person.id }}</code></div>
+          </div>
+          <div class="row">
+            @if (person.status === 'pending') {
+              <button (click)="change(person, 'PUT')" [disabled]="busy()">Approve</button>
+            }
+            <button class="secondary" (click)="change(person, 'DELETE')" [disabled]="busy()">Remove</button>
+          </div>
+        </div>
+      } @empty {
+        <p class="muted">No requests or approvals yet. Refresh to check for new requests.</p>
+      }
+    }
+    <p class="muted">Band members keep access even if you remove them here or stop sharing.</p>
+    <button class="secondary stop" (click)="share('DELETE')" [disabled]="busy()">Stop sharing</button>
+  }
+</section>

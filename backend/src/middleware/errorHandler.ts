@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import mongoose from "mongoose";
 import multer from "multer";
-import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from "../utils/apperrors.js";
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "../utils/apperrors.js";
 
 //gets the error and returns a HTTP status code and response message based on the type of error
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
@@ -22,6 +22,11 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 
     if (error instanceof UnauthorizedError) {
         res.status(401).json({ message: error.message });
+        return;
+    }
+
+    if (error instanceof ForbiddenError) {
+        res.status(403).json({ message: error.message });
         return;
     }
 
@@ -56,12 +61,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
         return;
     }
 
-    if (error?.status === 503) {
-        res.status(503).json({ message: "Audio is busy. Try again." });
-        return;
-    }
-
-    if (error?.code === "ENOENT" || error?.status === 404) {
+    if (error?.status === 404) {
         res.status(404).json({message: "Audio file not found"});
         return;
     }

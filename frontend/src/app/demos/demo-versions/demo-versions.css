@@ -8,6 +8,8 @@
   grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
 }
 
+.versions-list { min-width: 0 }
+
 .version-card {
   margin-bottom: 1rem;
   overflow-wrap: anywhere;
@@ -29,7 +31,8 @@
 }
 
 .version-label {
-  font-size: 0.875rem;
+  font: .85rem var(--mono);
+  color: var(--positive);
 }
 
 .change-note {
@@ -45,7 +48,8 @@ audio {
 
 .version-card details {
   border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
 }
 
 summary {

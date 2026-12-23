@@ -1,35 +1,66 @@
 <main>
-  <header class="library-header">
-    <div>
-      <h1>My demos</h1>
-      
-    </div>
-    <a class="button-link" routerLink="/demos/new">Upload demo</a>
-  </header>
-
   @if (loading()) {
     <p role="status">Loading demos…</p>
   } @else if (errorMessage()) {
     <p class="card" role="alert">{{ errorMessage() }}</p>
-  } @else if (demos().length === 0) {
-    <p class="card">No demos yet. Upload your first recording to get started.</p>
+    <a routerLink="/bands">View bands</a>
   } @else {
-    <label for="demo-search">Search by title</label>
-    <input id="demo-search" type="search" (input)="query.set($any($event.target).value)" />
+    <header class="library-header jacket">
+      <div>
+        <h1>{{ band()?.personal ? 'My demos' : band()?.name ?? 'All demos' }}</h1>
+      </div>
+      <div class="actions">
+        <a class="button-link" routerLink="/demos/new"
+           [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
+          Upload demo
+        </a>
+        @if (band() && !band()?.personal) {
+          <a [routerLink]="['/bands', band()?._id, 'lineup']">Lineup</a>
+        }
+        @if (band()) { <a [routerLink]="['/bands', band()?._id, 'releases']">Releases</a> <a routerLink="/all">All demos</a> }
+      </div>
+    </header>
+    <div class="library-tools">
+      <h2>Demos <span>{{ visibleDemos().length }}</span></h2>
+      <label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Search demos" placeholder="Search demos" [value]="query()" (input)="query.set($event.target.value)" />
+      </label>
+    </div>
     <div class="demo-grid">
       @for (demo of visibleDemos(); track demo._id) {
-        <a class="card demo-card" [routerLink]="['/demos', demo._id]"
-           [attr.aria-label]="'Open demo: ' + demo.title">
-          <h2>{{ demo.title }}</h2>
-          <p class="muted details">
-            @if (demo.versionNumber) { <span>Version {{ demo.versionNumber }}</span> }
-            @if (demo.updatedAt) { <span>{{ demo.updatedAt | date:'mediumDate' }}</span> }
-            <span>{{ demo.sharingEnabled ? 'Link enabled' : 'Private' }}</span>
-          </p>
-          <span class="open-link" aria-hidden="true">Open demo →</span>
-        </a>
+        <article class="demo-row" tabindex="0">
+          <a #openDemo class="card demo-card" [routerLink]="['/demos', demo._id]"
+             [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1, library: band()?.personal ? 1 : null}">
+            <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
+            <div>
+              <h2>{{ demo.title }}</h2>
+              @if (demo.description) { <p class="muted description">{{ demo.description }}</p> }
+            </div>
+            <p class="muted details">
+              <span>{{ demo.currentVersionNumber ? 'Version ' + demo.currentVersionNumber : 'No version' }}</span>
+              <time [attr.datetime]="demo.updatedAt">{{ demo.updatedAt | date:'mediumDate' }}</time>
+              @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
+              @if (demo.key) { <span>Key {{ demo.key }}</span> }
+            </p>
+            <span class="sharing" [class.shared]="demo.shared">{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
+          <app-action-menu [label]="demo.title">
+            <button type="button" role="menuitem" tabindex="-1" (click)="openDemo.click()">Open</button>
+            @if (demo.currentVersionNumber) {
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'play')">Play</button>
+            }
+            @if (auth.currentUser()?.id === demo.userId) {
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'edit')">Edit</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'upload')">Upload new version</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="openAction(demo, 'share')">Share</button>
+            }
+          </app-action-menu>
+        </article>
       } @empty {
-        <p>No matching demos.</p>
+        <p class="empty" role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p>
       }
     </div>
   }

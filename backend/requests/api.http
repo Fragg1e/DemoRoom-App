@@ -63,7 +63,7 @@ Content-Type: application/json
 
 ### POST request with correct data (201)
 # @name createDemo
-POST {{baseUrl}}/api/demos?bandId={{bandId}}
+POST {{baseUrl}}/api/demos
 Authorization: Bearer {{ownerToken}}
 Content-Type: multipart/form-data; boundary=DemoRoomBoundary
 
@@ -75,6 +75,10 @@ Submission Demo
 Content-Disposition: form-data; name="description"
 
 Description of the demo
+--DemoRoomBoundary
+Content-Disposition: form-data; name="bandId"
+
+{{bandId}}
 --DemoRoomBoundary
 Content-Disposition: form-data; name="tempo"
 
@@ -91,7 +95,7 @@ Content-Type: audio/mpeg
 --DemoRoomBoundary--
 
 ### POST request which fails validation. (400: blank title)
-POST {{baseUrl}}/api/demos?bandId={{bandId}}
+POST {{baseUrl}}/api/demos
 Authorization: Bearer {{ownerToken}}
 Content-Type: multipart/form-data; boundary=DemoRoomBoundary
 
@@ -102,6 +106,10 @@ Content-Disposition: form-data; name="title"
 Content-Disposition: form-data; name="description"
 
 Invalid title test
+--DemoRoomBoundary
+Content-Disposition: form-data; name="bandId"
+
+{{bandId}}
 --DemoRoomBoundary
 Content-Disposition: form-data; name="audio"; filename="sample.mp3"
 Content-Type: audio/mpeg

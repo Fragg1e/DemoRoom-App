@@ -1,0 +1,9 @@
+section { margin-bottom: 2rem }
+.row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between }
+h2 { margin: 0 }
+h3 { margin-top: 1.5rem }
+.row input[readonly] { flex: 1 1 16rem; min-width: 0; margin: 0; font-family: var(--mono) }
+.person { padding-block: .9rem; border-block-start: 1px solid var(--border) }
+.person > div { min-width: 0 }
+.muted { font-size: .925rem }
+button.secondary.stop { color: var(--danger) }

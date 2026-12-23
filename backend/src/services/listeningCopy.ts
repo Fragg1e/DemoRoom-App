@@ -1,57 +1,91 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, rename, rm } from "node:fs/promises";
-import { resolve } from "node:path";
-import { promisify } from "node:util";
-import { DemoVersionModel } from "../models/demoVersionModel.js";
-import { listeningCopyPath, relativeAudioPath } from "../utils/audioPaths.js";
-import { NotFoundError } from "../utils/apperrors.js";
+import { link, mkdir, unlink } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import { relativeAudioPath } from "../utils/audioPaths.js";
+import { ValidationError } from "../utils/apperrors.js";
 
-import { AudioCleanupModel } from "../models/audioCleanupModel.js";
+function encodeAudio(args: string[]): Promise<number | undefined> {
+    return new Promise((resolve, reject) => {
+        const child = spawn("ffmpeg", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        let durationSeconds: number | undefined;
+        let stderr = "";
+        let processError: Error | undefined;
 
-const encode = promisify(execFile);
-const pending = new Map<string, Promise<string>>();
+        const stopOnPipeError = (error: Error) => {
+            if (processError) return;
+            processError = error;
+            child.kill();
+        };
 
-async function createCopy(id: string, original: string, output: string) {
-    const staged = `uploads/${randomUUID()}.mp3`;
-    const tmp = resolve(staged);
-    const cleanup = await AudioCleanupModel.create({
-        path: staged, availableAt: new Date(Date.now() + 10 * 60_000)
+        const progress = createInterface({ input: child.stdout, crlfDelay: Infinity });
+        progress.on("error", stopOnPipeError);
+        progress.on("line", line => {
+            // Older FFmpeg reports microseconds under the out_time_ms key.
+            const match = /^out_time_(?:us|ms)=(\d+)$/.exec(line);
+            if (!match) return;
+            const seconds = Number(match[1]) / 1_000_000;
+            if (Number.isFinite(seconds) && seconds > 0) durationSeconds = seconds;
+        });
+        child.stderr.on("error", stopOnPipeError);
+        child.stderr.setEncoding("utf8").on("data", chunk => {
+            const remaining = 64 * 1024 - stderr.length;
+            if (remaining > 0) stderr += chunk.slice(0, remaining);
+        });
+        child.on("error", error => { processError ??= error; });
+        child.once("close", (code, signal) => {
+            if (processError) {
+                reject(processError);
+            } else if (code === 0) {
+                resolve(durationSeconds);
+            } else if (code !== null &&
+                /Invalid data found when processing input|Failed to find two consecutive MPEG audio frames|Error while decoding stream|Header missing/i.test(stderr)) {
+                reject(new ValidationError("Please upload a valid MP3 file", []));
+            } else {
+                reject(new Error(`FFmpeg failed (${signal ?? code}): ${stderr.trim()}`));
+            }
+        });
     });
+}
+
+export function listeningCopyPath(versionId: string): string {
+    if (!/^[\da-f]{24}$/i.test(versionId)) throw new Error("Invalid version ID");
+    return `listening-copies/${versionId}.mp3`;
+}
+
+async function removeFile(path: string) {
     try {
-        await mkdir(resolve("uploads"), { recursive: true });
-        await encode(process.env.FFMPEG_PATH || "ffmpeg", [
-            "-nostdin", "-v", "error", "-i", resolve(original), "-map", "0:a:0",
-            "-map_metadata", "-1", "-map_chapters", "-1", "-c:a", "libmp3lame",
-            "-ac", "1", "-ar", "32000", "-b:a", "64k", "-f", "mp3", tmp
-        ], { timeout: 120_000, windowsHide: true });
-        await rename(tmp, output);
-        if (!await DemoVersionModel.exists({ _id: id })) {
-            await rm(output, { force: true });
-            throw new NotFoundError("Recording unavailable");
-        }
-        return output;
-    } finally {
-        await rm(tmp, { force: true });
-        await cleanup.deleteOne().catch(() => undefined);
+        await unlink(path);
+    } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (code !== "ENOENT") console.error("Listening copy cleanup failed:", code);
     }
 }
 
-export async function listeningCopy(id: string, audioPath: string) {
-    const original = relativeAudioPath(audioPath);
-    if (!original) throw new NotFoundError("Recording unavailable");
-    const output = resolve(listeningCopyPath(id));
+export async function createListeningCopy(versionId: string, audioPath: string): Promise<number | undefined> {
+    const source = relativeAudioPath(audioPath);
+    if (!source) throw new Error("Invalid recording path");
+
+    const destination = listeningCopyPath(versionId);
+    const temporary = `listening-copies/.${randomUUID()}.tmp`;
+    await mkdir("listening-copies", { recursive: true });
+
     try {
-        await access(output);
-        return output;
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        const durationSeconds = await encodeAudio([
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
+            "-progress", "pipe:1",
+            "-f", "mp3", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+            "-map_chapters", "-1", "-c:a", "libmp3lame", "-ar", "44100", "-b:a", "128k",
+            "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "-n", temporary
+        ]);
+        // Publish the completed file atomically without overwriting an existing copy.
+        await link(temporary, destination);
+        return durationSeconds;
+    } finally {
+        await removeFile(temporary);
     }
-    let job = pending.get(id);
-    if (!job) {
-        if (pending.size >= 2) throw Object.assign(new Error("Audio is busy. Try again."), { status: 503 });
-        job = createCopy(id, original, output).finally(() => pending.delete(id));
-        pending.set(id, job);
-    }
-    return job;
+}
+
+export async function removeListeningCopy(versionId: string): Promise<void> {
+    await removeFile(listeningCopyPath(versionId));
 }

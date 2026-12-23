@@ -25,9 +25,9 @@ describe('authInterceptor', () => {
     req.flush([]);
   });
 
-  it('leaves requests outside the API unchanged', () => {
-    TestBed.inject(HttpClient).get('/assets/example.json').subscribe();
-    const req = TestBed.inject(HttpTestingController).expectOne('/assets/example.json');
+  it.each(['/assets/example.json', 'https://example.test/api/bands', '//example.test/api/bands', '/api/users/login', '/api-docs'])('leaves %s unauthenticated', (url) => {
+    TestBed.inject(HttpClient).get(url).subscribe();
+    const req = TestBed.inject(HttpTestingController).expectOne(url);
     expect(req.request.headers.has('Authorization')).toBe(false);
     req.flush({});
   });

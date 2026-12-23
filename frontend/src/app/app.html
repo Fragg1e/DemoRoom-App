@@ -1,21 +1,34 @@
-<mat-toolbar>
+<header>
   <div class="toolbar-inner">
-    <a routerLink="/" class="home-link">Demo<span>Room</span></a>
-
+    <a routerLink="/" class="home-link" aria-label="DemoRoom"><img src="mark.svg" width="32" height="32" alt="" /><span>Demo<span class="wordmark-accent">Room</span></span></a>
+    @if (currentUser()) {
+      <nav aria-label="Main">
+        <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{exact:true}">Home</a>
+        <a routerLink="/library" routerLinkActive="active" ariaCurrentWhenActive="page">My demos</a>
+        <a routerLink="/bands" routerLinkActive="active" ariaCurrentWhenActive="page">Bands</a>
+        <a routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">Account</a>
+      </nav>
+    }
     <div class="toolbar-actions">
-      @if (currentUser(); as account) {
-        <span class="account-name">{{ account.username }}</span>
-        <button type="button" class="logout-button" (click)="logOut()">Log out</button>
-      } @else {
-        <a routerLink="/login">Log in</a>
-      }
-
-      <label class="theme-toggle">
-        <input type="checkbox" [checked]="darkMode()" (change)="toggleDarkMode()" />
-        Dark mode
+      <label class="theme-toggle" title="Dark mode">
+        <input type="checkbox" aria-label="Dark mode" [checked]="darkMode()" (change)="toggleDarkMode()" />
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          @if (darkMode()) {
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+          } @else {
+            <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+          }
+        </svg>
       </label>
+      @if (currentUser(); as account) {
+        <a class="avatar" routerLink="/account" [title]="account.username" [attr.aria-label]="account.username">{{ account.username.slice(0,1) }}</a>
+        <button type="button" class="secondary" (click)="logOut()">Log out</button>
+      } @else {
+        <a routerLink="/login" [state]="loginState()" routerLinkActive="current">Log in</a>
+      }
     </div>
   </div>
-</mat-toolbar>
-
+</header>
 <router-outlet />
+<app-player />

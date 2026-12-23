@@ -1,11 +1,12 @@
+import { Player } from './player';
 import { DOCUMENT } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
-import { MatToolbarModule } from '@angular/material/toolbar';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { shareState } from './guards/share-state';
 import { AuthService } from './services/auth';
 
 @Component({
-  imports: [RouterLink, RouterOutlet, MatToolbarModule],
+  imports: [Player, RouterLink, RouterLinkActive, RouterOutlet],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -15,6 +16,9 @@ export class App {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  protected readonly loginState = computed(() =>
+    shareState(this.router.lastSuccessfulNavigation()?.extras.state?.['returnTo'])
+  );
   protected readonly darkMode = signal(true);
   protected readonly currentUser = this.auth.currentUser;
 

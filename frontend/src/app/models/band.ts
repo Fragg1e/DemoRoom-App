@@ -1,7 +1,7 @@
 export interface Band {
     _id: string;
+    personal?: boolean;
     name: string;
     ownerId: string;
-    personal?: boolean;
     memberIds: string[];
 }

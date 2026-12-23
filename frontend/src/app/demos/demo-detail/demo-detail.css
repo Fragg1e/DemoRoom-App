@@ -1,40 +1,17 @@
-.demo-header {
-  margin-bottom: 1.5rem;
-}
-
-.demo-header h1 {
-  font-size: clamp(2rem, 5vw, 2.75rem);
-}
-
-.demo-header p {
-  margin: 0;
-  max-width: 62ch;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-form {
-  margin-top: 1rem;
-}
-
-summary {
-  font-weight: 700;
-  cursor: pointer;
-}
-
+.demo-header { margin-bottom: 2rem }
+.demo-header h1 { font-size: clamp(2rem, 5vw, 2.85rem); margin: 0 }
+.demo-header p { margin: .65rem 0 0; white-space: pre-wrap }
+.demo-header p:empty { display: none }
+form { margin-top: 1rem }
+summary { cursor: pointer }
 .edit-panel {
-  padding-block: 0.75rem;
+  padding-block: .75rem;
   border-top: 1px solid var(--border);
 }
-
-.edit-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.delete-button, .delete-button:hover:not(:disabled) {
+.edit-actions { display: flex; flex-wrap: wrap; gap: .5rem }
+.delete-button, .delete-button:hover:enabled {
   border-color: var(--danger);
   background: transparent;
   color: var(--danger);
 }
+.demo-header button { margin-top: 1.25rem }

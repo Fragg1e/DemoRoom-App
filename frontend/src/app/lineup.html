@@ -1,0 +1,60 @@
+<main>
+  @if (accountId) {
+    <a [routerLink]="['/bands', id, 'lineup']">← Back to lineup</a>
+  } @else {
+    <a [routerLink]="['/bands', id]">← Band demos</a>
+  }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (musician(); as person) {
+    <h1>{{ person.username }}</h1>
+    @if (person.bio) { <p>{{ person.bio }}</p> }
+    @if (person.instruments?.length) { <p>Plays {{ person.instruments?.join(', ') }}</p> }
+    @for (band of person.bands; track band._id) {
+      <section class="card">
+        @if ($first) { <small>This band</small> }
+        <strong>{{ band.name }}</strong>
+        {{ band.instruments.join(', ') || 'Not specified' }}
+      </section>
+    }
+  } @else if (roster(); as people) {
+    <h1>{{ people.name }}</h1>
+    <h2>Lineup</h2>
+    @for (member of people.members; track member._id) {
+      <div class="member-row" tabindex="0">
+        <a #profileLink class="member card" [routerLink]="['/bands', id, 'lineup', member._id]">
+        <span class="sleeve" [attr.data-print]="member._id.slice(-1)" aria-hidden="true"></span>
+        <span>
+          <strong>{{ member.username }} @if (people.ownerId === member._id) { <small>Owner</small> }</strong>
+          {{ member.instruments.join(', ') || 'Not specified' }}
+        </span>
+        <span class="arrow" aria-hidden="true">→</span>
+        </a>
+        <app-action-menu [label]="member.username">
+          <button type="button" role="menuitem" tabindex="-1" (click)="profileLink.click()">View profile</button>
+          @if (auth.currentUser()?.id === people.ownerId && member._id !== people.ownerId) {
+            <hr role="separator">
+            <button type="button" role="menuitem" tabindex="-1" [disabled]="removing()" (click)="remove(people, member)">Remove member</button>
+          }
+        </app-action-menu>
+      </div>
+    }
+    @if (editing()) {
+      <fieldset class="card" [disabled]="saving()">
+        <app-instrument-picker #picker label="What do you play in this band?" [(selected)]="selected"
+          [suggestions]="suggestions()" />
+        <label><input #profile type="checkbox" [checked]="people.mine.shareProfile" />
+          Share my bio and general instruments with this band</label>
+        <label><input #membership type="checkbox" [checked]="people.mine.shareMembership" />
+          Show this band and my instruments here to my other bandmates</label>
+        @if (picker.pending()) { <p role="status">Add or clear the instrument before saving.</p> }
+        <div class="actions">
+          <button [disabled]="saving() || !selected().length || !!picker.pending()" (click)="save(profile.checked, membership.checked)">Save</button>
+          <button class="secondary" [disabled]="saving()" (click)="editing.set(false)">Cancel</button>
+        </div>
+      </fieldset>
+    } @else {
+      @if (!people.mine.instruments.length) { <p>What do you play in this band?</p> }
+      <button (click)="edit(people)">{{ people.mine.instruments.length ? 'Edit instruments and privacy' : 'Add instruments' }}</button>
+    }
+  } @else if (!error()) { <p role="status">Loading…</p> }
+</main>

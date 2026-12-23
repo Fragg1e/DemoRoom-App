@@ -55,29 +55,25 @@ const demoSchema = new Schema<IDemo>({
         ref: "User",
         required: true
     },
-    share: {
-        type: new Schema({
-            token: { type: String, required: true },
-            grants: [new Schema({
-                userId: { type: Schema.Types.ObjectId, required: true },
-                approved: { type: Boolean, required: true }
-            }, { _id: false })]
-        }, { _id: false }),
-        select: false
-    },
-    reactions: { type: Map, of: String, select: false, default: undefined },
-    writeRevision: {
-        type: Number,
-        select: false
-    },
+    shareToken: { type: String, select: false, unique: true, sparse: true },
+    pendingIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
+    listenerIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     currentVersionId: {
         type: Schema.Types.ObjectId,
         ref: "DemoVersion",
         default: null
     }
-}, { timestamps: true });
-
-demoSchema.index({ "share.token": 1 }, { unique: true, sparse: true });
+}, {
+    timestamps: true,
+    // select:false only applies to queries. Newly created documents also reach res.json().
+    toJSON: {
+        transform(_doc, result) {
+            delete result.shareToken;
+            delete result.pendingIds;
+            delete result.listenerIds;
+        }
+    }
+});
 
 export interface IDemo {
     title: string;
@@ -86,10 +82,10 @@ export interface IDemo {
     tempo?: number | null;
     key?: string | null;
     userId: Types.ObjectId;
+    shareToken?: string;
+    pendingIds?: Types.ObjectId[];
+    listenerIds?: Types.ObjectId[];
     currentVersionId: Types.ObjectId | null;
-    share?: { token: string; grants: { userId: Types.ObjectId; approved: boolean }[] };
-    reactions?: Map<string, string>;
-    writeRevision?: number;
 }
 
 export const DemoModel = model<IDemo>("Demo", demoSchema);
