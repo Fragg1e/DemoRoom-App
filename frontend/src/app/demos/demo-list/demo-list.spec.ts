@@ -20,7 +20,7 @@ describe('DemoList', () => {
     component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne('http://localhost:3000/api/demos').flush([]);
+    http.expectOne('/api/demos').flush([]);
     await fixture.whenStable();
     http.verify();
   });

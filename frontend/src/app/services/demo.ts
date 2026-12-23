@@ -8,7 +8,7 @@ import { inject, Injectable } from '@angular/core';
 export class DemoService { 
 
   private http = inject(HttpClient);
-  private baseUrl = 'http://localhost:3000/api/demos';
+  private baseUrl = '/api/demos';
 
   getDemos() {
     return this.http.get<Demo[]>(`${this.baseUrl}`);
@@ -26,7 +26,7 @@ export class DemoService {
     return this.http.delete(`${this.baseUrl}/${id}`);
   }
 
- createDemo(demo: FormData) {
-  return this.http.post<{ demo: Demo }>(this.baseUrl, demo);
+ createDemo(bandId: string, demo: FormData) {
+  return this.http.post<{ demo: Demo }>(this.baseUrl, demo, { params: bandId ? { bandId } : {} });
   }
 }

@@ -1,10 +1,10 @@
 <main>
   <header class="library-header">
     <div>
-      <h1>Band demos</h1>
+      <h1>My demos</h1>
       
     </div>
-    <a class="button-link" routerLink="/demos/new">Create demo</a>
+    <a class="button-link" routerLink="/demos/new">Upload demo</a>
   </header>
 
   @if (loading()) {
@@ -12,22 +12,24 @@
   } @else if (errorMessage()) {
     <p class="card" role="alert">{{ errorMessage() }}</p>
   } @else if (demos().length === 0) {
-    <p class="card">No demos yet. Create a demo to add the first recording.</p>
+    <p class="card">No demos yet. Upload your first recording to get started.</p>
   } @else {
+    <label for="demo-search">Search by title</label>
+    <input id="demo-search" type="search" (input)="query.set($any($event.target).value)" />
     <div class="demo-grid">
-      @for (demo of demos(); track demo._id) {
+      @for (demo of visibleDemos(); track demo._id) {
         <a class="card demo-card" [routerLink]="['/demos', demo._id]"
            [attr.aria-label]="'Open demo: ' + demo.title">
           <h2>{{ demo.title }}</h2>
-          <p class="muted description">{{ demo.description }}</p>
-          @if (demo.tempo || demo.key) {
-            <p class="muted details">
-              @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
-              @if (demo.key) { <span>Key {{ demo.key }}</span> }
-            </p>
-          }
+          <p class="muted details">
+            @if (demo.versionNumber) { <span>Version {{ demo.versionNumber }}</span> }
+            @if (demo.updatedAt) { <span>{{ demo.updatedAt | date:'mediumDate' }}</span> }
+            <span>{{ demo.sharingEnabled ? 'Link enabled' : 'Private' }}</span>
+          </p>
           <span class="open-link" aria-hidden="true">Open demo →</span>
         </a>
+      } @empty {
+        <p>No matching demos.</p>
       }
     </div>
   }

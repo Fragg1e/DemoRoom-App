@@ -9,7 +9,7 @@ describe('DemoService', () => {
     const http = TestBed.inject(HttpTestingController);
 
     service.updateDemo('abc', { title: 'Second take' }).subscribe();
-    const req = http.expectOne({ method: 'PATCH', url: 'http://localhost:3000/api/demos/abc' });
+    const req = http.expectOne({ method: 'PATCH', url: '/api/demos/abc' });
     expect(req.request.body).toEqual({ title: 'Second take' });
     req.flush({ _id: 'abc', title: 'Second take' });
     http.verify();

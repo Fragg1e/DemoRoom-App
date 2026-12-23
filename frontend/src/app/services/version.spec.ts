@@ -10,7 +10,7 @@ describe('VersionService', () => {
 
     const audio = new File(['sample'], 'take.mp3', { type: 'audio/mpeg' });
     service.addVersion('abc', audio, 'New chorus').subscribe();
-    const req = http.expectOne({ method: 'POST', url: 'http://localhost:3000/api/demos/abc/versions' });
+    const req = http.expectOne({ method: 'POST', url: '/api/demos/abc/versions' });
     expect(req.request.body.get('audio').name).toBe('take.mp3');
     expect(req.request.body.get('changeNote')).toBe('New chorus');
     req.flush({ versionNumber: 2 });

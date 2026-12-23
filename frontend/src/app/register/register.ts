@@ -2,7 +2,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth';
 
 @Component({
@@ -69,13 +69,15 @@ import { AuthService } from '../services/auth';
         }
       </form>
 
-      <a routerLink="/login" class="login-link">Back to login</a>
+      <a routerLink="/login" queryParamsHandling="preserve" class="login-link">Back to login</a>
     </main>
   `,
 })
 export class Register {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  private readonly route = inject(ActivatedRoute);
 
   username = '';
   email = '';
@@ -94,7 +96,12 @@ export class Register {
     this.auth.register(this.username.trim(), this.email.trim(), this.password).subscribe({
       next: () => {
         this.submitting.set(false);
-        void this.router.navigateByUrl('/login');
+        const returnTo = this.route.snapshot.queryParamMap.get('returnTo');
+        if (returnTo) {
+          void this.router.navigate(['/login'], { queryParams: { returnTo } });
+        } else {
+          void this.router.navigateByUrl('/login');
+        }
       },
       error: (error) => {
         this.submitting.set(false);

@@ -6,12 +6,13 @@ import { inject } from '@angular/core';
 import { Demo } from '../../models/demo';
 import { signal } from '@angular/core';
 import { AuthService } from '../../services/auth';
+import { SharingPanel } from '../../shared/sharing-panel';
 import { DemoVersions } from '../demo-versions/demo-versions';
 
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, DemoVersions],
+  imports: [RouterLink, ReactiveFormsModule, DemoVersions, SharingPanel],
   selector: 'app-demo-detail',
   styleUrl: './demo-detail.css',
   templateUrl: './demo-detail.html',

@@ -4,7 +4,8 @@ import { Router } from "express";
 import { validate } from "../middleware/validate.middleware.js";
 import { demoParamsSchema } from "../models/demoModel.js";
 import { VersionController } from "../controllers/version.js";
-import { audioUpload } from "../middleware/audioUpload.js";
+import { audioUpload, limitConcurrentUploads } from "../middleware/audioUpload.js";
+import { requireBandMember } from "../middleware/demoAccess.js";
 
 const versionController = new VersionController();
 
@@ -12,12 +13,14 @@ const router = Router({ mergeParams: true });
 
 // base route is "/api/versions"
 
-router.get<{ id: string }>("/", validate(demoParamsSchema, "Invalid demo ID"), versionController.getAllVersions);
+router.use(authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember);
 
-router.post<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), versionController.requireBandMember, audioUpload.single("audio"), versionController.createVersion);
+router.get<{ id: string }>("/", versionController.getAllVersions);
 
-router.get<{ id: string, versionId: string }>("/:versionId", validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionById);
+router.post<{ id: string }>("/", limitConcurrentUploads, audioUpload.single("audio"), versionController.createVersion);
 
-router.get<{ id: string, versionId: string }>("/:versionId/audio", validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionAudio);
+router.get<{ id: string, versionId: string }>("/:versionId", validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionById);
+
+router.get<{ id: string, versionId: string }>("/:versionId/audio", validate(versionParamsSchema, "Version number must be a positive integer"), versionController.getVersionAudio);
 
 export default router;

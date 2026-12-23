@@ -12,10 +12,11 @@ describe('AuthService', () => {
     const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60 }));
     const token = 'header.' + payload + '.signature';
     service.login(user.email, 'example password').subscribe();
-    http.expectOne({ method: 'POST', url: 'http://localhost:3000/api/users/login' }).flush({ user, token });
+    http.expectOne({ method: 'POST', url: '/api/users/login' }).flush({ user, token });
     expect(service.token()).toBe(token);
     expect(service.currentUser()).toEqual(user);
     service.logout();
+    http.expectOne({ method: 'POST', url: '/api/users/logout' }).flush(null);
     expect(service.isAuthenticated()).toBe(false);
     expect(service.currentUser()).toBeNull();
     http.verify();

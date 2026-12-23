@@ -5,6 +5,18 @@ import { NotFoundError } from "../utils/apperrors.js";
 
 export class BandService {
 
+    async getPersonalWorkspace(userId: string) {
+        const owner = { ownerId: userId, personal: true };
+        try {
+            return await BandModel.findOneAndUpdate(owner, {
+                $setOnInsert: { name: "Personal workspace", memberIds: [userId] }
+            }, { upsert: true, returnDocument: "after" });
+        } catch (error) {
+            if ((error as { code?: number }).code !== 11000) throw error;
+            return await BandModel.findOne(owner).orFail();
+        }
+    }
+
     //creates a new band with the given name and owner ID
     async createBand(bandData: IBand): Promise<HydratedDocument<IBand>> {
         const band = new BandModel(bandData);

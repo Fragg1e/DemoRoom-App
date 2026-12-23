@@ -5,6 +5,7 @@ import { validate } from "../middleware/validate.middleware.js";
 import { demoParamsSchema } from "../models/demoModel.js";
 import { CommentController } from "../controllers/comment.js";
 import { createCommentSchema } from "../models/commentModel.js";
+import { requireBandMember } from "../middleware/demoAccess.js";
 
 const commentController = new CommentController();
 
@@ -13,8 +14,10 @@ const router = Router({ mergeParams: true });
 
 // base route is  "/api/demos/:id/versions/:versionId/comments"
 
-router.post("/", authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), validate(createCommentSchema, "Invalid Comment"), commentController.createComment); //creates a new comment for a specific version of a demo
+router.use(authenticateJWT, validate(demoParamsSchema), validate(versionParamsSchema), requireBandMember);
 
-router.get("/", validate(demoParamsSchema), validate(versionParamsSchema), commentController.getCommentsByVersionId); //gets all comments for a specific version of a demo
+router.post("/", validate(createCommentSchema, "Invalid Comment"), commentController.createComment);
+
+router.get("/", commentController.getCommentsByVersionId);
 
 export default router;

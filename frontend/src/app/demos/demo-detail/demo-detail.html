@@ -11,8 +11,9 @@
       <p class="muted">{{ selectedDemo.description }}</p>
     </header>
 
-    <app-demo-versions [demoId]="selectedDemo._id">
+    <app-demo-versions [demoId]="selectedDemo._id" [showListenerComments]="canEditDemo()">
       @if (canEditDemo()) {
+        <app-sharing-panel [demoId]="selectedDemo._id" />
         <details class="edit-panel">
           <summary>Edit demo details</summary>
           <form [formGroup]="editForm" (ngSubmit)="saveDemo()">

@@ -63,7 +63,7 @@ Content-Type: application/json
 
 ### POST request with correct data (201)
 # @name createDemo
-POST {{baseUrl}}/api/demos
+POST {{baseUrl}}/api/demos?bandId={{bandId}}
 Authorization: Bearer {{ownerToken}}
 Content-Type: multipart/form-data; boundary=DemoRoomBoundary
 
@@ -75,10 +75,6 @@ Submission Demo
 Content-Disposition: form-data; name="description"
 
 Description of the demo
---DemoRoomBoundary
-Content-Disposition: form-data; name="bandId"
-
-{{bandId}}
 --DemoRoomBoundary
 Content-Disposition: form-data; name="tempo"
 
@@ -95,7 +91,7 @@ Content-Type: audio/mpeg
 --DemoRoomBoundary--
 
 ### POST request which fails validation. (400: blank title)
-POST {{baseUrl}}/api/demos
+POST {{baseUrl}}/api/demos?bandId={{bandId}}
 Authorization: Bearer {{ownerToken}}
 Content-Type: multipart/form-data; boundary=DemoRoomBoundary
 
@@ -107,10 +103,6 @@ Content-Disposition: form-data; name="description"
 
 Invalid title test
 --DemoRoomBoundary
-Content-Disposition: form-data; name="bandId"
-
-{{bandId}}
---DemoRoomBoundary
 Content-Disposition: form-data; name="audio"; filename="sample.mp3"
 Content-Type: audio/mpeg
 
@@ -119,12 +111,15 @@ Content-Type: audio/mpeg
 
 ### GET request on the set of resources. (200)
 GET {{baseUrl}}/api/demos
+Authorization: Bearer {{ownerToken}}
 
 ### GET request on an individual resource with succeeds. (200)
 GET {{baseUrl}}/api/demos/{{demoId}}
+Authorization: Bearer {{ownerToken}}
 
 ### GET request on an individual resource which fails. (404)
 GET {{baseUrl}}/api/demos/{{missingId}}
+Authorization: Bearer {{ownerToken}}
 
 ### PUT request on an individual resource which succeeds. (200)
 PUT {{baseUrl}}/api/demos/{{demoId}}
@@ -165,6 +160,7 @@ Content-Type: audio/mpeg
 
 ### Extra: listen to original recording (200 audio)
 GET {{baseUrl}}/api/demos/{{demoId}}/versions/1/audio
+Authorization: Bearer {{ownerToken}}
 
 ### Extra: comment on original recording (201)
 POST {{baseUrl}}/api/demos/{{demoId}}/versions/1/comments
@@ -175,9 +171,11 @@ Content-Type: application/json
 
 ### Extra: original recording's comments (200)
 GET {{baseUrl}}/api/demos/{{demoId}}/versions/1/comments
+Authorization: Bearer {{ownerToken}}
 
 ### Extra: revision's comments are separate (200)
 GET {{baseUrl}}/api/demos/{{demoId}}/versions/2/comments
+Authorization: Bearer {{ownerToken}}
 
 ### Another user cannot edit the owner's demo (403)
 PATCH {{baseUrl}}/api/demos/{{demoId}}

@@ -27,7 +27,8 @@ export class Login {
     this.auth.login(this.email, this.password).subscribe({
       next: () => {
         this.submitting = false;
-        this.router.navigate(['/']);
+        const returnTo = this.route.snapshot.queryParamMap.get('returnTo');
+        void this.router.navigateByUrl(returnTo && /^\/(?:demos\/(?:[a-f0-9]{24}|new)|s\/[a-z0-9_-]{43})$/i.test(returnTo) ? returnTo : '/');
       },
       error: (error) => {
         this.submitting = false;
