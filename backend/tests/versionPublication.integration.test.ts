@@ -191,7 +191,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
                 .field("changeNote", "Second mix").attach("audio", body, "take.mp3").expect(201);
             expect(revised.body.versionNumber).toBe(2);
             expect((await DemoModel.findById(demoId))?.currentVersionId?.toString()).toBe(revised.body._id);
-            expect(await readFile(revised.body.audioPath)).toEqual(body);
+            expect((await readFile(revised.body.audioPath)).equals(body)).toBe(true);
             expect((await copies()).filter(file => !before.includes(file))).toEqual([
                 response.body.firstVersion._id + ".mp3", revised.body._id + ".mp3"
             ].sort());
