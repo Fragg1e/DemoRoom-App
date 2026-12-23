@@ -44,7 +44,7 @@ if (existsSync(indexFile)) {
     app.get("/{*path}", (req, res, next) => {
         if (!req.accepts("html")) return next();
         res.set({ "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer" });
-        res.sendFile(indexFile);
+        res.sendFile("index.html", { root: browserDir });
     });
 } else {
     app.get("/", (_req, res) => {
