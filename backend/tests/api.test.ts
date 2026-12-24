@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { DemoModel } from "../src/models/demoModel.js";
 import { UserModel } from "../src/models/userModel.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -347,7 +347,7 @@ const owner = { Authorization: `Bearer ${token}` };
 
 describe("Creator sharing", () => {
     it.each([
-        ["get", share], ["put", share], ["delete", share], ["get", listeners],
+        ["get", share], ["put", share], ["get", listeners],
         ["put", `${listeners}/${otherUserId}`], ["delete", `${listeners}/${otherUserId}`]
     ] as const)("protects %s %s from anonymous users, former members and non-creators", async (method, url) => {
         await request(app)[method](url).expect(401);
@@ -355,6 +355,12 @@ describe("Creator sharing", () => {
         await request(app)[method](url).set(owner).expect(403);
         const member = authService.createToken({ sub: otherUserId, email: "member@example.test" });
         await request(app)[method](url).set("Authorization", `Bearer ${member}`).expect(403);
+    });
+
+    it("requires authentication and demo ownership to revoke sharing", async () => {
+        await request(app).delete(share).expect(401);
+        const member = authService.createToken({ sub: otherUserId, email: "member@example.test" });
+        await request(app).delete(share).set("Authorization", `Bearer ${member}`).expect(403);
     });
 
     it("hides private fields even for freshly constructed demos", async () => {
@@ -395,11 +401,15 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
     beforeEach(async () => {
         await DemoModel.deleteMany({});
         await DemoModel.create(demo);
+        await BandModel.create({ _id: bandId, name: "Group", ownerId: otherUserId, memberIds: [userId] });
+    });
+
+    afterEach(async () => {
+        await BandModel.deleteOne({ _id: bandId });
     });
 
     describe("Shared playback", () => {
         afterAll(async () => {
-            await BandModel.deleteOne({ _id: bandId });
             await DemoVersionModel.deleteMany({});
         });
 
@@ -429,7 +439,9 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             const response = await read().set(owner).expect(200).expect("Cache-Control", "private, no-store");
             expect(response.body).toEqual(original);
             expect(services.getVersionById).toHaveBeenCalledWith(demoId, 1);
-            if (route === "download") expect(response.headers["content-disposition"]).toBe('attachment; filename="demo-v1.mp3"');
+            if (route === "download") {
+                expect(response.headers["content-disposition"]).toMatch(/^attachment; filename=(?:"demo-v1\.mp3"|demo-v1\.mp3)$/);
+            }
             const part = await read().set(owner).set("Range", "bytes=0-2").expect(206);
             expect(part.body).toEqual(original.subarray(0, 3));
             services.getBandById.mockResolvedValue({ memberIds: [] });
@@ -538,7 +550,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
         });
 
         it("checks live band membership and binds the current version to its demo", async () => {
-            await BandModel.create({ _id: bandId, name: "Group", ownerId: userId, memberIds: [userId, otherUserId] });
+            await BandModel.updateOne({ _id: bandId }, { $addToSet: { memberIds: otherUserId } });
             await request(app).get(link).set(guest).expect(200);
             await BandModel.updateOne({ _id: bandId }, { $pull: { memberIds: otherUserId } });
             await request(app).get(link).set(guest).expect(403);

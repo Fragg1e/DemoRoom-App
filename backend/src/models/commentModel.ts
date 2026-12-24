@@ -4,7 +4,7 @@ import { z } from "zod";
 const text = z.string().trim().min(1).max(5000);
 
 export const createCommentSchema = z.object({
-    body: z.object({ text, parentId: z.string().regex(/^[a-f\d]{24}$/i).optional() }).strict()
+    body: z.object({ text, atSeconds: z.number().int().min(0).max(86400).optional(), parentId: z.string().regex(/^[a-f\d]{24}$/i).optional() }).strict()
 });
 export const editCommentSchema = z.object({ body: z.object({ text }).strict() });
 export const commentReactionSchema = z.object({
@@ -29,6 +29,7 @@ const commentSchema = new Schema<IComment>({
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     text: { type: String, required: true, trim: true },
     parentId: { type: Schema.Types.ObjectId, ref: "Comment" },
+    atSeconds: { type: Number, min: 0, max: 86400 },
     editedAt: Date,
     deletedAt: Date,
     reactionUsers: { type: [reactionSchema], default: undefined }
@@ -41,6 +42,7 @@ export interface IComment {
     userId: Types.ObjectId;
     text: string;
     parentId?: Types.ObjectId;
+    atSeconds?: number;
     editedAt?: Date;
     deletedAt?: Date;
     reactionUsers?: CommentReaction[];

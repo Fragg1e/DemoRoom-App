@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { finalize, Subscription } from 'rxjs';
-import { commentId, removeThreadComment, type ListenerComment, type ThreadComment } from '../models/comment';
+import { playbackTime, commentId, removeThreadComment, type ListenerComment, type ThreadComment } from '../models/comment';
 import { ThreadComments } from './thread-comments';
 
 const choices = [
@@ -32,6 +32,10 @@ export class Feedback {
   readonly api = input.required<string>();
   readonly version = input.required<number>();
   readonly history = input(false);
+  readonly jump = output<number>();
+  readonly currentTime = input<number | null>(null);
+  readonly playbackTime = playbackTime;
+  readonly timestamp = signal<number | undefined>(undefined);
   readonly denied = output<HttpErrorResponse>();
   readonly stale = output<void>();
   readonly choices = choices;
@@ -69,6 +73,7 @@ export class Feedback {
       this.version();
       this.thread = new Subscription();
       cleanup(() => this.thread.unsubscribe());
+      this.timestamp.set(undefined);
       this.conflict.set(false);
       this.posting.set(false);
       this.notes.set(null);
@@ -110,17 +115,25 @@ export class Feedback {
     }));
   }
 
+  attachTime() {
+    const seconds = this.currentTime();
+    if (seconds !== null && Number.isFinite(seconds)) this.timestamp.set(Math.floor(seconds));
+  }
+
   post() {
     const text = this.draft().trim();
     if (!text || this.posting() || this.reuse() || this.conflict()) return;
     this.posting.set(true);
     this.threadError.set(false);
     const parent = this.replying();
-    const body = parent ? { text, parentId: commentId(parent) } : { text };
+    const atSeconds = this.timestamp();
+    const body = { text, ...(parent && { parentId: commentId(parent) }),
+      ...(atSeconds !== undefined && { atSeconds }) };
     this.thread.add(this.http.post<ListenerComment>(this.threadUrl(), body).subscribe({
       next: note => {
         this.notes.update(notes => [...(notes ?? []), note]);
         this.draft.set('');
+        this.timestamp.set(undefined);
         this.replying.set(null);
         this.posting.set(false);
       },

@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { finalize, Subscription } from 'rxjs';
-import { commentId, type CommentReaction, type ThreadComment, type ThreadIdentity } from '../models/comment';
+import { playbackTime, commentId, type CommentReaction, type ThreadComment, type ThreadIdentity } from '../models/comment';
 import { AuthService } from '../services/auth';
 import { ActionMenu } from './action-menu';
 import { ThreadAuthor } from './thread-author';
@@ -30,6 +30,9 @@ export class ThreadComments {
   readonly scope = input.required<string>();
   readonly comments = input.required<readonly ThreadComment[]>();
   readonly canPost = input(true);
+  readonly canSeek = input(false);
+  readonly seek = output<number>();
+  protected readonly playbackTime = playbackTime;
   readonly reply = output<ThreadComment>();
   readonly changed = output<ThreadComment>();
   readonly removed = output<string>();

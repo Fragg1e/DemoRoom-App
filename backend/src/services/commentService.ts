@@ -3,8 +3,9 @@ import type { Response } from "express";
 import { UserModel } from "../models/userModel.js";
 import { BandModel } from "../models/bandModel.js";
 import { DemoModel } from "../models/demoModel.js";
+import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { CommentModel, type IComment } from "../models/commentModel.js";
-import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
+import { ValidationError, ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 import { musician } from "./bandManagement.js";
 import { sendProfilePhoto } from "./profilePhoto.js";
 
@@ -72,6 +73,7 @@ function present(comment: StoredComment, author: Author | null, scope: CommentSc
         text: comment.deletedAt ? "" : comment.text,
         createdAt: comment.createdAt,
         author: identity ? authorIdentity(identity) : null,
+        ...(!comment.deletedAt && comment.atSeconds !== undefined && { atSeconds: comment.atSeconds }),
         ...(comment.parentId && { parentId: String(comment.parentId) }),
         ...(comment.deletedAt ? { deleted: true } : comment.editedAt && { editedAt: comment.editedAt }),
         ...(reactions.length && { reactions })
@@ -115,11 +117,17 @@ export class CommentService {
         return comment;
     }
 
-    async publish(scope: CommentScope, text: string, parentId: string | undefined, session: ClientSession) {
+    async publish(scope: CommentScope, text: string, parentId: string | undefined, session: ClientSession, atSeconds?: number) {
+        if (atSeconds !== undefined) {
+            const version = await DemoVersionModel.findById(scope.versionId).select("durationSeconds").session(session);
+            if (version?.durationSeconds != null && atSeconds > version.durationSeconds) {
+                throw new ValidationError("Timestamp is beyond the end of the mix", []);
+            }
+        }
         if (parentId) await this.target(scope, parentId, session);
         const author = await UserModel.findById(scope.viewerId).select(authorFields).session(session);
         const comment = new CommentModel({
-            versionId: scope.versionId, userId: scope.viewerId, text, parentId, audience: scope.audience
+            versionId: scope.versionId, userId: scope.viewerId, text, parentId, atSeconds, audience: scope.audience
         });
         await comment.save({ session });
         return present(comment, author, scope);
@@ -141,7 +149,7 @@ export class CommentService {
         if (!comment.userId?.equals(scope.viewerId)) return false;
         // Keep the comment ID for descendants while erasing the author, text and emoji choices.
         await CommentModel.updateOne({ _id: comment._id }, {
-            $set: { deletedAt: new Date() }, $unset: { userId: 1, text: 1, editedAt: 1, reactionUsers: 1 }
+            $set: { deletedAt: new Date() }, $unset: { userId: 1, text: 1, editedAt: 1, atSeconds: 1, reactionUsers: 1 }
         }, { session });
         return true;
     }

@@ -11,6 +11,8 @@ import userRoutes from "./routes/userRoutes.js";
 import "dotenv/config";
 import { errorHandler } from "./middleware/errorHandler.js";
 import bandRoutes from "./routes/bandRoutes.js";
+import listeningSetRoutes from "./routes/listeningSetRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
 import sharedRoutes from "./routes/sharedRoutes.js";
 import cors from "cors";
 
@@ -19,6 +21,8 @@ app.use(express.json());
 
 app.use(cors({ origin: "http://localhost:4200" }));
 
+app.use("/api/listening-sets", listeningSetRoutes);
+app.use("/api/review", reviewRoutes);
 app.use("/api/shared", sharedRoutes);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);

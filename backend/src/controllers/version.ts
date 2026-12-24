@@ -49,6 +49,13 @@ export class VersionController {
         res.status(201).json(version);
     };
 
+    restoreVersion: RequestHandler<{ id: string; versionId: string }> = async (req, res) => {
+        const version = await demoVersionService.restoreVersion(
+            req.params.id, Number(req.params.versionId), req.body.currentVersionId, req.user!.sub
+        );
+        res.status(201).json(version);
+    };
+
     getVersionById = async (req: Request<{ id: string, versionId: string }>, res: Response): Promise<void> => {
         const demoId = req.params.id;
         const versionId = Number(req.params.versionId);

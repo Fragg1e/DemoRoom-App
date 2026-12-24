@@ -45,12 +45,12 @@ export function libraryReactors(audience: CommentScope["audience"]): RequestHand
 export type CommentOperation = "publish" | "edit" | "remove" | "addReaction" | "removeReaction";
 
 export async function applyCommentOperation(scope: CommentScope, operation: CommentOperation, id: string,
-    body: { text: string; parentId?: string; emoji: string }, session: ClientSession) {
+    body: { text: string; parentId?: string; atSeconds?: number; emoji: string }, session: ClientSession) {
     // Serialize writes with listener revocation, band membership changes, mix publication and demo deletion.
     await DemoModel.updateOne({ _id: scope.demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
     await BandModel.updateOne({ _id: scope.bandId }, { $inc: { __v: 1 } }, { session, timestamps: false });
     switch (operation) {
-        case "publish": return commentService.publish(scope, body.text, body.parentId, session);
+        case "publish": return commentService.publish(scope, body.text, body.parentId, session, body.atSeconds);
         case "edit": return commentService.edit(scope, id, body.text, session);
         case "remove": return commentService.remove(scope, id, session);
         default: return commentService.react(scope, id, body.emoji, operation === "addReaction", session);

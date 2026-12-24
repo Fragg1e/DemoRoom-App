@@ -1,0 +1,285 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import mongoose from "mongoose";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import app from "../src/app.js";
+import { BandModel } from "../src/models/bandModel.js";
+import { DemoModel } from "../src/models/demoModel.js";
+import { DemoVersionModel } from "../src/models/demoVersionModel.js";
+import { AuthService } from "../src/services/auth.js";
+import { DemoService } from "../src/services/demoService.js";
+import { listeningCopyPath } from "../src/services/listeningCopy.js";
+
+vi.mock("../src/config/env.js", () => ({
+    env: { jwtSecret: "demoroom-test-secret-for-signed-tokens", jwtExpiresIn: "15m" }
+}));
+
+const uri = process.env.TEST_MONGODB_URI;
+const api = request(app);
+const id = () => new mongoose.Types.ObjectId().toString();
+const token = (sub: string) => "Bearer " + new AuthService().createToken({ sub, email: sub + "@example.test" });
+const header = "Authorization";
+
+describe.skipIf(!uri)("Private review and listening sets", () => {
+    beforeAll(async () => {
+        await mongoose.connect(uri!, { dbName: "review_sets_test_" + randomUUID() });
+    });
+
+    afterAll(async () => {
+        if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    });
+
+    async function demo(owner: string, bandId: string, title: string, listenerIds: string[] = []) {
+        const shareToken = randomBytes(32).toString("base64url");
+        const song = await DemoModel.create({ title, description: "Test", userId: owner, bandId, shareToken, listenerIds });
+        const mix = await DemoVersionModel.create({
+            demoId: song.id, versionNumber: 1, durationSeconds: 30, audioPath: "unused.mp3", changeNote: "First"
+        });
+        await song.updateOne({ currentVersionId: mix.id });
+        return { song, mix, shareToken };
+    }
+
+    it("restores a legacy original exactly once, keeps approvals and cleans up losing files", async () => {
+        const owner = id(), member = id(), listener = id();
+        const band = await BandModel.create({ name: "Mixes", ownerId: owner, memberIds: [owner, member] });
+        const { song, mix, shareToken } = await demo(owner, band.id, "Restore", [listener]);
+        const current = await DemoVersionModel.create({
+            demoId: song.id, versionNumber: 7, audioPath: "recordings/sample.mp3", changeNote: "Later"
+        });
+        await song.updateOne({ currentVersionId: current.id, reviewVersionId: current.id });
+        const versions = "/api/demos/" + song.id + "/versions/";
+        const restore = (user: string, version = 1) => api.post(versions + version + "/restore").set(header, token(user));
+        const body = { currentVersionId: current.id };
+        const shared = "/api/shared/" + shareToken;
+        const files = async (dir: string) => (await readdir(dir)).sort();
+        await mkdir("listening-copies", { recursive: true });
+        const uploads = await files("uploads");
+        const copies = await files("listening-copies");
+        try {
+            await api.post(versions + "1/restore").send(body).expect(401);
+            await restore(listener).send(body).expect(403);
+            await restore(member).send({ ...body, audioPath: "recordings/sample.mp3" }).expect(400);
+            await restore(member, 7).send(body).expect(409);
+            await restore(member, 2).send(body).expect(404);
+            await restore(member).send(body).expect(404);
+            await mix.updateOne({ audioPath: "recordings/" + randomUUID() + ".mp3" });
+            await restore(member).send(body).expect(404);
+            expect((await DemoModel.findById(song.id))?.currentVersionId).toEqual(current._id);
+            await mix.updateOne({ audioPath: "C:\\old\\recordings\\sample.mp3" });
+            const results = await Promise.all([restore(member).send(body), restore(owner).send(body)]);
+            expect(results.map(r => r.status).sort()).toEqual([201, 409]);
+            const restored = results.find(r => r.status === 201)!.body;
+            expect(restored).toMatchObject({ versionNumber: 8, changeNote: "Restored from version 1" });
+            expect(restored.audioPath).toMatch(/^uploads\/[\da-f-]+\.mp3$/);
+            expect((await readFile(restored.audioPath)).equals(await readFile("recordings/sample.mp3"))).toBe(true);
+            await restore(member).send(body).expect(409);
+            expect((await api.get(shared).set(header, token(listener)).expect(200)).body.versionNumber).toBe(8);
+            await api.get(shared + "/audio/8").set(header, token(listener)).set("Range", "bytes=0-4").expect(206);
+            await api.get(shared + "/versions/8/comments").set(header, token(listener)).expect(200, []);
+            expect(await DemoVersionModel.countDocuments({ demoId: song.id })).toBe(3);
+            expect((await files("uploads")).length).toBe(uploads.length + 1);
+            expect((await files("listening-copies")).length).toBe(copies.length + 1);
+        } finally {
+            await new DemoService().deleteDemo(song.id);
+        }
+        expect(await files("uploads")).toEqual(uploads);
+        expect(await files("listening-copies")).toEqual(copies);
+    }, 20_000);
+
+    it("hides unapproved tracks and checks their access on every audio request, including after revocation", async () => {
+        const owner = id();
+        const listener = id();
+        const stranger = id();
+        const band = await BandModel.create({ name: "Set band", ownerId: owner, memberIds: [owner] });
+        const first = await demo(owner, band.id, "First", [listener]);
+        const second = await demo(owner, band.id, "Second");
+        const foreign = await demo(stranger, band.id, "Foreign");
+        const lists = "/api/listening-sets";
+        await api.post(lists).set(header, token(owner)).send({ title: "Test set", demoIds: [foreign.song.id] }).expect(400);
+        const create = await api.post(lists).set(header, token(owner)).send({
+            title: "Test set", demoIds: [second.song.id, first.song.id]
+        }).expect(201);
+        const path = lists + "/shared/" + create.body.path.split("/").pop();
+        const get = (user: string) => api.get(path).set(header, token(user));
+        const getAudio = (songId: string) => api.get(path + "/tracks/" + songId + "/audio/1").set(header, token(listener));
+        expect((await get(owner).expect(200)).body.tracks.map((track: { id: string }) => track.id))
+            .toEqual([second.song.id, first.song.id]);
+        expect((await get(listener).expect(200)).body).toEqual({
+            title: "Test set", tracks: [{ id: first.song.id, title: "First", versionNumber: 1 }]
+        });
+        await get(stranger).expect(404);
+        await getAudio(second.song.id).expect(404);
+        const audio = listeningCopyPath(first.mix.id);
+        await mkdir("listening-copies", { recursive: true });
+        await writeFile(audio, "audio fixture");
+        try {
+            await getAudio(first.song.id).set("Range", "bytes=0-4").expect(206);
+            await first.song.updateOne({ $pull: { listenerIds: listener } });
+            await getAudio(first.song.id).expect(404);
+            await first.song.updateOne({ $addToSet: { listenerIds: listener } });
+            await api.delete(lists + "/" + create.body.id).set(header, token(listener)).expect(404);
+            await api.delete(lists + "/" + create.body.id).set(header, token(owner)).expect(204);
+            await getAudio(first.song.id).expect(404);
+            await api.get("/api/shared/" + first.shareToken).set(header, token(listener)).expect(200);
+        } finally {
+            await rm(audio, { force: true });
+        }
+    });
+
+    it("allows one of two concurrent playlist edits with the same revision", async () => {
+        const owner = id();
+        const band = await BandModel.create({ name: "Editor", ownerId: owner, memberIds: [owner] });
+        const { song } = await demo(owner, band.id, "A mix");
+        const lists = "/api/listening-sets";
+        const data = { title: "Set", demoIds: [song.id] };
+        const { body: created } = await api.post(lists).set(header, token(owner)).send(data).expect(201);
+        const update = (title: string) => api.patch(lists + "/" + created.id).set(header, token(owner))
+            .send({ ...data, title, revision: created.revision });
+        const results = await Promise.all([update("One"), update("Two")]);
+        expect(results.map(response => response.status).sort()).toEqual([200, 409]);
+        expect((await api.get(lists).set(header, token(owner)).expect(200)).body.sets[0]).toMatchObject({
+            title: results.find(response => response.status === 200)!.body.title,
+            revision: created.revision + 1
+        });
+    });
+
+    it.each(["enable", "approve", "remove", "set", "restore"])("rejects a stale %s after membership is lost mid-request", async operation => {
+        const owner = id(), creator = id(), listener = id();
+        const band = await BandModel.create({ name: "Removal race", ownerId: owner, memberIds: [owner, creator] });
+        const { song, mix } = await demo(creator, band.id, "Race", operation === "remove" ? [listener] : []);
+        if (operation === "enable") await song.updateOne({ $unset: { shareToken: 1 } });
+        if (operation === "approve") await song.updateOne({ pendingIds: [listener] });
+        const uploads = (await readdir("uploads")).sort();
+        await mkdir("listening-copies", { recursive: true });
+        const copies = (await readdir("listening-copies")).sort();
+        if (operation === "restore") {
+            await mix.updateOne({ audioPath: "recordings/sample.mp3" });
+            const latest = await DemoVersionModel.create({
+                demoId: song.id, versionNumber: 2, audioPath: "recordings/sample.mp3", changeNote: "Latest"
+            });
+            song.currentVersionId = latest._id;
+            await song.save();
+        }
+
+        const original = mongoose.connection.transaction.bind(mongoose.connection);
+        const barrier = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce((callback, options) => {
+            let removed = false;
+            return original(async session => {
+                if (!removed) {
+                    await BandModel.exists({ _id: band.id }).session(session);
+                    await BandModel.updateOne({ _id: band.id }, { $pull: { memberIds: creator } });
+                    removed = true;
+                }
+                return callback(session);
+            }, options);
+        });
+        const share = "/api/demos/" + song.id + "/share";
+        const grant = share + "/listeners/" + listener;
+        try {
+            const change = operation === "enable" ? api.put(share)
+                : operation === "approve" ? api.put(grant)
+                : operation === "remove" ? api.delete(grant)
+                : operation === "restore" ? api.post("/api/demos/" + song.id + "/versions/1/restore")
+                    .send({ currentVersionId: song.currentVersionId })
+                : api.post("/api/listening-sets").send({ title: "Test", demoIds: [song.id] });
+            await change.set(header, token(creator)).expect(operation === "set" ? 400 : 403);
+            expect(barrier).toHaveBeenCalledOnce();
+        } finally {
+            barrier.mockRestore();
+        }
+        const saved = await DemoModel.findById(song.id).select("+shareToken +listenerIds +pendingIds");
+        expect(!!saved?.shareToken).toBe(operation !== "enable");
+        expect(saved?.listenerIds?.map(String)).toEqual(operation === "remove" ? [listener] : []);
+        if (operation === "approve") expect(saved?.pendingIds?.map(String)).toEqual([listener]);
+        if (operation === "restore") {
+            expect(saved?.currentVersionId).toEqual(song.currentVersionId);
+            expect((await readdir("uploads")).sort()).toEqual(uploads);
+            expect((await readdir("listening-copies")).sort()).toEqual(copies);
+        }
+        expect((await api.get("/api/listening-sets").set(header, token(creator))).body.sets).toEqual([]);
+    });
+
+    it.each(["leave", "removal"])("lets a creator revoke sharing after band %s", async departure => {
+        const owner = id();
+        const creator = id();
+        const listener = id();
+        const requester = id();
+        const band = await BandModel.create({ name: "Former band", ownerId: owner, memberIds: [owner, creator] });
+        const { song, shareToken } = await demo(creator, band.id, "Still shared", [listener]);
+        const share = "/api/demos/" + song.id + "/share";
+        const link = "/api/shared/" + shareToken;
+        const { body: set } = await api.post("/api/listening-sets").set(header, token(creator))
+            .send({ title: "Former band's set", demoIds: [song.id] }).expect(201);
+        const setLink = "/api/listening-sets/shared/" + set.path.split("/").pop();
+        if (departure === "leave") {
+            await api.post("/api/bands/" + band.id + "/leave").set(header, token(creator)).expect(204);
+        } else {
+            await api.delete("/api/bands/" + band.id + "/members/" + creator).set(header, token(owner)).expect(204);
+        }
+
+        await api.get("/api/review").set(header, token(creator)).expect(200, [
+            { id: song.id, title: song.title, formerBand: true }
+        ]);
+        await api.get("/api/review").set(header, token(owner)).expect(200, []);
+        await api.get(share).set(header, token(creator)).expect(403);
+        await api.put(share).set(header, token(creator)).expect(403);
+        await api.get(share + "/listeners").set(header, token(creator)).expect(403);
+        await api.delete(share).set(header, token(owner)).expect(403);
+        await api.delete(share).set(header, token(listener)).expect(403);
+        await api.get(link).set(header, token(listener)).expect(200);
+        await api.get(setLink).set(header, token(listener)).expect(200);
+        const lists = "/api/listening-sets";
+        const data = { title: "Another set", demoIds: [song.id] };
+        expect((await api.get(lists).set(header, token(creator)).expect(200)).body.demos).toEqual([]);
+        await api.post(lists).set(header, token(creator)).send(data).expect(400);
+        await api.patch(lists + "/" + set.id).set(header, token(creator))
+            .send({ ...data, revision: set.revision }).expect(400);
+        await api.get(setLink).set(header, token(listener)).expect(200);
+
+        const [revoked, requested] = await Promise.all([
+            api.delete(share).set(header, token(creator)).expect(204),
+            api.post(link + "/request").set(header, token(requester))
+        ]);
+        expect(revoked.status).toBe(204);
+        expect([202, 404]).toContain(requested.status);
+        const saved = await DemoModel.findById(song.id).select("+shareToken +listenerIds +pendingIds").lean();
+        expect(saved).toBeTruthy();
+        expect(saved?.shareToken).toBeUndefined();
+        expect(saved?.pendingIds).toBeUndefined();
+        expect(saved?.listenerIds).toBeUndefined();
+        await api.get(link).set(header, token(listener)).expect(404);
+        await api.get(setLink).set(header, token(listener)).expect(404);
+        await api.get("/api/review").set(header, token(creator)).expect(200, []);
+    });
+
+    it("keeps timestamps and review activity scoped to their mix and reports only listener feedback", async () => {
+        const owner = id();
+        const listener = id();
+        const band = await BandModel.create({ name: "Review band", ownerId: owner, memberIds: [owner] });
+        const { song, mix, shareToken } = await demo(owner, band.id, "Review me", [listener]);
+        const thread = "/api/shared/" + shareToken + "/versions/1/comments";
+        await song.updateOne({ $addToSet: { pendingIds: id() } });
+        await api.post(thread).set(header, token(listener)).send({ text: "Beyond the mix", atSeconds: 31 }).expect(400);
+        const { body: comment } = await api.post(thread).set(header, token(listener)).send({ text: "Intro", atSeconds: 0 }).expect(201);
+        expect(comment.atSeconds).toBe(0);
+        const library = "/api/demos/" + song.id + "/versions/1";
+        await api.post(library + "/comments").set(header, token(owner)).send({ text: "Band only" }).expect(201);
+        expect((await api.get(library + "/listener-comments").set(header, token(owner)).expect(200)).body[0])
+            .toMatchObject({ atSeconds: 0, text: "Intro" });
+        await api.put("/api/review/" + song.id).set(header, token(owner)).send({ active: true, versionId: mix.id }).expect(204);
+        const inbox = (user: string) => api.get("/api/review").set(header, token(user)).expect(200);
+        expect((await inbox(listener)).body).toEqual([]);
+        expect((await inbox(owner)).body).toMatchObject([{
+            id: song.id, reviewActive: true, pending: 1, feedback: [{ version: 1, count: 1 }]
+        }]);
+        const next = await DemoVersionModel.create({
+            demoId: song.id, versionNumber: 2, audioPath: "other.mp3", changeNote: "Next"
+        });
+        await song.updateOne({ currentVersionId: next.id });
+        await api.post(thread).set(header, token(listener)).send({ text: "Outdated", atSeconds: 0 }).expect(409);
+        await api.put("/api/review/" + song.id).set(header, token(owner)).send({ active: false, versionId: mix.id }).expect(409);
+        expect((await inbox(owner)).body).toMatchObject([{ reviewActive: false, feedback: [{ version: 1, count: 1 }] }]);
+    });
+});

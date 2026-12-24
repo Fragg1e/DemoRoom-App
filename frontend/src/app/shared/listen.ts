@@ -106,7 +106,14 @@ export class Listen {
     });
   }
 
-  load(next: Mix): void {
+  jump(seconds: number) {
+    const mix = this.mix();
+    if (!mix) return;
+    if (this.playback.matches(this.api, mix.versionNumber)) this.playback.seek(seconds);
+    else this.load(mix, seconds);
+  }
+
+  load(next: Mix, seconds?: number): void {
     this.audioFailed = false;
     this.audio?.unsubscribe();
     this.loadingVersion.set(next.versionNumber);
@@ -119,7 +126,7 @@ export class Listen {
         this.hasListened.set(true);
         this.mix.set(next);
         if (this.newer()?.versionNumber === next.versionNumber) this.newer.set(null);
-        this.playback.select(this.api, next, true, bytes);
+        this.playback.select(this.api, next, true, bytes, seconds);
       },
       error: (error: HttpErrorResponse) => {
         this.loadingVersion.set(null);

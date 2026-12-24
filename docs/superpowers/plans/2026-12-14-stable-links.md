@@ -63,8 +63,13 @@ After Task 4, implement Task 8 and the account and band features below before Ta
 
 Implementation through Task 10 and the final branch review are complete. Physical iOS Safari and Android Chrome menu verification is pending. Use the existing codex/stable-links checkout. The main repository moved to C:/Dev/DemoRoom-App. Local sample preview at http://127.0.0.1:4317 uses a fresh loopback replica set on 27147. Verified sign-in, Home studio favourite, sample playback and desktop/mobile navigation. Continue at the first unchecked item in revised order. Keep sample data separate from real recordings.
 
-- [ ] Run the physical iOS Safari and Android Chrome menu checks and the human pilot with consenting listeners and sample audio.
-- [ ] Decide what happens to active links created by a member who leaves or is removed. Existing creator-only revocation is behind the member guard, which can leave an active link without a revocation owner.
+- [x] Run the physical Android Chrome menu and playback checks with sample audio.
+- [ ] Run the physical iOS Safari menu checks and the human pilot with consenting listeners and sample audio.
+- [x] Keep active links and existing listener approvals when a creator leaves or is removed. The creator can revoke those links from Reviews. Library access, new links and approval management require current band membership. MongoDB tests cover both departure paths and requests racing with revocation. An Android emulator confirmed that revoking from Reviews stops playback on focus and removes the revoked track from a shared set while its other track stays available.
+
+Android 17 emulator checks with synthetic audio passed for demo-card and recording-row long-press menus, release without accidental activation, outside-tap dismissal, swipe cancellation and short-tap navigation. Shared listening set playback was verified as an approved listener in Chrome 159 after fixing track replacement. The first track, the second track and the return to the first each started on one tap.
+
+Physical Android 17 and Chrome 159 passed demo and recording menu parity, outside-tap dismissal, release without accidental activation, short-tap navigation, swipe cancellation, and a release track drag-handle gesture that kept the menu closed. The track reordering button worked. An approved listener played two synthetic MP3s in the shared set, switched between them with one tap each, and paused, resumed and stopped playback.
 
 ## Review Focus
 
@@ -559,7 +564,8 @@ expect(missingCopy.status).toBe(503)
 - [x] On demos offer Open, Play and creator actions such as Edit, Upload new version and Share. On recording versions offer Play and Download original for current members. On member cards offer View profile and applicable owner management actions.
 - [x] On release drafts and tracks offer relevant actions such as Edit release, Preview, Change cover, Choose mix, Move up, Move down and Remove from tracklist. Reuse existing permission checks and handlers. Keep destructive actions separate and confirm consequential changes.
 - [x] On mobile, long-press any supported item to open the same menu with the same actions and permissions as right-click. Cancel on scrolling, dragging, early release or touch cancellation. Prevent duplicate menus and suppress the follow-up tap after opening. Keep ordinary taps and track reordering working.
-- [ ] Test long-press on iOS Safari and Android Chrome for action parity, dismissal and no accidental navigation or action on release. Verify short taps, scrolling and drag gestures leave the menu closed.
+- [x] Test long-press on physical Android Chrome for action parity, dismissal and no accidental navigation or action on release. Verify short taps, scrolling and drag gestures leave the menu closed.
+- [ ] Repeat the long-press, short-tap, scroll and drag checks on physical iOS Safari.
 - [x] Open the same menu from a visible three-dot button on desktop and touchscreens, or with Shift+F10 or the menu key on a focused item. Support arrow keys, Enter, Escape, outside click and focus return. Position near the pointer or button within the viewport.
 - [x] Keep native browser menus outside supported items and on editable fields, selected text and native audio controls. Close menus on navigation. Verify desktop and phone layouts in both themes, run both suites and builds, commit and complete both reviews.
 

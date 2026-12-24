@@ -30,8 +30,8 @@ For local Angular development, start the backend on port 3000 and run `npm start
 
 - Redirect HTTP to the canonical HTTPS origin. Forward both the SPA and API to the app. Preserve the request method, path, authorization and Range headers. Keep port 3000 private.
 - Allow at least 55 MiB for the multipart request body at every ingress layer so a 50 MiB MP3 plus form overhead can reach the app. For nginx, use `client_max_body_size 55m`. Allow enough time for the whole upload and FFmpeg processing. [nginx request body limit](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)
-- Preserve API status codes and `Cache-Control` headers. Bypass shared caches for `/api/`, `/s/` and `/join/`. Keep proxy routing and error handling from rewriting API responses to the Angular shell.
-- Configure proxy, CDN, tracing, error reporting and analytics before exposing the origin. Log only the method, status, duration and a fixed route label for link requests. Redact tokens in `/s/<token>`, `/api/shared/<token>`, `/join/<token>` and `/api/bands/invite-links/<token>`. Omit raw URLs, query strings, referrers, credentials, request and response bodies. Disable logs that cannot be redacted. Make sample link requests and inspect logs at every layer to confirm the tokens are absent.
+- Preserve API status codes and `Cache-Control` headers. Bypass shared caches for `/api/`, `/s/`, `/join/` and `/sets/`. Keep proxy routing and error handling from rewriting API responses to the Angular shell.
+- Configure proxy, CDN, tracing, error reporting and analytics before exposing the origin. Log only the method, status, duration and a fixed route label for link requests. Redact tokens in `/s/<token>`, `/api/shared/<token>`, `/join/<token>`, `/api/bands/invite-links/<token>`, `/sets/<token>` and `/api/listening-sets/shared/<token>`. Omit raw URLs, query strings, referrers, credentials, request and response bodies. Disable logs that cannot be redacted. Make sample link requests and inspect logs at every layer to confirm the tokens are absent.
 
 ## Backup, restore and backfill
 

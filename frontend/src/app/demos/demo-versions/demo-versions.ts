@@ -20,6 +20,8 @@ export class DemoVersions {
   protected readonly isSignedIn = this.auth.isAuthenticated;
 
   versions = signal<Version[]>([]);
+  protected readonly mixA = signal(0);
+  protected readonly mixB = signal(0);
   protected readonly newestFirst = computed(() => [...this.versions()].reverse());
   loading = signal(true);
   errorMessage = signal<string | null>(null);
@@ -30,6 +32,9 @@ export class DemoVersions {
   readonly showUpload = input(false);
 
   uploading = signal(false);
+  protected readonly restoring = signal<number | null>(null);
+  protected readonly restoreError = signal<{ version: number; message: string } | null>(null);
+  protected readonly restored = signal<number | null>(null);
   uploadError = signal<string | null>(null);
 
   readonly title = input('Recording');
@@ -62,12 +67,17 @@ export class DemoVersions {
         this.loading.set(true);
         this.errorMessage.set(null);
         this.uploading.set(false);
+        this.restoring.set(null);
+        this.restoreError.set(null);
+        this.restored.set(null);
         this.uploadError.set(null);
       });
 
       requests.add(this.versionService.getVersions(demoId).subscribe({
         next: (data) => {
           this.versions.set(data);
+          this.mixA.set(data.at(-1)?.versionNumber ?? 0);
+          this.mixB.set(data.at(-2)?.versionNumber ?? 0);
           this.loading.set(false);
           if (playVersion && data.some(version => version.versionNumber === playVersion)) this.loadAudio(playVersion, true);
         },
@@ -111,9 +121,10 @@ export class DemoVersions {
     }));
   }
 
-  protected loadAudio(versionNumber: number, play = false) {
-    if (this.selected() === versionNumber && play) {
-      this.playback.play();
+  protected loadAudio(versionNumber: number, play = false, seek?: number, compare = false) {
+    if (this.selected() === versionNumber) {
+      if (seek !== undefined) this.playback.seek(seek);
+      if (play) this.playback.play();
       return;
     }
     const session = this.activeSession();
@@ -127,8 +138,11 @@ export class DemoVersions {
     this.audioRequest = this.versionService.getAudio(session.demoId, versionNumber).subscribe({
       next: (recording) => {
         if (previous === this.playback.track()) {
-          this.playback.select(this.api(), { title: this.title(), versionNumber }, false, recording);
-          if (play) this.playback.play();
+          const retainPosition = compare && previous?.api === this.api();
+          const seconds = retainPosition ? this.playback.position() : seek;
+          const resume = retainPosition && this.playback.playing();
+          this.playback.select(this.api(), { title: this.title(), versionNumber }, false, recording, seconds);
+          if (play || resume) this.playback.play();
         }
         this.audioStatus.update((status) => ({ ...status, [versionNumber]: undefined }));
       },
@@ -140,10 +154,40 @@ export class DemoVersions {
     session.requests.add(this.audioRequest);
   }
 
-  //gets change note and audio from form and creates new version
+  private published(version: Version) {
+    this.versions.update(versions => [...versions, version]);
+    if (!this.mixA()) this.mixA.set(version.versionNumber);
+    else if (!this.mixB()) this.mixB.set(version.versionNumber);
+    this.restoreError.set(null);
+  }
+
+  protected restore(version: number) {
+    const session = this.activeSession();
+    const latest = this.versions().at(-1);
+    if (!session || !latest || this.restoring() || this.uploading()) return;
+    if (!window.confirm(`Publish version ${version} as a new mix? Existing links will play it. All recordings and their comments will stay in history.`)) return;
+    this.restoring.set(version);
+    this.restoreError.set(null);
+    this.restored.set(null);
+    session.requests.add(this.versionService.restoreVersion(session.demoId, version, latest._id).subscribe({
+      next: mix => {
+        this.published(mix);
+        this.restoring.set(null);
+        this.restored.set(mix.versionNumber);
+      },
+      error: error => {
+        this.restoring.set(null);
+        if ([401, 403].includes(error.status)) this.playback.stop(this.api());
+        this.restoreError.set({ version, message: error.status === 409
+          ? 'The current mix changed. Reload to review the latest version.'
+          : 'Could not restore this recording. Check your access and try again.' });
+      },
+    }));
+  }
+
   uploadVersion(audioInput: HTMLInputElement, noteInput: HTMLTextAreaElement) {
     const session = this.activeSession();
-    if (!session || this.uploading()) return;
+    if (!session || this.uploading() || this.restoring()) return;
 
     const audio = audioInput.files?.[0];
     const changeNote = noteInput.value.trim();
@@ -158,7 +202,8 @@ export class DemoVersions {
 
     session.requests.add(this.versionService.addVersion(session.demoId, audio, changeNote).subscribe({
       next: (version) => {
-        this.versions.update((versions) => [...versions, version]);
+        this.published(version);
+        this.restored.set(null);
         audioInput.value = '';
         noteInput.value = '';
         this.uploading.set(false);

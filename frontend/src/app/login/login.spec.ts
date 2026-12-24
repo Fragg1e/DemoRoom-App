@@ -36,8 +36,8 @@ describe('Shared link sign-in', () => {
     provideRouter(routes), provideHttpClient(), provideHttpClientTesting(),
   ] }));
 
-  it('keeps the return path out of login and registration URLs', async () => {
-    const harness = await RouterTestingHarness.create(path);
+  it.each([path, '/sets/' + 's'.repeat(43)])('keeps %s out of login and registration URLs', async destination => {
+    const harness = await RouterTestingHarness.create(destination);
     const router = TestBed.inject(Router);
     const http = TestBed.inject(HttpTestingController);
     expect(router.url).toBe('/login');
@@ -48,7 +48,7 @@ describe('Shared link sign-in', () => {
     http.expectOne(r => /users\/register/.test(r.url)).flush({});
     http.expectOne(r => /users\/login/.test(r.url)).flush({token: 'jwt', user: {id: 'me'}});
     await harness.fixture.whenStable();
-    expect(router.url).toBe(path);
+    expect(router.url).toBe(destination);
   });
 
   it.each(['https://outside.test' + path, path + '?next=foo', path.slice(1), path + 'x'])(

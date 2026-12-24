@@ -1,6 +1,6 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
-import { commentId, removeThreadComment, type DemoComment, type ThreadComment } from '../../models/comment';
+import { playbackTime, commentId, removeThreadComment, type DemoComment, type ThreadComment } from '../../models/comment';
 import { CommentService } from '../../services/comment';
 import { ThreadComments } from '../../shared/thread-comments';
 
@@ -11,6 +11,10 @@ import { ThreadComments } from '../../shared/thread-comments';
   templateUrl: './comment-list.html',
 })
 export class CommentList {
+  readonly jump = output<number>();
+  readonly currentTime = input<number | null>(null);
+  readonly playbackTime = playbackTime;
+  readonly timestamp = signal<number | undefined>(undefined);
   readonly denied = output<void>();
   private readonly destroyRef = inject(DestroyRef);
   private commentService = inject(CommentService);
@@ -52,6 +56,11 @@ export class CommentList {
     if (reply && commentId(reply) === id) this.replying.set(null);
   }
 
+  attachTime() {
+    const seconds = this.currentTime();
+    if (seconds !== null && Number.isFinite(seconds)) this.timestamp.set(Math.floor(seconds));
+  }
+
   postComment(textarea: HTMLTextAreaElement) { //reads area inside text box
     const text = textarea.value.trim(); //extracts text
 
@@ -64,12 +73,13 @@ export class CommentList {
 
     //adds the comment to a specific version of a specific demo
     const parent = this.replying();
-    this.commentService.addComment(this.demoId(), this.versionNumber(), text, parent ? commentId(parent) : undefined).pipe(
+    this.commentService.addComment(this.demoId(), this.versionNumber(), text, parent ? commentId(parent) : undefined, this.timestamp()).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (comment) => {
         this.comments.update((comments) => [...comments, comment]);
         textarea.value = '';
+        this.timestamp.set(undefined);
         this.replying.set(null);
         this.posting.set(false);
       },

@@ -2,7 +2,7 @@
 
 **The promise** — Upload a demo once, send a link to the group chat and keep using that link through every revision. Friends sign in on their phones and request access once. The creator approves each listener for this demo and future revisions. The musician keeps the files, history and sharing controls in a private library.
 
-[Build plan](plans/2026-12-14-stable-links.md) · Supersedes the private-room-first roadmap. This describes the target product. The imported application still uses public read routes and local storage.
+[Stable-link plan](plans/2026-12-14-stable-links.md) · [Private listening follow-up](plans/2026-12-24-private-listening.md)
 
 ## First release
 
@@ -37,6 +37,7 @@ Use sample recordings until access checks and playback pass together.
 ### Private room contract
 
 Demos start private. Only the creator can enable or revoke sharing. Every listener must sign in. Only the creator, current band members and approved listener accounts can play the shared demo.
+When the creator leaves or is removed from a band, active links and existing listener approvals continue to work. The creator can stop sharing from Reviews. Library access, new links and approval management require current band membership.
 A link belongs to a demo. Resolve currentVersionId on every fresh visit. A failed upload must leave the previous version playable.
 
 Use a high-entropy share token unrelated to the demo ID. Keep it out of analytics, referrers, access logs and ordinary API responses. Authorised members retain history. Do not rely on obscurity of existing public endpoints. Restrict those before shipping. Revocation blocks new requests but cannot recall downloaded bytes.
@@ -51,9 +52,16 @@ Inventory existing Mongo records and local uploads separately. A Git import cann
 
 Send one link to two friends on different phones. Have them open it signed out, sign in, request approval, receive approval, play and scrub v1, then reopen the same message after v2. Forward to a third account and verify no metadata or audio is available. Remove one friend and verify only that friend loses access. Test an interrupted v3, a service restart and revocation. Pass only if both hear v2 without a replacement URL, no unrelated file is visible and the revoked link stops working. Repeat with three musicians and ask whether they reused a link for a real revision within a week.
 
-## After the first release
+## Review and listening sets
+
+Listeners can attach playback times to comments and jump back to those moments. The creator’s review inbox groups feedback by version. Publishing another mix ends the current review.
+
+Members can switch between mixes at the same position and restore an older recording as the next version. Restoring requires the same membership as uploading. It creates a new original and listening copy. The URL, approvals and song reactions survive. Comments and pinned release tracks stay with their existing versions. A concurrent change to the current mix cancels the restore.
+
+A creator can arrange up to 30 of their shared demos from current workspaces into a set. The link never grants access to a demo. Check each track for each listener, including during continuous playback. Keep existing set access after the creator leaves a band while each demo is still shared. To edit a set, remove any unavailable tracks first.
+
+## Decisions after the pilot
 
 - If people share whole sessions, add folders with inherited read-only links and a playlist player. Explain exactly which future uploads become visible.
-- Let listeners attach the current playback time to a comment and jump back to that moment.
-- If bands exchange files both ways, add named editor invitations and owner-controlled removal. Add A/B comparison and restore-as-new-version for mix decisions.
+- If bands need collaborators outside their current membership, evaluate named editor invitations and owner-controlled removal.
 - If mobile playback or storage costs become limiting, migrate bytes to private object storage behind the same URL contract. Keep permanent links independent of expiring media URLs.

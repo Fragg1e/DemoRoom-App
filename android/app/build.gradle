@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+}
+
+def releaseOrigin = providers.gradleProperty('demoRoomOrigin').orElse('').get()
+def wifiOrigin = providers.gradleProperty('demoRoomWifiOrigin').orElse('').get()
+def wifiResources = providers.gradleProperty('demoRoomWifiResources').orElse('').get()
+for (origin in [releaseOrigin, wifiOrigin]) {
+    if (origin && !(origin ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?/)) {
+        throw new GradleException('DemoRoom origins must use HTTPS and have no path.')
+    }
+}
+if ((wifiOrigin != '') != (wifiResources != '')) {
+    throw new GradleException('Set both demoRoomWifiOrigin and demoRoomWifiResources for the Wi-Fi build.')
+}
+
+android {
+    namespace 'app.demoroom.android'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.demoroom.android'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            buildConfigField 'String', 'API_ORIGIN', '"http://127.0.0.1:4317"'
+        }
+        release {
+            buildConfigField 'String', 'API_ORIGIN', '"' + releaseOrigin + '"'
+        }
+        if (wifiOrigin) {
+            wifi {
+                initWith debug
+                buildConfigField 'String', 'API_ORIGIN', '"' + wifiOrigin + '"'
+            }
+        }
+    }
+
+    if (wifiOrigin) {
+        sourceSets.wifi.res.srcDir(wifiResources)
+    }
+}

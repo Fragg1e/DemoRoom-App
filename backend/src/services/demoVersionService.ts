@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { constants, copyFile } from "node:fs/promises";
 import mongoose, { type HydratedDocument } from "mongoose";
 import { DemoModel, type IDemo } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
@@ -27,7 +29,7 @@ export class DemoVersionService {
 
     async createDemoWithVersion(details: NewDemoDetails, audioPath: string) {
         const demo = new DemoModel({ ...details, key: details.key?.trim() || undefined });
-        return this.publishVersion(demo.id, audioPath, "Initial version", details.userId, demo);
+        return this.publishVersion(demo.id, audioPath, "Initial version", details.userId, { newDemo: demo });
     }
 
     async createDemoVersion(demoId: string, audioPath: string, changeNote: string, actorId: string) {
@@ -35,12 +37,32 @@ export class DemoVersionService {
         return version;
     }
 
+    async restoreVersion(demoId: string, versionNumber: number, currentVersionId: string, actorId: string) {
+        const version = await this.getVersionById(demoId, versionNumber);
+        const source = version && relativeAudioPath(version.audioPath);
+        if (!version || !source) throw new NotFoundError("Recording unavailable");
+        if (version._id.equals(currentVersionId) || !await DemoModel.exists({ _id: demoId, currentVersionId })) {
+            throw new ConflictError("Choose an older mix from the latest version history");
+        }
+
+        const destination = `uploads/${randomUUID()}.mp3`;
+        try {
+            await copyFile(source, destination, constants.COPYFILE_EXCL);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("Recording unavailable");
+            throw error;
+        }
+        const result = await this.publishVersion(demoId, destination, `Restored from version ${versionNumber}`,
+            actorId, { currentVersionId });
+        return result.firstVersion;
+    }
+
     private async publishVersion(
         demoId: string,
         audioPath: string,
         changeNote: string,
         actorId: string,
-        newDemo?: HydratedDocument<IDemo>
+        { newDemo, currentVersionId }: { newDemo?: HydratedDocument<IDemo>; currentVersionId?: string } = {}
     ) {
         const storedPath = relativeAudioPath(audioPath);
         if (!storedPath) throw new Error("Invalid recording path");
@@ -57,6 +79,9 @@ export class DemoVersionService {
                 commitMayHaveStarted = false;
                 const demo = newDemo ?? await DemoModel.findById(demoId).session(session);
                 if (!demo) throw new NotFoundError("Demo not found");
+                if (currentVersionId && !demo.currentVersionId?.equals(currentVersionId)) {
+                    throw new ConflictError("The current mix changed during restore");
+                }
 
                 const latest = newDemo ? null : await DemoVersionModel
                     .findOne({ demoId })

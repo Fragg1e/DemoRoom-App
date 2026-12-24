@@ -4,7 +4,7 @@
   } @else if (errorMessage()) {
     <p>{{ errorMessage() }}</p>
   } @else if (comments().length) {
-    <app-thread-comments [comments]="comments()" [scope]="scope()" (reply)="replyTo($event, commentText)"
+    <app-thread-comments [comments]="comments()" [scope]="scope()" [canSeek]="true" (seek)="jump.emit($event)" (reply)="replyTo($event, commentText)"
       (changed)="updateComment($event)" (removed)="removeComment($event)"
       (authorFailed)="authorAccessFailed($event.status)" (accessFailed)="authorAccessFailed($event.status)" />
   } @else {
@@ -23,6 +23,13 @@
     <textarea #commentText maxlength="5000" [disabled]="posting()"></textarea>
   </label>
 
+  @if (timestamp() !== undefined) {
+    <button type="button" class="secondary" [disabled]="posting()" (click)="timestamp.set(undefined)">
+      Remove timestamp {{ playbackTime(timestamp()!) }}
+    </button>
+  } @else if (currentTime() !== null) {
+    <button type="button" class="secondary" [disabled]="posting()" (click)="attachTime()">Attach current time</button>
+  }
   <button type="button" (click)="postComment(commentText)" [disabled]="posting()">
     {{ posting() ? 'Posting...' : 'Post comment' }}
   </button>

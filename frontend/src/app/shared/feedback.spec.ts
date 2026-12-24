@@ -81,6 +81,25 @@ describe('Listener feedback', () => {
     expect(like.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('captures and jumps to a mix timestamp, including the start of the mix', () => {
+    fixture.componentRef.setInput('currentTime', 0.9);
+    fixture.detectChanges();
+    button('Attach current time').click();
+    const area = host.querySelector('textarea')!;
+    area.value = 'Intro';
+    area.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    button('Post comment').click();
+    const post = http.expectOne({ method: 'POST', url: thread });
+    expect(post.request.body).toEqual({ text: 'Intro', atSeconds: 0 });
+    post.flush({ id: 'intro', text: 'Intro', atSeconds: 0 });
+    fixture.detectChanges();
+    const jumps: number[] = [];
+    fixture.componentInstance.jump.subscribe(seconds => jumps.push(seconds));
+    host.querySelector<HTMLButtonElement>('[aria-label="Jump to 0:00"]')!.click();
+    expect(jumps).toEqual([0]);
+  });
+
   it('requires explicit reuse after publication', () => {
     const area = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Listener comment"]')!;
     area.value = 'Great chorus';

@@ -1,4 +1,4 @@
-import { Player } from '../../player';
+import { Playback, Player } from '../../player';
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -70,7 +70,74 @@ describe('DemoVersions', () => {
   afterEach(() => {
     fixture.destroy();
     http.verify();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('starts playback after the player binds the replacement recording', () => {
+    const sources: string[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      sources.push(this.src);
+      return Promise.resolve();
+    });
+    const playback = TestBed.inject(Playback);
+    playback.select('/api/demos/abc', { title: 'First mix', versionNumber: 2 }, false, recording);
+    playback.play();
+    const player = audio();
+
+    playback.select('/api/demos/abc', { title: 'Second mix', versionNumber: 1 }, false, recording);
+    playback.play();
+    expect(audio()).toBe(player);
+    expect(sources).toEqual(['blob:mix2', 'blob:mix1']);
+  });
+
+  it('confirms a restore against the displayed latest mix and leaves playback alone', () => {
+    loadButton(2).click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    const player = audio();
+    const restore = root.querySelectorAll<HTMLButtonElement>('button[aria-label^="Restore version"]');
+    expect(restore.length).toBe(1);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    restore[0].click();
+    http.expectNone(versionsUrl + '/1/restore');
+    restore[0].click();
+    restore[0].click();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    const request = http.expectOne({ method: 'POST', url: versionsUrl + '/1/restore' });
+    expect(request.request.body).toEqual({ currentVersionId: 'take2' });
+    request.flush({ ...versions[0], _id: 'take3', versionNumber: 3, changeNote: 'Restored from version 1' });
+    fixture.detectChanges();
+    http.expectOne(versionsUrl + '/3/comments').flush([]);
+    expect(root.querySelector('.latest-version')?.textContent).toContain('Restored from version 1');
+    expect(audio()).toBe(player);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('keeps history intact on a stale restore', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    root.querySelector<HTMLButtonElement>('button[aria-label^="Restore version"]')!.click();
+    http.expectOne(versionsUrl + '/1/restore').flush({}, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Reload');
+    expect(fixture.componentInstance.versions()).toEqual(versions);
+  });
+
+  it('switches A/B versions at the latest playback position', () => {
+    const playback = TestBed.inject(Playback);
+    const option = (name: string) => Array.from(root.querySelectorAll('button'))
+      .find(button => button.textContent.trim() === 'Switch to ' + name)!;
+    option('A').click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    playback.position.set(13.5);
+    option('B').click();
+    const target = http.expectOne(audioUrl(1));
+    expect(playback.track()?.mix.versionNumber).toBe(2);
+    playback.position.set(15.25);
+    target.flush(recording);
+    expect(playback.track()?.mix.versionNumber).toBe(1);
+    expect(playback.seekRequest()).toEqual({ url: 'blob:mix1', seconds: 15.25 });
   });
 
   it('opens the historical listener thread without a composer or reaction controls', () => {
@@ -170,7 +237,8 @@ describe('DemoVersions', () => {
     fixture.detectChanges();
     const thread = root.querySelector('app-comment-list')!;
     thread.querySelector('textarea')!.value = 'Test';
-    thread.querySelector('button')!.click();
+    Array.from(thread.querySelectorAll('button')).find(button => button.textContent.includes('Posting') ||
+      button.textContent.includes('Post comment'))!.click();
     http.expectOne(versionsUrl + '/2/comments').flush({}, { status: 403, statusText: 'Forbidden' });
     expect(audio()).toBeNull();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');

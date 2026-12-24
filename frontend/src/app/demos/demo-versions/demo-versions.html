@@ -9,6 +9,34 @@
     } @else if (errorMessage()) {
       <p role="alert">{{ errorMessage() }}</p>
     } @else {
+      @if (versions().length > 1) {
+        <fieldset class="card">
+          <legend>A/B mix comparison</legend>
+          <label>Mix A
+            <select #selectA aria-label="Mix A" (change)="mixA.set(+selectA.value)">
+              @for (version of newestFirst(); track version._id) {
+                <option [value]="version.versionNumber" [selected]="version.versionNumber === mixA()">Version {{ version.versionNumber }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" (click)="loadAudio(mixA(), false, undefined, true)"
+            [disabled]="mixA() === mixB() || audioStatus()[mixA()] === 'pending'"
+            [attr.aria-pressed]="selected() === mixA()">Switch to A</button>
+          <label>Mix B
+            <select #selectB aria-label="Mix B" (change)="mixB.set(+selectB.value)">
+              @for (version of newestFirst(); track version._id) {
+                <option [value]="version.versionNumber" [selected]="version.versionNumber === mixB()">Version {{ version.versionNumber }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" (click)="loadAudio(mixB(), false, undefined, true)"
+            [disabled]="mixA() === mixB() || audioStatus()[mixB()] === 'pending'"
+            [attr.aria-pressed]="selected() === mixB()">Switch to B</button>
+        </fieldset>
+      }
+      @if (restored(); as number) {
+        <p role="status">Recording restored as version {{ number }}.</p>
+      }
       @for (version of newestFirst(); track version._id; let latest = $first) {
         <article class="card version-card" tabindex="0" [class.latest-version]="latest">
           <div class="recording-header">
@@ -41,6 +69,16 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
             {{ download === 'pending' ? 'Downloading…' : 'Download MP3' }}
           </button>
+          @if (!latest) {
+            <button type="button" class="secondary" [disabled]="uploading() || restoring() !== null"
+              [attr.aria-label]="'Restore version ' + version.versionNumber + ' as a new version'"
+              (click)="restore(version.versionNumber)">
+              {{ restoring() === version.versionNumber ? 'Restoring…' : 'Restore as new version' }}
+            </button>
+            @if (restoreError()?.version === version.versionNumber) {
+              <p role="alert">{{ restoreError()?.message }}</p>
+            }
+          }
           @if (download === 'denied') {
             <p role="alert">Only current band members can download originals.</p>
           } @else if (download === 'failed') {
@@ -52,12 +90,12 @@
           </app-action-menu>
           <details>
             <summary>Band comments</summary>
-            <app-comment-list (denied)="playback.stop(api())" [demoId]="demoId()" [versionNumber]="version.versionNumber" />
+            <app-comment-list (denied)="playback.stop(api())" [demoId]="demoId()" [currentTime]="selected() === version.versionNumber ? playback.position() : null" (jump)="loadAudio(version.versionNumber, false, $event)" [versionNumber]="version.versionNumber" />
           </details>
           <details #listeners (toggle)="listeners.open">
             <summary>Listener comments</summary>
             @if (listeners.open) {
-              <app-feedback [history]="true" [api]="api()" (denied)="playback.stop(api())"
+              <app-feedback [history]="true" [api]="api()" (jump)="loadAudio(version.versionNumber, false, $event)" (denied)="playback.stop(api())"
                 [version]="version.versionNumber" />
             }
           </details>
@@ -82,7 +120,7 @@
             What changed?
             <textarea #noteInput maxlength="2000" [disabled]="uploading()"></textarea>
           </label>
-          <button type="button" (click)="uploadVersion(audioInput, noteInput)" [disabled]="uploading()">
+          <button type="button" (click)="uploadVersion(audioInput, noteInput)" [disabled]="uploading() || restoring() !== null">
             {{ uploading() ? 'Uploading…' : 'Upload version' }}
           </button>
           @if (uploadError()) {

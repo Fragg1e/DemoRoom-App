@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { objectIdSchema } from "../validation/demoSchemas.js";
 import { libraryAuthor, libraryComments, libraryReactors } from "../controllers/comment.js";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { versionParamsSchema } from "../models/demoVersionModel.js";
@@ -11,11 +13,15 @@ const versionController = new VersionController();
 
 const router = Router({ mergeParams: true });
 
-// base route is "/api/versions"
+// base route is "/api/demos/:id/versions"
 
 router.get<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), versionController.requireBandMember, versionController.getAllVersions);
 
 router.post<{ id: string }>("/", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), versionController.requireBandMember, audioUpload.single("audio"), versionController.createVersion);
+
+router.post<{ id: string; versionId: string }>("/:versionId/restore", authenticateJWT, validate(demoParamsSchema),
+    validate(versionParamsSchema.extend({ body: z.strictObject({ currentVersionId: objectIdSchema }) })),
+    versionController.requireBandMember, versionController.restoreVersion);
 
 router.get<{ id: string, versionId: string }>("/:versionId", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), validate(versionParamsSchema, "Version number must be a positive integer"), versionController.requireBandMember, versionController.getVersionById);
 

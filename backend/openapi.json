@@ -29,6 +29,164 @@
     }
   ],
   "paths": {
+    "/api/demos/{id}/versions/{versionId}/restore": {
+      "post": {
+        "tags": ["Versions"],
+        "summary": "Publish a historical recording as the next version",
+        "description": "Current members can restore an original from this demo. The currentVersionId must still match at publication. Existing comments stay on their original versions.",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/Id" },
+          { "name": "versionId", "in": "path", "required": true, "description": "Historical version number", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object", "additionalProperties": false, "required": ["currentVersionId"],
+                "properties": { "currentVersionId": { "$ref": "#/components/schemas/ObjectId" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "New version", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DemoVersion" } } } },
+          "400": { "description": "Invalid request or recording" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Current membership required" },
+          "404": { "description": "Demo or recording unavailable" },
+          "409": { "description": "Mix changed or source is already current" },
+          "500": { "description": "Storage, encoding or database failure" }
+        }
+      }
+    },
+    "/api/review": {
+      "get": {
+        "summary": "List your current reviews, request counts, feedback by mix and revocable former band links",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Creator inbox. Former band entries contain only id, title and formerBand." },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/review/{id}": {
+      "put": {
+        "summary": "Start or finish review of your current mix",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object", "additionalProperties": false, "required": ["active", "versionId"],
+                "properties": { "active": { "type": "boolean" }, "versionId": { "$ref": "#/components/schemas/ObjectId" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Review updated" },
+          "400": { "description": "Invalid request" },
+          "401": { "description": "Authentication required" },
+          "409": { "description": "Mix changed or no longer available for review" }
+        }
+      }
+    },
+    "/api/listening-sets": {
+      "get": {
+        "summary": "List your sets and eligible shared demos",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Owned sets and demos in current workspaces" },
+          "401": { "description": "Authentication required" }
+        }
+      },
+      "post": {
+        "summary": "Create an ordered set without granting any additional access",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewSet" } } }
+        },
+        "responses": {
+          "201": { "description": "Set with id, path, title, demoIds and revision" },
+          "400": { "description": "Invalid fields or ineligible demo" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/listening-sets/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "patch": {
+        "summary": "Replace the title and track order of your set",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetUpdate" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated set with the same path and an incremented revision" },
+          "400": { "description": "Invalid fields or ineligible demo" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Set unavailable" },
+          "409": { "description": "Stale revision" }
+        }
+      },
+      "delete": {
+        "summary": "Revoke a set link without changing individual demo approvals",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "204": { "description": "Set removed" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Set unavailable" }
+        }
+      }
+    },
+    "/api/listening-sets/shared/{token}": {
+      "get": {
+        "summary": "Read the set title and tracks accessible to this listener",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/SetToken" }],
+        "responses": {
+          "200": { "description": "Set title and ordered tracks with id, title and versionNumber" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Set unavailable or no accessible tracks" }
+        }
+      }
+    },
+    "/api/listening-sets/shared/{token}/tracks/{demoId}": {
+      "get": {
+        "summary": "Recheck access to a set track",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/SetToken" }, { "$ref": "#/components/parameters/SetDemo" }],
+        "responses": {
+          "200": { "description": "Current title and versionNumber" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Track unavailable" }
+        }
+      }
+    },
+    "/api/listening-sets/shared/{token}/tracks/{demoId}/audio/{versionNumber}": {
+      "get": {
+        "summary": "Play the current listening copy of a permitted set track",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/SetToken" }, { "$ref": "#/components/parameters/SetDemo" },
+          { "name": "versionNumber", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Listening copy", "content": { "audio/mpeg": { "schema": { "type": "string", "format": "binary" } } } },
+          "206": { "description": "Partial listening copy" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Track or version unavailable" },
+          "416": { "description": "Unsatisfiable range" },
+          "503": { "description": "Listening copy unavailable" }
+        }
+      }
+    },
     "/api/shared/{token}": {
       "get": {
         "summary": "Read the current shared mix",
@@ -2624,6 +2782,7 @@
           "Demos"
         ],
         "summary": "Revoke the link and clear requests and grants",
+        "description": "The demo creator may revoke the link after leaving or being removed from its band.",
         "security": [
           {
             "BearerAuth": []
@@ -2640,7 +2799,7 @@
             "description": "Authentication required"
           },
           "403": {
-            "description": "Requires the demo creator with current band membership"
+            "description": "Requires the demo creator"
           },
           "404": {
             "description": "Demo not found"
@@ -2914,20 +3073,7 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "text"
-                ],
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 5000
-                  }
-                }
-              }
+              "schema": { "$ref": "#/components/schemas/CommentInput" }
             }
           }
         },
@@ -3698,7 +3844,27 @@
     }
   },
   "components": {
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectId" } },
+      "SetToken": { "name": "token", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" } },
+      "SetDemo": { "name": "demoId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectId" } }
+    },
     "schemas": {
+      "ObjectId": { "type": "string", "pattern": "^[a-fA-F0-9]{24}$" },
+      "Position": { "type": "integer", "minimum": 0, "maximum": 86400, "description": "Playback seconds within this mix" },
+      "SetTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+      "SetTracks": { "type": "array", "minItems": 1, "maxItems": 30, "uniqueItems": true, "items": { "$ref": "#/components/schemas/ObjectId" } },
+      "NewSet": {
+        "type": "object", "additionalProperties": false, "required": ["title", "demoIds"],
+        "properties": { "title": { "$ref": "#/components/schemas/SetTitle" }, "demoIds": { "$ref": "#/components/schemas/SetTracks" } }
+      },
+      "SetUpdate": {
+        "type": "object", "additionalProperties": false, "required": ["title", "demoIds", "revision"],
+        "properties": {
+          "title": { "$ref": "#/components/schemas/SetTitle" }, "demoIds": { "$ref": "#/components/schemas/SetTracks" },
+          "revision": { "type": "integer", "minimum": 0 }
+        }
+      },
       "BandFavourite": {
         "type": "object",
         "required": [
@@ -4036,6 +4202,7 @@
       "Comment": {
         "type": "object",
         "properties": {
+          "atSeconds": { "$ref": "#/components/schemas/Position" },
           "_id": {
             "type": "string",
             "pattern": "^[a-fA-F0-9]{24}$",
@@ -4087,7 +4254,10 @@
       },
       "CommentInput": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
+          "atSeconds": { "$ref": "#/components/schemas/Position" },
+          "parentId": { "$ref": "#/components/schemas/ObjectId" },
           "text": {
             "type": "string",
             "minLength": 1,
@@ -4254,6 +4424,7 @@
           "author"
         ],
         "properties": {
+          "atSeconds": { "$ref": "#/components/schemas/Position" },
           "id": {
             "type": "string"
           },

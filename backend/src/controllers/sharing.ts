@@ -1,11 +1,27 @@
 import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
+import mongoose, { type ClientSession } from "mongoose";
+import { lockBandMembership } from "../services/bandManagement.js";
 import { DemoModel } from "../models/demoModel.js";
 import { UserModel } from "../models/userModel.js";
-import { ConflictError, NotFoundError } from "../utils/apperrors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 
 type ShareHandler = RequestHandler<{ id: string }>;
 type ListenerHandler = RequestHandler<{ id: string; userId: string }>;
+
+// Keep the token captured by the request across transaction retries. An old
+// approval must never apply to a replacement link for the same demo.
+async function updateSharing(id: string, userId: string, write: (session: ClientSession) => PromiseLike<{ matchedCount: number }>) {
+    return mongoose.connection.transaction(async session => {
+        const result = await write(session);
+        const demo = await DemoModel.findOne({ _id: id, userId }).select("bandId").session(session);
+        if (!demo) throw new NotFoundError("Demo not found");
+        if (!await lockBandMembership(demo.bandId, userId, session)) {
+            throw new ForbiddenError("You must be a member of this band");
+        }
+        return result.matchedCount;
+    });
+}
 
 async function currentToken(id: string) {
     const demo = await DemoModel.findById(id).select("shareToken").lean();
@@ -21,18 +37,18 @@ export const getShare: ShareHandler = async (req, res) => {
 export const enableShare: ShareHandler = async (req, res) => {
     const { id } = req.params;
     const candidate = randomBytes(32).toString("base64url");
-    const result = await DemoModel.updateOne(
+    const enabled = await updateSharing(id, req.user!.sub, session => DemoModel.updateOne(
         { _id: id, shareToken: { $exists: false } },
-        { $set: { shareToken: candidate } }
-    );
-    const token = result.matchedCount ? candidate : await currentToken(id);
+        { $set: { shareToken: candidate } }, { session }
+    ));
+    const token = enabled ? candidate : await currentToken(id);
     if (!token) throw new ConflictError("Sharing was revoked during enable");
     res.set("Cache-Control", "no-store").json({ path: `/s/${token}` });
 };
 
 export const revokeShare: ShareHandler = async (req, res) => {
     const result = await DemoModel.updateOne(
-        { _id: req.params.id },
+        { _id: req.params.id, userId: req.user!.sub },
         { $unset: { shareToken: 1, pendingIds: 1, listenerIds: 1 } }
     );
     if (!result.matchedCount) throw new NotFoundError("Demo not found");
@@ -55,11 +71,11 @@ export const approveListener: ListenerHandler = async (req, res) => {
     const { id, userId } = req.params;
     const shareToken = await currentToken(id);
     if (!shareToken) throw new NotFoundError("No active link");
-    const result = await DemoModel.updateOne(
+    const approved = await updateSharing(id, req.user!.sub, session => DemoModel.updateOne(
         { _id: id, shareToken, pendingIds: userId },
-        { $pull: { pendingIds: userId }, $addToSet: { listenerIds: userId } }
-    );
-    if (!result.matchedCount) throw new NotFoundError("No pending request");
+        { $pull: { pendingIds: userId }, $addToSet: { listenerIds: userId } }, { session }
+    ));
+    if (!approved) throw new NotFoundError("No pending request");
     res.sendStatus(204);
 };
 
@@ -67,10 +83,10 @@ export const removeListener: ListenerHandler = async (req, res) => {
     const { id, userId } = req.params;
     const shareToken = await currentToken(id);
     if (!shareToken) throw new NotFoundError("No active link");
-    const result = await DemoModel.updateOne(
+    const active = await updateSharing(id, req.user!.sub, session => DemoModel.updateOne(
         { _id: id, shareToken },
-        { $pull: { pendingIds: userId, listenerIds: userId } }
-    );
-    if (!result.matchedCount) throw new NotFoundError("Link revoked");
+        { $pull: { pendingIds: userId, listenerIds: userId } }, { session }
+    ));
+    if (!active) throw new NotFoundError("Link revoked");
     res.sendStatus(204);
 };

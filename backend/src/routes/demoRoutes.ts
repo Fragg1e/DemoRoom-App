@@ -27,16 +27,14 @@ router.patch<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "
 
 router.delete<{id: string}>("/:id", authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, demoController.requireDemoCreator, demoController.deleteDemo);
 
-const ownerGuards = [
-    authenticateJWT, validate(demoParamsSchema, "Invalid demo ID"), requireBandMember, demoController.requireDemoCreator
-] as const;
+const shareGuards = [authenticateJWT, validate(demoParamsSchema, "Invalid demo ID")] as const;
+const ownerGuards = [...shareGuards, requireBandMember, demoController.requireDemoCreator] as const;
 const listenerParams = z.object({ params: z.object({ id: objectIdSchema, userId: objectIdSchema }) });
 
 router.route("/:id/share")
-    .all(...ownerGuards)
-    .get(getShare)
-    .put(enableShare)
-    .delete(revokeShare);
+    .get(...ownerGuards, getShare)
+    .put(...ownerGuards, enableShare)
+    .delete(...shareGuards, demoController.requireDemoCreator, revokeShare);
 
 router.get("/:id/share/listeners", ...ownerGuards, getListeners);
 router.route("/:id/share/listeners/:userId")

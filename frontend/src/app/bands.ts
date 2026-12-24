@@ -127,7 +127,7 @@ export class Bands {
   }
 
   leave(band: Band) {
-    if (window.confirm('Leave ' + band.name + '? You will lose access to its demos.')) {
+    if (window.confirm('Leave ' + band.name + '? You will lose access to the band library. Links you already shared will stay active until you stop sharing from Reviews.')) {
       this.run(this.api.respond(band._id, 'leave'), () => {
         this.playback.recheck();
         this.refresh();

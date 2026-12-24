@@ -36,7 +36,17 @@
           <button type="button" class="secondary" (click)="stopEditing(menu.triggerElement)" [disabled]="busy()">Cancel</button>
         </div>
       }
-      @if (editing() !== id) { <p>{{ comment.text }}</p> }
+      @if (editing() !== id) {
+        @if (comment.atSeconds !== undefined) {
+          @if (canSeek()) {
+            <button type="button" class="secondary" (click)="seek.emit(comment.atSeconds)"
+              [attr.aria-label]="'Jump to ' + playbackTime(comment.atSeconds)">{{ playbackTime(comment.atSeconds) }}</button>
+          } @else {
+            <span>{{ playbackTime(comment.atSeconds) }}</span>
+          }
+        }
+        <p>{{ comment.text }}</p>
+      }
       @if (comment.reactions?.length) {
         <button #summary type="button" class="secondary reaction-summary" aria-haspopup="dialog"
           (click)="openList(comment, reactionList, summary)">

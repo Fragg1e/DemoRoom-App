@@ -15,6 +15,7 @@ interface CommentContent {
   text: string;
   createdAt: string;
   parentId?: string;
+  atSeconds?: number;
   editedAt?: string;
   deleted?: boolean;
   reactions?: CommentReaction[];
@@ -29,6 +30,10 @@ export interface ListenerComment extends CommentContent {
 }
 
 export type ThreadComment = DemoComment | ListenerComment;
+
+export function playbackTime(seconds: number) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 
 export function commentId(comment: ThreadComment) {
   return '_id' in comment ? comment._id : comment.id;

@@ -17,7 +17,7 @@
   }
   @if (notes()?.length) {
     <app-thread-comments [comments]="notes()!" [scope]="threadUrl()" [canPost]="!history() && !conflict()"
-      (reply)="replyTo($event)"
+      [canSeek]="true" (seek)="jump.emit($event)" (reply)="replyTo($event)"
       (changed)="updateComment($event)" (removed)="removeComment($event)"
       (authorFailed)="authorAccessFailed($event)" (accessFailed)="commentAccessFailed($event)" />
   } @else if (notes()) {
@@ -46,6 +46,14 @@
         <button (click)="reuse.set(false)">Reuse draft</button>
         <button (click)="draft.set(''); reuse.set(false)">Discard draft</button>
       </div>
+    }
+    @if (timestamp() !== undefined) {
+      <button type="button" class="secondary" [disabled]="posting()" (click)="timestamp.set(undefined)">
+        Remove timestamp {{ playbackTime(timestamp()!) }}
+      </button>
+    } @else if (currentTime() !== null) {
+      <button type="button" class="secondary" [disabled]="posting() || conflict() || reuse()"
+        (click)="attachTime()">Attach current time</button>
     }
     <button (click)="post()" [disabled]="!notes() || posting() || conflict() || reuse() || !draft().trim()">
       {{ posting() ? 'Posting…' : 'Post comment' }}

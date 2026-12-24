@@ -39,7 +39,7 @@
         </button>
       }
     </section>
-    <app-feedback class="card" [api]="api" [version]="mix()!.versionNumber"
+    <app-feedback class="card" [api]="api" [currentTime]="playback.matches(api, mix()!.versionNumber) ? playback.position() : null" (jump)="jump($event)" [version]="mix()!.versionNumber"
       (stale)="refresh()" (denied)="handleError($event)" />
   } @else if (mix() && !loadingVersion() && !failed()) {
     <button (click)="load(mix()!)">Load recording</button>

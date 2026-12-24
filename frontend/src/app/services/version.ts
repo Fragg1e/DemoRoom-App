@@ -29,6 +29,10 @@ export class VersionService {
         return this.http.get(`${this.baseUrl}/${demoId}/versions/${versionNumber}/download`, { responseType: 'blob' });
     }
 
+    restoreVersion(demoId: string, version: number, currentVersionId: string) {
+        return this.http.post<Version>(`${this.baseUrl}/${demoId}/versions/${version}/restore`, { currentVersionId });
+    }
+
     addVersion(demoId: string, audio: File, changeNote: string) {
         const formData = new FormData();
         formData.append('audio', audio);

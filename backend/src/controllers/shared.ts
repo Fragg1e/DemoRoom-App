@@ -3,7 +3,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import { sendThreadAuthor, type CommentScope } from "../services/commentService.js";
 import { applyCommentOperation, commentService, sendCommentResult, type CommentOperation } from "./comment.js";
 
-import type { RequestHandler } from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import { BandModel } from "../models/bandModel.js";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
@@ -42,13 +42,17 @@ export const getSharedAudio: RequestHandler<{ token: string; versionNumber: stri
     if (!access.allowed) return res.status(403).json({ pending: access.pending });
     if (req.params.versionNumber !== String(access.version.versionNumber)) throw unavailable();
 
-    res.sendFile(listeningCopyPath(access.version._id.toString()), { root: process.cwd() }, error => {
+    sendListeningCopy(access.version._id.toString(), res, next);
+};
+
+export function sendListeningCopy(versionId: string, res: Response, next: NextFunction) {
+    res.sendFile(listeningCopyPath(versionId), { root: process.cwd() }, error => {
         if (!error) return;
         if (res.headersSent) return next(error);
         if ("status" in error && error.status === 416) res.status(416).end();
         else res.status(503).end();
     });
-};
+}
 
 // Single-host pilot. Each account gets ten submissions per minute across all links.
 const attempts = new Map<string, number>();

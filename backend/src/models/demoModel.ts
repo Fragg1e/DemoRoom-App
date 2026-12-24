@@ -58,6 +58,7 @@ const demoSchema = new Schema<IDemo>({
     shareToken: { type: String, select: false, unique: true, sparse: true },
     pendingIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     listenerIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
+    reviewVersionId: { type: Schema.Types.ObjectId, select: false },
     currentVersionId: {
         type: Schema.Types.ObjectId,
         ref: "DemoVersion",
@@ -68,6 +69,7 @@ const demoSchema = new Schema<IDemo>({
     // select:false only applies to queries. Newly created documents also reach res.json().
     toJSON: {
         transform(_doc, result) {
+            delete result.reviewVersionId;
             delete result.shareToken;
             delete result.pendingIds;
             delete result.listenerIds;
@@ -85,6 +87,7 @@ export interface IDemo {
     shareToken?: string;
     pendingIds?: Types.ObjectId[];
     listenerIds?: Types.ObjectId[];
+    reviewVersionId?: Types.ObjectId;
     currentVersionId: Types.ObjectId | null;
 }
 

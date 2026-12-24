@@ -1,15 +1,15 @@
-import { Listen } from './shared/listen';
 import { Routes } from '@angular/router';
 import { DemoList } from './demos/demo-list/demo-list';
-import { DemoDetail } from './demos/demo-detail/demo-detail';
-import { DemoCreate } from './demos/demo-create/demo-create';
 import { Login } from './login/login';
 import { Register } from './register/register';
 
 import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
-  { path: 's/:token', component: Listen, canActivate: [authGuard] },
+  { path: 'sets/:token', loadComponent: () => import('./shared-listening-set').then(m => m.SharedListeningSet), canActivate: [authGuard] },
+  { path: 'sets', loadComponent: () => import('./listening-sets').then(m => m.ListeningSets), canActivate: [authGuard] },
+  { path: 'review', loadComponent: () => import('./review-inbox').then(m => m.ReviewInbox), canActivate: [authGuard] },
+  { path: 's/:token', loadComponent: () => import('./shared/listen').then(m => m.Listen), canActivate: [authGuard] },
   { path: 'join/:token', loadComponent: () => import('./join-band').then(m => m.JoinBand), canActivate: [authGuard] },
   { path: '', component: DemoList, canActivate: [authGuard] },
   { path: 'library', component: DemoList, canActivate: [authGuard] },
@@ -22,6 +22,6 @@ export const routes: Routes = [
   { path: 'account', loadComponent: () => import('./account').then(m => m.AccountPage), canActivate: [authGuard] },
   { path: 'login', component: Login },
   { path: 'register', component: Register },
-  { path: 'demos/new', component: DemoCreate, canActivate: [authGuard] },
-  { path: 'demos/:id', component: DemoDetail, canActivate: [authGuard] },
+  { path: 'demos/new', loadComponent: () => import('./demos/demo-create/demo-create').then(m => m.DemoCreate), canActivate: [authGuard] },
+  { path: 'demos/:id', loadComponent: () => import('./demos/demo-detail/demo-detail').then(m => m.DemoDetail), canActivate: [authGuard] },
 ];
