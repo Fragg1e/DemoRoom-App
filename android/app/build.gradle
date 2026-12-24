@@ -43,6 +43,13 @@ android {
         release {
             buildConfigField 'String', 'API_ORIGIN', '"' + releaseOrigin + '"'
         }
+        if (releaseOrigin) {
+            pilot {
+                initWith debug
+                applicationIdSuffix '.pilot'
+                buildConfigField 'String', 'API_ORIGIN', '"' + releaseOrigin + '"'
+            }
+        }
         if (wifiOrigin) {
             wifi {
                 initWith debug

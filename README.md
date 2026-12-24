@@ -61,4 +61,6 @@ To include the database integration tests, set `TEST_MONGODB_URI` to a disposabl
 
 ## Hosting
 
+For a disposable browser and Android test session, follow the [real-phone pilot guide](docs/phone-pilot.md).
+
 The Docker image serves the compiled Angular app and the API from one origin. See the [hosting guide](docs/hosting.md) for HTTPS, persistent audio volumes, backups, and the staging smoke test. Use sample audio for the physical-phone pilot before hosting real recordings. The [product direction](docs/superpowers/DemoRoom.md) describes the private listening contract and pilot checks.

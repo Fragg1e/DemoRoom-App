@@ -1,5 +1,7 @@
 # Hosting DemoRoom
 
+For the temporary sample environment and device checklist, see the [real-phone pilot](phone-pilot.md).
+
 Run one DemoRoom app container behind a TLS reverse proxy at the stable public origin. Express serves the Angular build and the API on port 3000. Use a separately managed MongoDB replica set with authentication and TLS in production. Keep one app replica while audio and artwork live on the host.
 
 ## Build and start

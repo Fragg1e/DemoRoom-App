@@ -24,6 +24,10 @@ adb -s $device install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 Substitute your actual device ID and backend port if they differ. Sign in using a sample account and paste an approved `/s/…` path or a `/sets/…` path from the sample server. Full URLs must match the configured origin.
 
+## Remote phone pilot
+
+For browser and Android testing on cellular or Wi-Fi, follow the [phone pilot guide](../docs/phone-pilot.md). Its debug-signed APK uses a separate `.pilot` application ID and the temporary HTTPS origin. Use the supplied pilot credentials. Registration is disabled for this deployment. Each replacement hostname needs a new APK.
+
 ## Wi-Fi sample preview
 
 The Wi-Fi APK connects directly to the workstation over the local network. Run the backend with sample data, put the phone and workstation on the same trusted network, and use the workstation’s LAN IPv4 address. The preview forwards the native listening API to the loopback backend. The APK trusts the preview’s public certificate and keeps the normal TLS hostname check.
