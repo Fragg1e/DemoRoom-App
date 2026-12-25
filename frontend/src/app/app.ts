@@ -1,6 +1,6 @@
 import { Player } from './player';
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { shareState } from './guards/share-state';
 import { AuthService } from './services/auth';
@@ -21,6 +21,10 @@ export class App {
   );
   protected readonly darkMode = signal(true);
   protected readonly currentUser = this.auth.currentUser;
+  protected readonly menuOpen = linkedSignal({
+    source: this.router.lastSuccessfulNavigation,
+    computation: () => false,
+  });
 
   constructor() {
     effect(() => {

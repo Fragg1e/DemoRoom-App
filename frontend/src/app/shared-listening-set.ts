@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -9,7 +10,10 @@ import { AuthService } from './services/auth';
 interface SharedSet { title: string; tracks: SetTrack[] }
 
 @Component({
-  host: { '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()' },
+  host: {
+    '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()',
+    '(document:visibilitychange)': '!document.hidden && refresh()',
+  },
   template: `
     <main>
       @if (set(); as list) {
@@ -19,9 +23,11 @@ interface SharedSet { title: string; tracks: SetTrack[] }
         }
         <ol class="card">
           @for (track of list.tracks; track track.id) {
-            <li>
+            <li [attr.aria-current]="isCurrent(track) ? 'true' : null">
               <div class="track">
-                <span>{{ track.title }} · Version {{ track.versionNumber }}</span>
+                <span>{{ track.title }}
+                  <small>Version {{ track.versionNumber }} @if (isCurrent(track)) { · In the player }</small>
+                </span>
                 <button type="button" [disabled]="loadingTrack() === track.id" [attr.aria-label]="'Play ' + track.title" (click)="play([track])">
                   {{ loadingTrack() === track.id ? 'Loading…' : 'Play' }}
                 </button>
@@ -41,11 +47,16 @@ interface SharedSet { title: string; tracks: SetTrack[] }
   styles: `
     main { max-width: 46rem; margin: auto }
     ol { padding-inline-start: 2.5rem }
-    li { padding: .5rem }
+    li { padding: .75rem 0 .75rem .25rem }
+    li + li { border-top: 1px solid var(--border) }
+    small { display: block; color: var(--muted); font-weight: 500 }
+    span { font-weight: 700 }
+    [aria-current] small, [aria-current]::marker { color: var(--positive) }
     .track { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem }
   `,
 })
 export class SharedListeningSet {
+  protected readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
   private readonly auth = inject(AuthService);
@@ -54,6 +65,9 @@ export class SharedListeningSet {
   private api = '';
   protected readonly set = signal<SharedSet | null>(null);
   protected readonly error = signal('');
+  protected isCurrent(track: SetTrack) {
+    return this.playback.matches(this.api + '/tracks/' + track.id, track.versionNumber);
+  }
   protected loadingTrack() {
     const pending = this.playback.loadingTrack();
     return pending?.api === this.api ? pending.id : null;

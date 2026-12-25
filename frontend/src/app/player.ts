@@ -1,5 +1,6 @@
 import { Component, DestroyRef, Injectable, afterRenderEffect, effect, inject, signal, untracked, viewChild, ElementRef } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from './services/auth';
@@ -27,8 +28,8 @@ export class Playback {
   private check?: Subscription;
   private queue?: { api: string; tracks: SetTrack[] };
   private audioRequest?: Subscription;
-  readonly loadingTrack = signal<{ api: string; id: string } | null>(null);
-  readonly setFailure = signal<{ api: string; status: number } | null>(null);
+  readonly loadingTrack = signal<{ api: string; id: string; versionNumber: number } | null>(null);
+  readonly setFailure = signal<{ api: string; status: number; mix: SetTrack; remaining: SetTrack[] } | null>(null);
   private owner = this.auth.token();
   readonly position = signal(0);
   readonly playing = signal(false);
@@ -76,17 +77,21 @@ export class Playback {
     if (!session) return;
     if (session !== this.owner) this.stop();
     this.owner = session;
-    this.loadingTrack.set({ api, id: mix.id });
+    this.loadingTrack.set({ api, id: mix.id, versionNumber: mix.versionNumber });
+    // Keep the remaining tracks refreshable while this download is in flight.
+    const queue = { api, tracks: remaining };
+    this.queue = queue;
     this.audioRequest = this.http.get(trackApi + '/audio/' + mix.versionNumber, { responseType: 'blob' }).subscribe({
       next: bytes => {
         if (session !== this.auth.token()) return;
         this.select(trackApi, mix, true, bytes);
-        if (remaining.length) this.queue = { api, tracks: remaining };
+        if (queue.tracks.length) this.queue = queue;
         this.play();
       },
       error: error => {
+        this.queue = undefined;
         this.loadingTrack.set(null);
-        this.setFailure.set({ api, status: error.status });
+        this.setFailure.set({ api, status: error.status, mix, remaining: queue.tracks });
       },
     });
   }
@@ -96,15 +101,29 @@ export class Playback {
     if (current?.api.startsWith(api + '/tracks/') && !tracks.some(t => api + '/tracks/' + t.id === current.api)) {
       this.stop(current.api);
     }
+    const available = (queued: SetTrack[]) => queued.flatMap(mix => tracks.find(t => t.id === mix.id) ?? []);
+    if (this.queue?.api === api) this.queue.tracks = available(this.queue.tracks);
     const pending = this.loadingTrack();
-    if (pending?.api === api && !tracks.some(t => t.id === pending.id)) this.cancelQueue();
-    if (this.queue?.api === api) {
-      this.queue.tracks = this.queue.tracks.flatMap(mix => tracks.find(t => t.id === mix.id) ?? []);
+    if (pending?.api === api) {
+      const requested = tracks.find(t => t.id === pending.id);
+      if (!requested) this.cancelQueue();
+      else if (pending.versionNumber !== requested.versionNumber) {
+        this.playSet(api, [requested, ...(this.queue?.tracks ?? [])]);
+      }
+    }
+    const failed = this.setFailure();
+    if (failed?.api === api) {
+      this.setFailure.set(null);
+      // Publication can invalidate an audio URL between the track list and the GET.
+      const replacement = tracks.find(t => t.id === failed.mix.id);
+      if (failed.status === 404 && replacement && replacement.versionNumber > failed.mix.versionNumber) {
+        this.playSet(api, [replacement, ...available(failed.remaining)]);
+      }
     }
   }
 
   ended(url: string) {
-    if (this.track()?.url === url && this.queue) this.playSet(this.queue.api, this.queue.tracks);
+    if (this.track()?.url === url && this.queue && !this.loadingTrack()) this.playSet(this.queue.api, this.queue.tracks);
   }
 
   private cancelQueue() {
@@ -143,7 +162,10 @@ export class Playback {
 
 @Component({
   selector: 'app-player',
-  host: { '(window:focus)': 'playback.recheck()', '(window:pageshow)': 'playback.recheck()' },
+  host: {
+    '(window:focus)': 'playback.recheck()', '(window:pageshow)': 'playback.recheck()',
+    '(document:visibilitychange)': '!document.hidden && playback.recheck()',
+  },
   template: `
     @if (playback.track(); as track) {
       <aside aria-label="Audio player">
@@ -151,18 +173,23 @@ export class Playback {
         <span>Version {{ track.mix.versionNumber }}</span>
         <audio #audio controls controlslist="nodownload" [src]="track.url"
           (loadedmetadata)="applySeek(audio)" (timeupdate)="updatePosition(audio)" (seeked)="updatePosition(audio)"
-          (play)="updatePosition(audio)" (pause)="updatePosition(audio)"
+          (play)="updatePosition(audio)" (pause)="updatePosition(audio)" (error)="mediaError(audio)"
           (ended)="updatePosition(audio); playback.ended(audio.currentSrc)"
           [attr.aria-label]="track.mix.title + ', version ' + track.mix.versionNumber"></audio>
         <button type="button" class="secondary" (click)="playback.stop()">Stop</button>
-        @if (playback.setFailure()) { <small role="alert">Could not load the requested recording.</small> }
+        @if (failedSource() === track.url) {
+          <small role="alert">This recording couldn’t play. Tap Stop, then load it again.</small>
+        } @else if (playback.setFailure()) {
+          <small role="alert">Could not load the requested recording.</small>
+        }
       </aside>
     }
   `,
   styles: `
     :host { display:block }
-    :host:has(aside) { height: 6rem }
+    :host:has(aside) { height: var(--player-space) }
     aside { position: fixed; inset: auto 0 0; z-index: 5; padding: .8rem var(--gutter);
+      padding-bottom: calc(.8rem + env(safe-area-inset-bottom));
       display: grid; align-items: center; justify-content: center; gap: .75rem;
       grid-template-columns: minmax(0, 15rem) auto minmax(17rem, 34rem) auto;
       background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 20px #0001 }
@@ -171,15 +198,23 @@ export class Playback {
     audio { width: 100% }
     small { grid-column: 1 / -1 }
     @media (max-width: 640px) {
-      :host:has(aside) { height: 9rem }
       aside { grid-template-columns: minmax(0,1fr) auto auto; gap:.4rem }
       audio { grid-column: 1/-1; grid-row: 2 }
     }
   `,
 })
 export class Player {
+  protected readonly document = inject(DOCUMENT);
   readonly playback = inject(Playback);
+  protected readonly failedSource = signal('');
   private audio = viewChild<ElementRef<HTMLAudioElement>>('audio');
+
+  protected mediaError(audio: HTMLAudioElement) {
+    if (audio.error && audio.currentSrc === this.playback.track()?.url) {
+      this.playback.playing.set(false);
+      this.failedSource.set(audio.currentSrc);
+    }
+  }
 
   protected updatePosition(audio: HTMLAudioElement) {
     if (audio.currentSrc !== this.playback.track()?.url) return;

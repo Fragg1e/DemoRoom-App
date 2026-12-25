@@ -1,8 +1,9 @@
 <section class="comments">
   @if (loading()) {
-    <p>Loading comments...</p>
+    <p role="status">Loading comments…</p>
   } @else if (errorMessage()) {
-    <p>{{ errorMessage() }}</p>
+    <p role="alert">{{ errorMessage() }}</p>
+    <button type="button" class="secondary" (click)="load()">Retry</button>
   } @else if (comments().length) {
     <app-thread-comments [comments]="comments()" [scope]="scope()" [canSeek]="true" (seek)="jump.emit($event)" (reply)="replyTo($event, commentText)"
       (changed)="updateComment($event)" (removed)="removeComment($event)"
@@ -30,7 +31,7 @@
   } @else if (currentTime() !== null) {
     <button type="button" class="secondary" [disabled]="posting()" (click)="attachTime()">Attach current time</button>
   }
-  <button type="button" (click)="postComment(commentText)" [disabled]="posting()">
+  <button type="button" (click)="postComment(commentText)" [disabled]="loading() || posting()">
     {{ posting() ? 'Posting...' : 'Post comment' }}
   </button>
 

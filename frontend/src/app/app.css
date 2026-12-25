@@ -47,17 +47,24 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
 }
 .theme-toggle:focus-within { outline: 2px solid var(--link) }
 .theme-toggle:hover { background: var(--background) }
-.current { display: none }
-@media (max-width: 54rem) {
+.current, .menu { display: none }
+@media (max-width: 61rem) {
   nav { order: 1; width: 100%; justify-content: space-between; flex-wrap: wrap }
   .toolbar-actions { gap: .25rem }
-  .toolbar-inner { padding-bottom: 0 }
+  .toolbar-inner:has(nav) { padding-bottom: 0 }
   nav a { font-size: .875rem }
   .toolbar-actions button { padding-inline: .5rem; border: 0 }
 }
-@media (max-width: 30rem) {
+@media (max-width: 48rem) {
+  .toolbar-inner, .toolbar-inner:has(nav) { min-height: 4rem; gap: .4rem; padding-block: .6rem }
+  .home-link { gap: .4rem; font-size: 1.3rem }
+  .toolbar-actions { margin-left: auto; gap: 0 }
+  .menu { display: inline-flex; order: 1; width: 2.75rem; padding: 0 }
+  nav:not(.expanded) { display: none }
   nav {
+    order: 2;
     display: grid;
+    border-top: 1px solid var(--border);
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0 .5rem;
   }
@@ -68,6 +75,9 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
     text-align: center;
   }
 }
-@media (max-width: 25rem) {
+@media (max-width: 26rem) {
   .avatar { display: none }
+}
+@media (max-width: 21rem) {
+  .home-link img { display: none }
 }

@@ -5,9 +5,10 @@ import { applyCommentOperation, commentService, sendCommentResult, type CommentO
 
 import type { NextFunction, RequestHandler, Response } from "express";
 import { BandModel } from "../models/bandModel.js";
+import { lockBandMembership } from "../services/bandManagement.js";
 import { DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
-import { listeningCopyPath } from "../services/listeningCopy.js";
+import { ensureListeningCopy } from "../services/listeningCopy.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
 
@@ -23,9 +24,9 @@ export async function resolveShared(token: string, userId: string, session: Clie
         .session(session).select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
     if (!version) throw unavailable();
 
-    if (demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId)) ||
-        await BandModel.exists({ _id: demo.bandId, memberIds: userId }).session(session)) {
-        return { allowed: true as const, demoId: demo._id, bandId: demo.bandId, title: demo.title, version };
+    const direct = demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId));
+    if (direct || await BandModel.exists({ _id: demo.bandId, memberIds: userId }).session(session)) {
+        return { allowed: true as const, viaBand: !direct, demoId: demo._id, bandId: demo.bandId, title: demo.title, version };
     }
     return { allowed: false as const, pending: demo.pendingIds?.some(id => id.equals(userId)) ?? false };
 }
@@ -42,11 +43,19 @@ export const getSharedAudio: RequestHandler<{ token: string; versionNumber: stri
     if (!access.allowed) return res.status(403).json({ pending: access.pending });
     if (req.params.versionNumber !== String(access.version.versionNumber)) throw unavailable();
 
-    sendListeningCopy(access.version._id.toString(), res, next);
+    await sendListeningCopy(access.version._id.toString(), res, next);
 };
 
-export function sendListeningCopy(versionId: string, res: Response, next: NextFunction) {
-    res.sendFile(listeningCopyPath(versionId), { root: process.cwd() }, error => {
+export async function sendListeningCopy(versionId: string, res: Response, next: NextFunction) {
+    let file: string;
+    try {
+        file = await ensureListeningCopy(versionId);
+    } catch {
+        res.status(503).end();
+        return;
+    }
+    if (file.endsWith(".webm")) res.type("audio/webm");
+    res.sendFile(file, { root: process.cwd() }, error => {
         if (!error) return;
         if (res.headersSent) return next(error);
         if ("status" in error && error.status === 416) res.status(416).end();
@@ -152,6 +161,9 @@ export const sharedReaction: RequestHandler<{ token: string }> = async (req, res
         if (req.method === "PUT" || req.method === "DELETE") {
             // Serialize with revocation and demo deletion, without reordering the library.
             await DemoModel.updateOne({ _id: demoId }, { $inc: { __v: 1 } }, { session, timestamps: false });
+            if (access.viaBand && !await lockBandMembership(access.bandId, req.user!.sub, session)) {
+                return { allowed: false as const, pending: false };
+            }
             if (req.method === "PUT") {
                 await ReactionModel.updateOne({ demoId, userId }, { $set: { kind: req.body.kind } }, { upsert: true, session });
             } else {

@@ -34,7 +34,7 @@
       }
       @if (newer(); as next) {
         <p role="status">Version {{ next.versionNumber }} is ready.</p>
-        <button (click)="load(next)" [disabled]="loadingVersion() !== null">
+        <button (click)="load(next, undefined, true)" [disabled]="loadingVersion() !== null">
           {{ loadingVersion() ? 'Loading…' : 'Play new version' }}
         </button>
       }

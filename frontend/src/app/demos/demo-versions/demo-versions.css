@@ -9,8 +9,27 @@
 }
 
 .versions-list { min-width: 0 }
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  gap: .75rem;
+  margin: 0 0 1.25rem;
+}
+.comparison legend { padding-inline: .35rem; font-weight: 750 }
+.comparison label { min-width: 0; color: var(--muted); font-size: .9rem }
+.comparison select { margin-bottom: 0; padding-inline: .5rem; color: var(--text) }
+.comparison button { padding-inline: .4rem }
+.comparison button[aria-pressed=false] {
+  color: var(--text);
+  border-color: var(--field-border);
+  background: transparent;
+}
+.comparison button[aria-pressed=false]:hover:enabled { border-color: var(--link) }
 
 .version-card {
+  position: relative;
   margin-bottom: 1rem;
   overflow-wrap: anywhere;
 }
@@ -20,6 +39,8 @@
 }
 
 .recording-header {
+  padding-right: 3.25rem;
+  min-height: 2.75rem;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -39,20 +60,20 @@
   white-space: pre-wrap;
 }
 
-audio {
-  display: block;
-  width: 100%;
-  margin: 0.75rem 0 1rem;
-  border-radius: 0.5rem;
-}
+.version-card app-action-menu { position: absolute; top: .875rem; right: 1rem }
+.recording-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center }
+.recording-actions p { margin: 0; padding-block: .65rem }
+.recording-actions [role=status] { color: var(--positive); font-weight: 700 }
 
 .version-card details {
   border-top: 1px solid var(--border);
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  margin-top: .5rem;
+  padding-top: .5rem;
 }
 
 summary {
+  min-height: 2.75rem;
+  padding-block: .625rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -78,4 +99,11 @@ summary {
   .version-layout:has(.demo-controls details) {
     grid-template-columns: minmax(0, 1fr);
   }
+  .demo-controls { grid-row: 1 }
+  .upload-panel { padding-block: .25rem }
+}
+@media (max-width: 30rem) {
+  .recording-actions { display: grid; grid-template-columns: minmax(0, 1fr) }
+  .recording-actions [role=status] { text-align: center }
+  .comparison { padding: .875rem .75rem; gap: .5rem }
 }

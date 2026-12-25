@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, unlink } from "node:fs/promises";
+import { link, mkdir, unlink, lstat, readdir, utimes } from "node:fs/promises";
 import { createInterface } from "node:readline";
+import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
 import { ValidationError } from "../utils/apperrors.js";
 
@@ -50,7 +51,7 @@ function encodeAudio(args: string[]): Promise<number | undefined> {
 
 export function listeningCopyPath(versionId: string): string {
     if (!/^[\da-f]{24}$/i.test(versionId)) throw new Error("Invalid version ID");
-    return `listening-copies/${versionId}.mp3`;
+    return `listening-copies/${versionId}.webm`;
 }
 
 async function removeFile(path: string) {
@@ -60,6 +61,20 @@ async function removeFile(path: string) {
         const { code } = error as NodeJS.ErrnoException;
         if (code !== "ENOENT") console.error("Listening copy cleanup failed:", code);
     }
+}
+
+function inputArgs(source: string) {
+    return [
+        "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
+        "-progress", "pipe:1", "-f", "mp3", "-i", source,
+        "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1"
+    ];
+}
+
+export async function validateRecording(source: string) {
+    const duration = await encodeAudio([...inputArgs(source), "-f", "null", "-"]);
+    if (!duration) throw new ValidationError("Please upload a valid MP3 file", []);
+    return duration;
 }
 
 export async function createListeningCopy(versionId: string, audioPath: string): Promise<number | undefined> {
@@ -72,11 +87,8 @@ export async function createListeningCopy(versionId: string, audioPath: string):
 
     try {
         const durationSeconds = await encodeAudio([
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
-            "-progress", "pipe:1",
-            "-f", "mp3", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
-            "-map_chapters", "-1", "-c:a", "libmp3lame", "-ar", "44100", "-b:a", "128k",
-            "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "-n", temporary
+            ...inputArgs(source), "-c:a", "libopus", "-b:a", "96k", "-vbr", "on",
+            "-f", "webm", "-n", temporary
         ]);
         // Publish the completed file atomically without overwriting an existing copy.
         await link(temporary, destination);
@@ -87,5 +99,64 @@ export async function createListeningCopy(versionId: string, audioPath: string):
 }
 
 export async function removeListeningCopy(versionId: string): Promise<void> {
-    await removeFile(listeningCopyPath(versionId));
+    await pending.get(versionId)?.catch(() => undefined);
+    const file = listeningCopyPath(versionId);
+    await removeFile(file);
+    await removeFile(file.replace(/\.webm$/, ".mp3"));
+}
+
+const pending = new Map<string, Promise<string>>();
+
+async function cachedCopy(versionId: string) {
+    const file = listeningCopyPath(versionId);
+    for (const candidate of [file, file.replace(/\.webm$/, ".mp3")]) {
+        try {
+            const info = await lstat(candidate);
+            if (!info.isFile() || !info.size) throw new Error("Invalid listening copy");
+            if (candidate === file) {
+                const now = new Date();
+                await utimes(file, now, now);
+            }
+            return candidate;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+    }
+    const version = await DemoVersionModel.findById(versionId).select("audioPath").lean();
+    if (!version) throw new Error("Recording unavailable");
+    await createListeningCopy(versionId, version.audioPath);
+    return file;
+}
+
+export function ensureListeningCopy(versionId: string) {
+    const existing = pending.get(versionId);
+    if (existing) return existing;
+    const job = cachedCopy(versionId).finally(() => pending.delete(versionId));
+    pending.set(versionId, job);
+    return job;
+}
+
+const day = 86_400_000;
+
+export async function expireListeningCopies(now = Date.now()) {
+    // Only expire regenerable Opus files. Some legacy MP3s may lack a usable original.
+    const files = await readdir("listening-copies").catch(error => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+    });
+    for (const file of files) {
+        const id = /^([a-f0-9]{24})\.webm$/.exec(file)?.[1];
+        if (!id || pending.has(id)) continue;
+        const path = listeningCopyPath(id);
+        const info = await lstat(path).catch(error => {
+            if (error.code !== "ENOENT") throw error;
+        });
+        if (info?.isFile() && info.mtimeMs < now - 30 * day && !pending.has(id)) await removeFile(path);
+    }
+}
+
+export function startCacheCleanup() {
+    const sweep = () => expireListeningCopies().catch(error => console.error("Cache cleanup failed:", error.code));
+    void sweep();
+    setInterval(sweep, day).unref();
 }

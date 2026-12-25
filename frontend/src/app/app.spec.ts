@@ -59,6 +59,28 @@ describe('App', () => {
     expect(links[0].textContent).toContain('Bands');
   });
 
+  it('closes mobile navigation on Escape or navigation and returns keyboard focus', async () => {
+    TestBed.overrideProvider(AuthService, { useValue: { token: () => 'jwt', currentUser: () => ({ username: 'Alice' }) } });
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'bands', children: [] }]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const trigger = fixture.nativeElement.querySelector('[aria-controls="main-nav"]');
+    const focus = vi.spyOn(trigger, 'focus');
+    const nav = fixture.nativeElement.querySelector('#main-nav');
+    trigger.click();
+    fixture.detectChanges();
+    expect(nav.classList.contains('expanded')).toBe(true);
+    nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(focus).toHaveBeenCalledOnce();
+    trigger.click();
+    await router.navigateByUrl('/bands');
+    await fixture.whenStable();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('starts in dark mode and switches between themes', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();

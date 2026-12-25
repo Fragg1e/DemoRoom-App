@@ -140,7 +140,7 @@ router.get("/shared/:token/tracks/:demoId/audio/:versionNumber", validate(z.obje
 })), async (req: Request<{ token: string; demoId: string; versionNumber: string }>, res, next) => {
     const { tracks: [track] } = await accessibleTracks(req.params.token, req.user!.sub, req.params.demoId);
     if (!track || String(track.versionNumber) !== req.params.versionNumber) throw new NotFoundError("Track unavailable");
-    sendListeningCopy(track.versionId, res, next);
+    await sendListeningCopy(track.versionId, res, next);
 });
 
 export default router;

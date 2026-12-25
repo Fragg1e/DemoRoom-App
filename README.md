@@ -22,7 +22,7 @@ For a session, enable sharing and approve listeners on each demo first. Open **S
 
 ## Run locally
 
-Install Node.js with npm (the Docker build uses Node.js 22), FFmpeg with MP3 encoding support on your PATH, and a MongoDB replica set or sharded cluster. A single-node replica set works for development. Uploading and publishing versions requires MongoDB transactions.
+Install Node.js with npm (the Docker build uses Node.js 22), FFmpeg with MP3 decoding and libopus encoding support on your PATH, and a MongoDB replica set or sharded cluster. A single-node replica set works for development. Uploading and publishing versions requires MongoDB transactions.
 
 From the repository root, open a PowerShell terminal for the API.
 

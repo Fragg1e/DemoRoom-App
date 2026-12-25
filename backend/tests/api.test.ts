@@ -21,6 +21,7 @@ vi.mock("../src/config/env.js", () => ({
 const services = vi.hoisted(() => ({
     getAllDemos: vi.fn(),
     getDemoById: vi.fn(),
+    editDemo: vi.fn(),
     createDemoWithVersion: vi.fn(),
     deleteDemo: vi.fn(),
     removeUpload: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../src/services/demoService.js", () => ({
     DemoService: class {
         getAllDemos = services.getAllDemos;
         getDemoById = services.getDemoById;
+        editDemo = services.editDemo;
         removeUpload = services.removeUpload;
         deleteDemo = services.deleteDemo;
     }
@@ -101,9 +103,7 @@ beforeEach(() => {
         bandId,
         userId,
         title: "Guitar idea",
-        description: "First draft",
-        save: vi.fn().mockResolvedValue(undefined),
-        set: vi.fn()
+        description: "First draft"
     };
 
     services.getAllDemos.mockImplementation((bandIds?: string[]) => {
@@ -161,7 +161,7 @@ describe("Bearer authentication", () => {
             .send({ title: "New title" })
             .expect(403, { message: "Only the demo creator can edit or delete it" });
 
-        expect(demo.save).not.toHaveBeenCalled();
+        expect(services.editDemo).not.toHaveBeenCalled();
     });
 });
 
@@ -254,12 +254,15 @@ describe("Demo CRUD", () => {
     });
 
     it("updates a demo with PUT", async () => {
+        services.editDemo.mockResolvedValue({ ...demo, title: "New title" });
         const response = await request(app).put(`/api/demos/${demoId}`).set("Authorization", `Bearer ${token}`)
             .send({ title: "New title", description: "New description" });
 
         expect(response.status).toBe(200);
         expect(response.body.title).toBe("New title");
-        expect(demo.save).toHaveBeenCalledOnce();
+        expect(services.editDemo).toHaveBeenCalledWith(demoId, userId, {
+            title: "New title", description: "New description", tempo: undefined, key: undefined
+        });
     });
 
     it("returns 404 when updating a missing demo", async () => {
@@ -275,14 +278,14 @@ describe("Demo CRUD", () => {
             .send({ title: "", description: "First draft" });
 
         expect(response.status).toBe(400);
-        expect(demo.save).not.toHaveBeenCalled();
+        expect(services.editDemo).not.toHaveBeenCalled();
     });
 
     it("deletes a demo", async () => {
         const response = await request(app).delete(`/api/demos/${demoId}`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(204);
-        expect(services.deleteDemo).toHaveBeenCalledWith(demoId);
+        expect(services.deleteDemo).toHaveBeenCalledWith(demoId, userId);
     });
 
     it("returns 404 when deleting a missing demo", async () => {
@@ -472,7 +475,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             await request(app).get(url).set(owner).expect(200, switched);
 
             const { DemoService } = await vi.importActual<typeof import("../src/services/demoService.js")>("../src/services/demoService.js");
-            await new DemoService().deleteDemo(demoId);
+            await new DemoService().deleteDemo(demoId, userId);
             expect(await mongoose.connection.collection("reactions").countDocuments()).toBe(0);
         });
 

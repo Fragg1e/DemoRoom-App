@@ -61,9 +61,7 @@ describe('DemoVersions', () => {
     fixture.detectChanges();
     http.expectOne(versionsUrl).flush(versions);
     fixture.detectChanges();
-    for (const version of versions) {
-      http.expectOne(`${versionsUrl}/${version.versionNumber}/comments`).flush([]);
-    }
+    http.expectNone(r => r.url.endsWith('/comments'));
     await fixture.whenStable();
   });
 
@@ -108,7 +106,7 @@ describe('DemoVersions', () => {
     expect(request.request.body).toEqual({ currentVersionId: 'take2' });
     request.flush({ ...versions[0], _id: 'take3', versionNumber: 3, changeNote: 'Restored from version 1' });
     fixture.detectChanges();
-    http.expectOne(versionsUrl + '/3/comments').flush([]);
+    http.expectNone(versionsUrl + '/3/comments');
     expect(root.querySelector('.latest-version')?.textContent).toContain('Restored from version 1');
     expect(audio()).toBe(player);
     expect(revokeObjectURL).not.toHaveBeenCalled();
@@ -121,6 +119,21 @@ describe('DemoVersions', () => {
     fixture.detectChanges();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Reload');
     expect(fixture.componentInstance.versions()).toEqual(versions);
+  });
+
+  it('cancels the pending switch when the listener reselects the active mix', () => {
+    const [a, b] = root.querySelectorAll<HTMLButtonElement>('fieldset button');
+    a.click();
+    http.expectOne(audioUrl(2)).flush(recording);
+    fixture.detectChanges();
+    b.click();
+    const pending = http.expectOne(audioUrl(1));
+    a.click();
+    fixture.detectChanges();
+    expect(pending.cancelled).toBe(true);
+    expect(b.disabled).toBe(false);
+    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 
   it('switches A/B versions at the latest playback position', () => {
@@ -151,13 +164,46 @@ describe('DemoVersions', () => {
     expect(details.querySelector('button:not(dialog button), textarea')).toBeNull();
   });
 
+  function expandBand(details: HTMLDetailsElement) {
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+  }
+
+  it('keeps the draft through a slow or failed comment load and a collapsed thread', () => {
+    const details = root.querySelector<HTMLDetailsElement>('article details')!;
+    const url = versionsUrl + '/2/comments';
+    expandBand(details);
+    const input = details.querySelector('textarea')!;
+    input.value = 'Watch the fade';
+    const post = details.querySelector('button')!;
+    expect(post.disabled).toBe(true);
+    http.expectOne(url).flush({}, { status: 503, statusText: 'Offline' });
+    fixture.detectChanges();
+    expect(details.querySelector('[role=alert]')).toBeTruthy();
+    details.querySelector('button')!.click();
+    http.expectOne(url).flush([]);
+    fixture.detectChanges();
+    details.open = false;
+    expandBand(details);
+    http.expectNone(url);
+    expect(input.value).toBe('Watch the fade');
+    expect(post.disabled).toBe(false);
+    post.click();
+    http.expectOne({ method: 'POST', url }).flush({ _id: 'added', text: input.value });
+    fixture.detectChanges();
+    expect(details.textContent).toContain('Watch the fade');
+  });
+
   it('opens the exact comment author and preserves the player and focus on return', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     fixture.detectChanges();
     const player = audio()!;
     const details = root.querySelector<HTMLDetailsElement>('article:last-child details')!;
-    details.open = true;
+    expandBand(details);
+    http.expectOne(versionsUrl + '/1/comments').flush([]);
+    fixture.detectChanges();
     const commentList = root.querySelectorAll('app-comment-list')[1];
     commentList.querySelector('textarea')!.value = 'First note';
     commentList.querySelector('button')!.click();
@@ -235,6 +281,9 @@ describe('DemoVersions', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
     fixture.detectChanges();
+    expandBand(root.querySelector<HTMLDetailsElement>('article details')!);
+    http.expectOne(versionsUrl + '/2/comments').flush([]);
+    fixture.detectChanges();
     const thread = root.querySelector('app-comment-list')!;
     thread.querySelector('textarea')!.value = 'Test';
     Array.from(thread.querySelectorAll('button')).find(button => button.textContent.includes('Posting') ||
@@ -280,6 +329,30 @@ describe('DemoVersions', () => {
     expect(player?.src).toBe('blob:mix1');
   });
 
+  it('waits for history before publishing and retains the selected file on retry', () => {
+    fixture.componentRef.setInput('demoId', 'next');
+    fixture.detectChanges();
+    const url = '/api/demos/next/versions';
+    const file = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    const note = root.querySelector<HTMLTextAreaElement>('.upload-panel textarea')!;
+    Object.defineProperty(file, 'files', { value: [new File(['test'], 'mix.mp3')] });
+    note.value = 'New mix';
+    fixture.componentInstance.uploadVersion(file, note);
+    http.expectNone({ method: 'POST', url });
+    http.expectOne(url).flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const submit = root.querySelector<HTMLButtonElement>('.upload-panel button')!;
+    expect(submit.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('.versions-list button')!.click();
+    fixture.detectChanges();
+    http.expectOne(url).flush(versions);
+    fixture.detectChanges();
+    expect(note.value).toBe('New mix');
+    submit.click();
+    http.expectOne({ method: 'POST', url }).flush({ _id: 'take3', versionNumber: 3 });
+    expect(fixture.componentInstance.versions().length).toBe(3);
+  });
+
   it('keeps a loaded player mounted when a new version is uploaded', () => {
     loadButton(2).click();
     http.expectOne(audioUrl(2)).flush(recording);
@@ -295,7 +368,7 @@ describe('DemoVersions', () => {
       _id: 'take3', versionNumber: 3, audioPath: 'take3.mp3', changeNote: 'Third take',
     });
     fixture.detectChanges();
-    http.expectOne(`${versionsUrl}/3/comments`).flush([]);
+    http.expectNone(`${versionsUrl}/3/comments`);
     expect(audio()).toBe(player);
     expect(revokeObjectURL).not.toHaveBeenCalled();
     http.expectNone(audioUrl(3));

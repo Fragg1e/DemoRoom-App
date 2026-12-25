@@ -3,9 +3,9 @@
 .demo-header p { margin: .65rem 0 0; white-space: pre-wrap }
 .demo-header p:empty { display: none }
 form { margin-top: 1rem }
-summary { cursor: pointer }
+summary { cursor: pointer; min-height: 2.75rem; padding-block: .625rem }
 .edit-panel {
-  padding-block: .75rem;
+  padding-block: .25rem;
   border-top: 1px solid var(--border);
 }
 .edit-actions { display: flex; flex-wrap: wrap; gap: .5rem }

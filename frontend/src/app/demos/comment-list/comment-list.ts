@@ -23,13 +23,15 @@ export class CommentList {
   versionNumber = input.required<number>();
   comments = signal<DemoComment[]>([]);
   readonly scope = computed(() => this.commentService.threadUrl(this.demoId(), this.versionNumber()));
-  loading = signal(true);
+  loading = signal(false);
+  private loaded = false;
 
   authorAccessFailed(status: number) {
     if (status === 401 || status === 403) this.accessDenied();
   }
 
   private accessDenied() {
+    this.loaded = false;
     this.comments.set([]);
     this.replying.set(null);
     this.errorMessage.set('Band comments unavailable.');
@@ -61,10 +63,10 @@ export class CommentList {
     if (seconds !== null && Number.isFinite(seconds)) this.timestamp.set(Math.floor(seconds));
   }
 
-  postComment(textarea: HTMLTextAreaElement) { //reads area inside text box
-    const text = textarea.value.trim(); //extracts text
+  postComment(textarea: HTMLTextAreaElement) {
+    const text = textarea.value.trim();
 
-    if (!text || this.posting()) { //prevents repeated submissions
+    if (!text || !this.loaded || this.errorMessage() || this.posting()) {
       return;
     }
 
@@ -84,25 +86,29 @@ export class CommentList {
         this.posting.set(false);
       },
       error: error => {
-        if (error.status === 403) this.accessDenied();
+        if ([401, 403].includes(error.status)) this.accessDenied();
         this.postError.set('Could not post comment. Please try again.');
         this.posting.set(false);
       },
     });
   }
 
-  ngOnInit() {
-    //gets all current comments
+  load() {
+    if (this.loading() || this.loaded) return;
+    this.postError.set(null);
+    this.errorMessage.set(null);
+    this.loading.set(true);
     this.commentService.getComments(this.demoId(), this.versionNumber()).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (comments) => {
         this.comments.set(comments);
+        this.loaded = true;
         this.loading.set(false);
       },
       error: error => {
-        if (error.status === 403) this.accessDenied();
-        this.errorMessage.set('Error fetching comments.');
+        if ([401, 403, 404].includes(error.status)) this.accessDenied();
+        else this.errorMessage.set('Could not load comments.');
         this.loading.set(false);
       },
     });

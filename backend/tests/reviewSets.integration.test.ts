@@ -76,13 +76,15 @@ describe.skipIf(!uri)("Private review and listening sets", () => {
             expect((await readFile(restored.audioPath)).equals(await readFile("recordings/sample.mp3"))).toBe(true);
             await restore(member).send(body).expect(409);
             expect((await api.get(shared).set(header, token(listener)).expect(200)).body.versionNumber).toBe(8);
-            await api.get(shared + "/audio/8").set(header, token(listener)).set("Range", "bytes=0-4").expect(206);
+            expect(await files("listening-copies")).toEqual(copies);
+            const play = () => api.get(shared + "/audio/8").set(header, token(listener)).set("Range", "bytes=0-4");
+            await Promise.all([play(), play()].map(req => req.expect(206).expect("Content-Type", /audio\/webm/)));
             await api.get(shared + "/versions/8/comments").set(header, token(listener)).expect(200, []);
             expect(await DemoVersionModel.countDocuments({ demoId: song.id })).toBe(3);
             expect((await files("uploads")).length).toBe(uploads.length + 1);
             expect((await files("listening-copies")).length).toBe(copies.length + 1);
         } finally {
-            await new DemoService().deleteDemo(song.id);
+            await new DemoService().deleteDemo(song.id, owner);
         }
         expect(await files("uploads")).toEqual(uploads);
         expect(await files("listening-copies")).toEqual(copies);
@@ -145,10 +147,25 @@ describe.skipIf(!uri)("Private review and listening sets", () => {
         });
     });
 
-    it.each(["enable", "approve", "remove", "set", "restore"])("rejects a stale %s after membership is lost mid-request", async operation => {
+    it("preserves omitted fields on PATCH and clears optional fields on PUT", async () => {
+        const owner = id();
+        const band = await BandModel.create({ name: "Edits", ownerId: owner, memberIds: [owner] });
+        const { song } = await demo(owner, band.id, "Original");
+        const url = "/api/demos/" + song.id;
+        await api.patch(url).set(header, token(owner)).send({ tempo: 90, key: "C" }).expect(200);
+        const edited = await api.patch(url).set(header, token(owner)).send({ title: "New", bandId: id() }).expect(200);
+        expect(edited.body).toMatchObject({ title: "New", description: "Test", bandId: band.id, tempo: 90, key: "C" });
+        await api.put(url).set(header, token(owner)).send({ title: "Final", description: "Updated" }).expect(200);
+        const saved = await DemoModel.findById(song.id).lean();
+        expect(saved).toMatchObject({ title: "Final", description: "Updated" });
+        expect(saved).not.toHaveProperty("tempo");
+        expect(saved).not.toHaveProperty("key");
+    });
+
+    it.each(["enable", "approve", "remove", "set", "restore", "patch", "put", "delete", "react"])("rejects a stale %s after membership is lost mid-request", async operation => {
         const owner = id(), creator = id(), listener = id();
         const band = await BandModel.create({ name: "Removal race", ownerId: owner, memberIds: [owner, creator] });
-        const { song, mix } = await demo(creator, band.id, "Race", operation === "remove" ? [listener] : []);
+        const { song, mix, shareToken } = await demo(operation === "react" ? owner : creator, band.id, "Race", operation === "remove" ? [listener] : []);
         if (operation === "enable") await song.updateOne({ $unset: { shareToken: 1 } });
         if (operation === "approve") await song.updateOne({ pendingIds: [listener] });
         const uploads = (await readdir("uploads")).sort();
@@ -179,6 +196,10 @@ describe.skipIf(!uri)("Private review and listening sets", () => {
         const grant = share + "/listeners/" + listener;
         try {
             const change = operation === "enable" ? api.put(share)
+                : operation === "patch" ? api.patch("/api/demos/" + song.id).send({ title: "Edited" })
+                : operation === "put" ? api.put("/api/demos/" + song.id).send({ title: "Edited", description: "New" })
+                : operation === "delete" ? api.delete("/api/demos/" + song.id)
+                : operation === "react" ? api.put("/api/shared/" + shareToken + "/reaction").send({ kind: "fire" })
                 : operation === "approve" ? api.put(grant)
                 : operation === "remove" ? api.delete(grant)
                 : operation === "restore" ? api.post("/api/demos/" + song.id + "/versions/1/restore")
@@ -190,6 +211,9 @@ describe.skipIf(!uri)("Private review and listening sets", () => {
             barrier.mockRestore();
         }
         const saved = await DemoModel.findById(song.id).select("+shareToken +listenerIds +pendingIds");
+        expect(saved?.title).toBe("Race");
+        expect(await DemoVersionModel.exists({ _id: mix.id })).toBeTruthy();
+        expect(await mongoose.connection.collection("reactions").countDocuments({ demoId: song._id })).toBe(0);
         expect(!!saved?.shareToken).toBe(operation !== "enable");
         expect(saved?.listenerIds?.map(String)).toEqual(operation === "remove" ? [listener] : []);
         if (operation === "approve") expect(saved?.pendingIds?.map(String)).toEqual([listener]);

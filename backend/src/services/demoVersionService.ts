@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { constants, copyFile } from "node:fs/promises";
+import { publishOriginal, restoreOriginal } from "./originalStorage.js";
 import mongoose, { type HydratedDocument } from "mongoose";
 import { DemoModel, type IDemo } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
@@ -7,7 +7,7 @@ import { relativeAudioPath } from "../utils/audioPaths.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 import { lockBandMembership } from "./bandManagement.js";
 import { DemoService } from "./demoService.js";
-import { createListeningCopy, removeListeningCopy } from "./listeningCopy.js";
+import { validateRecording } from "./listeningCopy.js";
 
 const demoService = new DemoService();
 
@@ -47,7 +47,7 @@ export class DemoVersionService {
 
         const destination = `uploads/${randomUUID()}.mp3`;
         try {
-            await copyFile(source, destination, constants.COPYFILE_EXCL);
+            await restoreOriginal(source, destination);
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("Recording unavailable");
             throw error;
@@ -68,14 +68,11 @@ export class DemoVersionService {
         if (!storedPath) throw new Error("Invalid recording path");
 
         const versionId = new mongoose.Types.ObjectId();
-        let copyCreated = false;
         let commitMayHaveStarted = false;
 
         try {
-            const durationSeconds = await createListeningCopy(versionId.toString(), storedPath);
-            copyCreated = true;
-
-            return await mongoose.connection.transaction(async session => {
+            const durationSeconds = await validateRecording(storedPath);
+            return await publishOriginal(storedPath, audioHash => mongoose.connection.transaction(async session => {
                 commitMayHaveStarted = false;
                 const demo = newDemo ?? await DemoModel.findById(demoId).session(session);
                 if (!demo) throw new NotFoundError("Demo not found");
@@ -93,6 +90,7 @@ export class DemoVersionService {
                     demoId,
                     versionNumber: (latest?.versionNumber ?? 0) + 1,
                     audioPath: storedPath,
+                    audioHash,
                     durationSeconds,
                     changeNote
                 });
@@ -109,17 +107,16 @@ export class DemoVersionService {
                 await version.save({ session });
                 commitMayHaveStarted = true;
                 return { demo, firstVersion: version };
-            }, { writeConcern: { w: "majority" } });
+            }, { writeConcern: { w: "majority" } }));
         } catch (error) {
             // The driver retries ambiguous commits. If it ultimately cannot tell
-            // whether a completed callback committed, leave both files intact.
+            // whether a completed callback committed, retain the original.
             const mongoError = error as mongoose.mongo.MongoError | undefined;
             const definitelyAborted = !commitMayHaveStarted ||
                 (mongoError?.hasErrorLabel?.("TransientTransactionError") &&
                     !mongoError.hasErrorLabel("UnknownTransactionCommitResult"));
 
             if (definitelyAborted) {
-                if (copyCreated) await removeListeningCopy(versionId.toString());
                 if (storedPath.startsWith("uploads/")) await demoService.removeUpload(storedPath);
             }
 

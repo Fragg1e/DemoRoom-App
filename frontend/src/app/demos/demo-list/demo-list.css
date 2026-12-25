@@ -59,4 +59,14 @@ label svg { position: absolute; left: .85rem; top: .8rem; color: var(--muted) }
 @media (max-width: 31rem) {
   label { width: 100% }
   .actions { gap: .75rem }
+  .actions a:not(.button-link) { display: inline-flex; align-items: center; min-height: 2.75rem }
+  .library-header { margin-bottom: 1.25rem }
+  .demo-row { gap: .375rem }
+  .demo-card { grid-template-columns: auto minmax(0,1fr); gap: .5rem .75rem; padding: .875rem }
+  .demo-card svg { display: none }
+  .sleeve { grid-row: 1; width: 3rem }
+  .details, .sharing { grid-column: 1 / -1 }
+  .details { gap: .15rem .65rem }
+  .demo-card h2 { font-size: 1.125rem }
+  .description { margin-top: .15rem }
 }

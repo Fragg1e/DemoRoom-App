@@ -2,7 +2,15 @@
   <div class="toolbar-inner">
     <a routerLink="/" class="home-link" aria-label="DemoRoom"><img src="mark.svg" width="32" height="32" alt="" /><span>Demo<span class="wordmark-accent">Room</span></span></a>
     @if (currentUser()) {
-      <nav aria-label="Main">
+      <button #menu type="button" class="menu secondary" aria-label="Menu" aria-controls="main-nav"
+        [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())" (keydown.escape)="menuOpen.set(false)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          @if (menuOpen()) { <path d="M5 5l14 14M19 5 5 19"/> }
+          @else { <path d="M3 5h18M3 12h18M3 19h18"/> }
+        </svg>
+      </button>
+      <nav id="main-nav" aria-label="Main" [class.expanded]="menuOpen()"
+        (keydown.escape)="menuOpen.set(false); menu.focus()" (click)="menuOpen.set(false)">
         <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{exact:true}">Home</a>
         <a routerLink="/library" routerLinkActive="active" ariaCurrentWhenActive="page">My demos</a>
         <a routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">Reviews</a>

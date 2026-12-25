@@ -18,14 +18,20 @@ interface Reactions { counts: Record<Kind, number>; mine: Kind | null }
     :host { display: grid; gap: 1rem; min-width: 0 }
     .choices { display: flex; flex-wrap: wrap; gap: .5rem }
     .choices button { flex: auto; border-radius: 2rem; padding-inline: .75rem }
+    .choices strong { white-space: nowrap; font-variant-numeric: tabular-nums }
     [aria-pressed=false] { color: var(--text); background: var(--surface); border: 1px solid var(--field-border) }
-    [aria-pressed=false]:hover { border-color: var(--action) }
+    [aria-pressed=false]:hover:enabled { background: var(--background); border-color: var(--link) }
     .composer { display: grid; gap: .75rem }
     .composer:empty { display: none }
     h2, p { margin: 0 }
     h2 { font-size: 1.15rem }
     textarea { min-height: 5rem; width: 100% }
     button { justify-self: start }
+    @media (max-width: 39rem) {
+      .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      .choices button { justify-self: stretch; padding-inline: .35rem; font-size: .875rem }
+      .composer > button { justify-self: stretch }
+    }
   `,
 })
 export class Feedback {

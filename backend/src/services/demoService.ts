@@ -1,6 +1,8 @@
 import { ReactionModel } from "../models/reactionModel.js";
 import mongoose from "mongoose";
-import { DemoModel } from "../models/demoModel.js";
+import { DemoModel, type IDemo } from "../models/demoModel.js";
+import { ForbiddenError, NotFoundError } from "../utils/apperrors.js";
+import { lockBandMembership } from "./bandManagement.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { CommentModel } from "../models/commentModel.js";
 import { unlink } from "node:fs/promises";
@@ -30,13 +32,28 @@ export class DemoService {
         return await DemoModel.findById(id);
     }
 
-    async deleteDemo(id: string) {
+    async editDemo(id: string, userId: string, changes: Partial<Pick<IDemo, "title" | "description" | "tempo" | "key">>) {
+        return mongoose.connection.transaction(async session => {
+            const demo = await DemoModel.findOne({ _id: id, userId }).session(session);
+            if (!demo) throw new NotFoundError("Demo not found");
+            if (!await lockBandMembership(demo.bandId, userId, session)) {
+                throw new ForbiddenError("You must be a member of this band");
+            }
+            demo.set(changes);
+            return demo.save({ session });
+        });
+    }
+
+    async deleteDemo(id: string, userId: string) {
         let candidates: { id: string; audioPath: string }[] | undefined;
         const versions = await mongoose.connection.transaction(async session => {
             candidates = undefined;
             // Take the same write conflict as publication before reading versions.
-            const demo = await DemoModel.findOneAndDelete({ _id: id }, { session });
+            const demo = await DemoModel.findOneAndDelete({ _id: id, userId }, { session });
             if (!demo) return null;
+            if (!await lockBandMembership(demo.bandId, userId, session)) {
+                throw new ForbiddenError("You must be a member of this band");
+            }
 
             const versions = await DemoVersionModel.find({ demoId: id }).session(session);
             const versionIds = versions.map(version => version._id);

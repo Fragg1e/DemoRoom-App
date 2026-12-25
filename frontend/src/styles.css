@@ -30,6 +30,14 @@
   --positive: #8cdec0;
   --danger: #ffaaa7;
 }
+html:has(app-player aside) {
+  --player-space: calc(6rem + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--player-space);
+}
+html:has(app-player [role=alert]) { scroll-padding-bottom: calc(var(--player-space) + 4rem) }
+@media (max-width: 640px) {
+  html:has(app-player aside) { --player-space: calc(9rem + env(safe-area-inset-bottom)) }
+}
 body {
   margin: 0;
   background: var(--background);

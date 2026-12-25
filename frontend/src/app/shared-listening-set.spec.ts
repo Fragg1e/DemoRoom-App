@@ -72,6 +72,20 @@ describe('Listening set playback', () => {
     http.expectNone(first);
   });
 
+  it('reports a native media error only for the current source', () => {
+    playAll();
+    const audio = shell.nativeElement.querySelector('audio') as HTMLAudioElement;
+    Object.defineProperty(audio, 'currentSrc', { configurable: true, value: audio.src });
+    Object.defineProperty(audio, 'error', { value: { code: 4 } });
+    audio.dispatchEvent(new Event('error'));
+    shell.detectChanges();
+    expect(shell.nativeElement.querySelector('[role=alert]').textContent).toContain('Tap Stop');
+    playback.playSet(api, [tracks[1]]);
+    http.expectOne(second).flush(new Blob());
+    shell.detectChanges();
+    expect(shell.nativeElement.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('cancels the next track on Stop', () => {
     playAll();
     finish();
@@ -100,6 +114,25 @@ describe('Listening set playback', () => {
     expect(playback.track()?.mix.versionNumber).toBe(5);
   });
 
+  it('refreshes both the pending recording and the rest of the queue on mobile resume', () => {
+    harness.routeNativeElement!.querySelector('button')!.click();
+    const pending = http.expectOne(first);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(api);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(api).flush({ title: 'Set', tracks: [{ ...tracks[0], versionNumber: 2 }, tracks[1]] });
+    expect(pending.cancelled).toBe(true);
+    const replacement = http.expectOne(api + '/tracks/one/audio/2');
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(api).flush({ title: 'Set', tracks: [{ ...tracks[0], versionNumber: 2 }, { ...tracks[1], versionNumber: 5 }] });
+    replacement.flush(new Blob());
+    finish();
+    http.expectOne(api + '/tracks/two/audio/5').flush(new Blob());
+    expect(playback.track()?.mix.versionNumber).toBe(5);
+  });
+
   it('cancels a pending selection if refresh removes that track', () => {
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('[aria-label="Play Second"]')!.click();
     const pending = http.expectOne(second);
@@ -114,6 +147,20 @@ describe('Listening set playback', () => {
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('[aria-label="Play First"]')!.click();
     http.expectOne(first).flush(new Blob());
     finish();
+    http.expectNone(second);
+  });
+
+  it('resumes a set only for a newer available version after a publication race', () => {
+    harness.routeNativeElement!.querySelector('button')!.click();
+    http.expectOne(first).flush(null, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+    const updated = [{ ...tracks[0], versionNumber: 2 }, tracks[1]];
+    http.expectOne(api).flush({ title: 'Set', tracks: updated });
+    http.expectOne(api + '/tracks/one/audio/2').flush(new Blob());
+    finish();
+    http.expectOne(second).flush(null, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+    http.expectOne(api).flush({ title: 'Set', tracks: updated });
     http.expectNone(second);
   });
 

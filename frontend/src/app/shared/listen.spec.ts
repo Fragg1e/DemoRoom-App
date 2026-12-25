@@ -46,6 +46,7 @@ describe('Shared demo', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     http.verify();
   });
@@ -71,6 +72,8 @@ describe('Shared demo', () => {
     http.expectOne(r => /shared\/b+$/.test(r.url)).flush({ ...mix, title: 'Second' });
     harness.detectChanges();
     document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(r => /shared\/b+$/.test(r.url)).flush({ ...mix, title: 'Second' });
+    http.expectOne(api).flush(mix);
     http.expectNone(r => r.url.includes('/audio/'));
     expect(revoke).not.toHaveBeenCalled();
     await harness.navigateByUrl('/s/' + token);
@@ -149,6 +152,7 @@ describe('Shared demo', () => {
   });
 
   it('keeps the player and source until the listener accepts a new version', () => {
+    const start = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     const player = play();
     expect(player.src).toBe('blob:first');
     expect(host.textContent).toContain(mix.title);
@@ -164,6 +168,7 @@ describe('Shared demo', () => {
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(revoke).toHaveBeenCalledWith('blob:first');
     expect(audio()!.src).toBe('blob:next');
+    expect(start).toHaveBeenCalledOnce();
   });
 
   it('rechecks metadata after a publication race and clears revoked audio', () => {
@@ -222,6 +227,20 @@ describe('Shared demo', () => {
     http.expectOne(r => r.url.endsWith('/reaction')).flush({counts: {}, mine: null});
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(audio()).toBeTruthy();
+  });
+
+  it('clears a revoked recording when returning from another mobile app without a focus event', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    play();
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(api);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(api).flush({ pending: false }, denied);
+    harness.detectChanges();
+    expect(audio()).toBeNull();
+    expect(host.textContent).not.toContain(mix.title);
+    expect(revoke).toHaveBeenCalledWith('blob:first');
   });
 
   it('removes loaded metadata and audio on denied refresh', () => {

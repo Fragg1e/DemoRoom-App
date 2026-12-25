@@ -1,3 +1,9 @@
 .comments {
   margin-block: 1rem;
 }
+.add-comment:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem }
+.add-comment label, .add-comment p { width: 100% }
+.add-comment textarea { margin-bottom: .25rem }
+@media (max-width: 30rem) {
+  .add-comment > button { width: 100% }
+}

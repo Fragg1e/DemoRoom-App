@@ -8,14 +8,17 @@ import { ReactionModel } from "../src/models/reactionModel.js";
 import { unlink } from "node:fs/promises";
 import { DemoVersionService } from "../src/services/demoVersionService.js";
 import { DemoService } from "../src/services/demoService.js";
-import { createListeningCopy, removeListeningCopy } from "../src/services/listeningCopy.js";
+import { validateRecording, removeListeningCopy } from "../src/services/listeningCopy.js";
 
 const demoVersionService = new DemoVersionService();
 const demoService = new DemoService();
 
+vi.mock("../src/services/originalStorage.js", () => ({
+    publishOriginal: (_path: string, publish: () => unknown) => publish()
+}));
 vi.mock("node:fs/promises", () => ({ unlink: vi.fn() }));
 vi.mock("../src/services/listeningCopy.js", () => ({
-    createListeningCopy: vi.fn(),
+    validateRecording: vi.fn(),
     removeListeningCopy: vi.fn()
 }));
 
@@ -87,7 +90,7 @@ describe("Demo services", () => {
         expect(version.versionNumber).toBe(2);
         expect(demo.currentVersionId).toBe(version._id);
         expect(latestLookup).toHaveBeenCalledTimes(2);
-        expect(createListeningCopy).toHaveBeenCalledOnce();
+        expect(validateRecording).toHaveBeenCalledOnce();
     });
 
     it("rejects a failed insert and removes its files after a definite abort", async () => {
@@ -97,7 +100,7 @@ describe("Demo services", () => {
         await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toBe(error);
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
-        expect(removeListeningCopy).toHaveBeenCalledOnce();
+        expect(removeListeningCopy).not.toHaveBeenCalled();
     });
 
     it("turns duplicate version numbers into a publication conflict", async () => {
@@ -105,14 +108,14 @@ describe("Demo services", () => {
         await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
             .rejects.toThrow("Version number already exists");
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
-        expect(removeListeningCopy).toHaveBeenCalledOnce();
+        expect(removeListeningCopy).not.toHaveBeenCalled();
     });
 
-    it("never starts publication if transcoding fails", async () => {
-        vi.mocked(createListeningCopy).mockRejectedValue(new Error("Transcode failed"));
+    it("never starts publication if validation fails", async () => {
+        vi.mocked(validateRecording).mockRejectedValue(new Error("Decode failed"));
 
         await expect(demoVersionService.createDemoVersion(demoId, "uploads/take.mp3", "Added chorus", actorId))
-            .rejects.toThrow("Transcode failed");
+            .rejects.toThrow("Decode failed");
         expect(transaction).not.toHaveBeenCalled();
         expect(unlink).toHaveBeenCalledWith("uploads/take.mp3");
     });
@@ -142,11 +145,11 @@ describe("Demo services", () => {
         vi.spyOn(CommentModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
         vi.spyOn(ReactionModel, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 1 });
 
-        expect(await demoService.deleteDemo(demoId)).toBe(true);
+        expect(await demoService.deleteDemo(demoId, actorId)).toBe(true);
         expect(CommentModel.deleteMany).toHaveBeenCalledWith({ versionId: { $in: [versionId] } }, { session });
         expect(ReactionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
         expect(DemoVersionModel.deleteMany).toHaveBeenCalledWith({ demoId }, { session });
-        expect(DemoModel.findOneAndDelete).toHaveBeenCalledWith({ _id: demoId }, { session });
+        expect(DemoModel.findOneAndDelete).toHaveBeenCalledWith({ _id: demoId, userId: actorId }, { session });
         expect(removeListeningCopy).toHaveBeenCalledWith(versionId.toString());
         if (owned) expect(unlink).toHaveBeenCalledWith(audioPath);
         else expect(unlink).not.toHaveBeenCalled();

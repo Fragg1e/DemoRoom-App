@@ -1,3 +1,4 @@
+import { ensureListeningCopy, listeningCopyPath, removeListeningCopy } from "../src/services/listeningCopy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import express from "express";
@@ -8,7 +9,7 @@ import { remove } from "../src/services/bandManagement.js";
 import { VersionController } from "../src/controllers/version.js";
 import { audioUpload } from "../src/middleware/audioUpload.js";
 import { errorHandler } from "../src/middleware/errorHandler.js";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, stat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -70,7 +71,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
     afterAll(async () => {
         const versions = await DemoVersionModel.find().select("_id");
         for (const version of versions) {
-            await rm(`listening-copies/${version.id}.mp3`, { force: true });
+            await removeListeningCopy(version.id);
         }
         await rm(upload, { force: true });
         await mongoose.connection.dropDatabase();
@@ -79,7 +80,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
 
     it("stops the index migration when duplicate version numbers already exist", async () => {
         await DemoVersionModel.collection.dropIndex("unique_demo_version_number");
-        expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_"]);
+        expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_", "audioHash_1"]);
         const demoId = new mongoose.Types.ObjectId();
         const versionNumbers = Array.from({ length: 11 }, (_, i) => i + 1);
         await DemoVersionModel.collection.insertMany(versionNumbers.flatMap(versionNumber =>
@@ -96,7 +97,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
                     { demoId, versionNumber, count: 2 }
                 );
             }
-            expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_"]);
+            expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_", "audioHash_1"]);
         } finally {
             log.mockRestore();
             await DemoVersionModel.deleteMany({ demoId });
@@ -104,7 +105,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         }
     });
 
-    it("allocates distinct numbers concurrently and points to the newest completed copy", async () => {
+    it("allocates distinct numbers concurrently and encodes the newest version only on demand", async () => {
         const demo = await makeDemo();
         const results = await Promise.all([
             service.createDemoVersion(demo.id, "recordings/sample.mp3", "First", userId.toString()),
@@ -114,19 +115,27 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const newest = results.find(version => version.versionNumber === 2)!;
         expect((await DemoModel.findById(demo.id))?.currentVersionId).toEqual(newest._id);
         const source = await inspectMp3("recordings/sample.mp3");
-        const listening = await inspectMp3(`listening-copies/${newest.id}.mp3`);
-        expect(listening.streams[0]).toMatchObject({ codec_name: "mp3", bit_rate: "128000" });
-        expect(listening.format.tags).toBeUndefined();
+        const file = listeningCopyPath(newest.id);
+        await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+        const first = ensureListeningCopy(newest.id);
+        expect(ensureListeningCopy(newest.id)).toBe(first);
+        expect(await first).toBe(file);
+        const listening = await inspectMp3(file);
+        expect(listening.streams[0].codec_name).toBe("opus");
+        expect(listening.format.tags?.title).toBeUndefined();
         expect(Math.abs(Number(listening.format.duration) - Number(source.format.duration))).toBeLessThan(0.1);
-        await new DemoService().deleteDemo(demo.id);
+        await removeListeningCopy(newest.id);
+        await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+        await ensureListeningCopy(newest.id);
+        await new DemoService().deleteDemo(demo.id, userId.toString());
         for (const version of results) {
-            expect(await copies()).not.toContain(`${version.id}.mp3`);
+            expect(await copies()).not.toContain(`${version.id}.webm`);
         }
     }, 20_000);
 
     it.each([
-        { kind: "initial", snapshot: false, timing: "after encoding" },
-        { kind: "revision", snapshot: false, timing: "after encoding" },
+        { kind: "initial", snapshot: false, timing: "after validation" },
+        { kind: "revision", snapshot: false, timing: "after validation" },
         { kind: "revision", snapshot: true, timing: "after the transaction snapshot" }
     ])("rejects a $kind upload when membership is removed $timing", async ({ kind, snapshot }) => {
         const owner = new mongoose.Types.ObjectId();
@@ -142,7 +151,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const original = mongoose.connection.transaction.bind(mongoose.connection);
         const barrier = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce(async (callback, options) => {
             const encoded = (await copies()).filter(file => !before.includes(file));
-            expect(encoded).toEqual([expect.stringMatching(/^[a-f0-9]{24}\.mp3$/)]);
+            expect(encoded).toEqual([]);
             if (!snapshot) {
                 await remove(band.id, owner.toString(), userId.toString());
                 return original(callback, options);
@@ -175,7 +184,30 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
             expect((await readdir("uploads")).sort()).toEqual(originals);
         } finally {
             barrier.mockRestore();
-            for (const demo of await DemoModel.find({ bandId: band._id })) await new DemoService().deleteDemo(demo.id);
+            await BandModel.updateOne({ _id: band._id }, { $addToSet: { memberIds: userId } });
+            for (const demo of await DemoModel.find({ bandId: band._id })) await new DemoService().deleteDemo(demo.id, userId.toString());
+        }
+    }, 20_000);
+
+    it("shares identical concurrent uploads and preserves the surviving download after deletion", async () => {
+        const body = await readFile("recordings/sample.mp3");
+        const uploadDemo = () => request(app).post("/")
+            .field("title", "Concurrent").field("description", "Test").field("bandId", bandId.toString())
+            .attach("audio", body, "take.mp3").expect(201);
+        const [left, right] = await Promise.all([uploadDemo(), uploadDemo()]);
+        const a = left.body.firstVersion.audioPath;
+        const b = right.body.firstVersion.audioPath;
+        const demos = new DemoService();
+        try {
+            expect(a).not.toBe(b);
+            expect(left.body.firstVersion.audioHash).toBeUndefined();
+            expect((await stat(a, { bigint: true })).ino).toBe((await stat(b, { bigint: true })).ino);
+            await demos.deleteDemo(left.body.demo._id, userId.toString());
+            await expect(stat(a)).rejects.toMatchObject({ code: "ENOENT" });
+            expect((await readFile(b)).equals(body)).toBe(true);
+        } finally {
+            await demos.deleteDemo(left.body.demo._id, userId.toString());
+            await demos.deleteDemo(right.body.demo._id, userId.toString());
         }
     }, 20_000);
 
@@ -192,11 +224,13 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
             expect(revised.body.versionNumber).toBe(2);
             expect((await DemoModel.findById(demoId))?.currentVersionId?.toString()).toBe(revised.body._id);
             expect((await readFile(revised.body.audioPath)).equals(body)).toBe(true);
-            expect((await copies()).filter(file => !before.includes(file))).toEqual([
-                response.body.firstVersion._id + ".mp3", revised.body._id + ".mp3"
-            ].sort());
+            expect(await copies()).toEqual(before);
+            expect(revised.body.audioHash).toBeUndefined();
+            const first = await stat(response.body.firstVersion.audioPath, { bigint: true });
+            expect(first.nlink).toBeGreaterThan(1n);
+            expect((await stat(revised.body.audioPath, { bigint: true })).ino).toBe(first.ino);
         } finally {
-            await new DemoService().deleteDemo(demoId);
+            await new DemoService().deleteDemo(demoId, userId.toString());
         }
     }, 20_000);
 
@@ -209,7 +243,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         // Commit a real delete between the publication read and its first write.
         const save = DemoModel.prototype.save;
         const barrier = vi.spyOn(DemoModel.prototype, "save").mockImplementationOnce(async function (this: typeof demo, options) {
-            expect(await new DemoService().deleteDemo(demo.id)).toBe(true);
+            expect(await new DemoService().deleteDemo(demo.id, userId.toString())).toBe(true);
             return save.call(this, options);
         });
         try {
@@ -228,6 +262,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const demo = await makeDemo();
         await copyFile("recordings/sample.mp3", upload);
         const version = await service.createDemoVersion(demo.id, upload, "Existing", userId.toString());
+        await ensureListeningCopy(version.id);
         const original = mongoose.connection.transaction.bind(mongoose.connection);
         const transaction = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce(async (callback, options) => {
             await original(callback, options);
@@ -235,15 +270,15 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         });
 
         try {
-            expect(await new DemoService().deleteDemo(demo.id)).toBe(true);
+            expect(await new DemoService().deleteDemo(demo.id, userId.toString())).toBe(true);
             expect(await DemoModel.findById(demo.id)).toBeNull();
             expect(await DemoVersionModel.findById(version.id)).toBeNull();
             await expect(readFile(upload)).rejects.toMatchObject({ code: "ENOENT" });
-            expect(await copies()).not.toContain(`${version.id}.mp3`);
+            expect(await copies()).not.toContain(`${version.id}.webm`);
         } finally {
             transaction.mockRestore();
             await rm(upload, { force: true });
-            await rm(`listening-copies/${version.id}.mp3`, { force: true });
+            await removeListeningCopy(version.id);
         }
     }, 20_000);
 
@@ -251,6 +286,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const demo = await makeDemo();
         await copyFile("recordings/sample.mp3", upload);
         const version = await service.createDemoVersion(demo.id, upload, "Existing", userId.toString());
+        await ensureListeningCopy(version.id);
         const original = mongoose.connection.transaction.bind(mongoose.connection);
         const error = unknownDeleteResult();
         const transaction = vi.spyOn(mongoose.connection, "transaction").mockImplementationOnce((callback, options) =>
@@ -262,11 +298,11 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
         try {
-            await expect(new DemoService().deleteDemo(demo.id)).rejects.toBe(error);
+            await expect(new DemoService().deleteDemo(demo.id, userId.toString())).rejects.toBe(error);
             expect(await DemoModel.findById(demo.id)).not.toBeNull();
             expect(await DemoVersionModel.findById(version.id)).not.toBeNull();
             expect((await readFile(upload)).equals(await readFile("recordings/sample.mp3"))).toBe(true);
-            expect(await copies()).toContain(`${version.id}.mp3`);
+            expect(await copies()).toContain(`${version.id}.webm`);
             expect(log).toHaveBeenCalledWith(
                 "Could not confirm demo deletion. Files retained for reconciliation.",
                 { demoId: demo.id, versionIds: [version.id] }
@@ -321,7 +357,7 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         expect(result.firstVersion.versionNumber).toBe(1);
         const sample = await inspectMp3("recordings/sample.mp3");
         expect((await DemoVersionModel.findById(result.firstVersion.id))?.durationSeconds).toBeCloseTo(Number(sample.format.duration), 1);
-        expect(await copies()).toContain(`${result.firstVersion.id}.mp3`);
+        expect(await copies()).not.toContain(`${result.firstVersion.id}.webm`);
     }, 20_000);
 
     it("rolls back a newly created demo when its first version cannot be saved", async () => {
@@ -356,10 +392,10 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         const options = { env: { ...process.env, MONGODB_URI: backfillUri.toString() } };
 
         await exec(process.execPath, args, options);
-        const firstCopy = await readFile(`listening-copies/${legacy.id}.mp3`);
+        const firstCopy = await readFile(`listening-copies/${legacy.id}.webm`);
         await exec(process.execPath, args, options);
 
-        expect(await readFile(`listening-copies/${legacy.id}.mp3`)).toEqual(firstCopy);
+        expect(await readFile(`listening-copies/${legacy.id}.webm`)).toEqual(firstCopy);
         expect((await DemoVersionModel.findById(legacy.id))?.versionNumber).toBe(7);
         expect((await DemoModel.findById(demo.id))?.currentVersionId).toEqual(legacy._id);
     }, 20_000);

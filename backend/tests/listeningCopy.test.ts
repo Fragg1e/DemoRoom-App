@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
-import { link, unlink } from "node:fs/promises";
+import { link, unlink, readdir, lstat } from "node:fs/promises";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
-import { createListeningCopy } from "../src/services/listeningCopy.js";
+import { createListeningCopy, ensureListeningCopy, expireListeningCopies } from "../src/services/listeningCopy.js";
 
 const { encode } = vi.hoisted(() => ({ encode: vi.fn() }));
 vi.mock("node:child_process", () => ({
@@ -10,7 +10,7 @@ vi.mock("node:child_process", () => ({
     execFile: encode
 }));
 vi.mock("node:fs/promises", () => ({
-    link: vi.fn(), mkdir: vi.fn(), unlink: vi.fn()
+    lstat: vi.fn(), readdir: vi.fn(), link: vi.fn(), mkdir: vi.fn(), unlink: vi.fn()
 }));
 
 it("uses progress supported by older FFmpeg and reads the final timestamp", async () => {
@@ -69,4 +69,24 @@ it.each(["stdout", "stderr"] as const)("waits for FFmpeg to close after %s fails
     await expect(result).rejects.toBe(error);
     expect(unlink).toHaveBeenCalledOnce();
     expect(link).not.toHaveBeenCalled();
+});
+
+it("expires only inactive WebM copies and leaves legacy and temporary files alone", async () => {
+    const id = "507f1f77bcf86cd799439011";
+    const recent = "507f1f77bcf86cd799439012";
+    vi.mocked(unlink).mockClear();
+    vi.mocked(readdir).mockResolvedValueOnce([id + ".webm", recent + ".webm", id + ".mp3", ".tmp"] as any);
+    vi.mocked(lstat).mockResolvedValueOnce({ isFile: () => true, mtimeMs: 0 } as any)
+        .mockResolvedValueOnce({ isFile: () => true, mtimeMs: Date.now() } as any);
+    await expireListeningCopies();
+    expect(unlink).toHaveBeenCalledExactlyOnceWith("listening-copies/" + id + ".webm");
+});
+
+it("clears failed jobs so later playback can retry", async () => {
+    const id = "507f1f77bcf86cd799439011";
+    vi.mocked(lstat).mockRejectedValueOnce(new Error("disk offline"))
+        .mockRejectedValueOnce({ code: "ENOENT" })
+        .mockResolvedValueOnce({ isFile: () => true, size: 12 } as any);
+    await expect(ensureListeningCopy(id)).rejects.toThrow("disk offline");
+    await expect(ensureListeningCopy(id)).resolves.toBe("listening-copies/" + id + ".mp3");
 });

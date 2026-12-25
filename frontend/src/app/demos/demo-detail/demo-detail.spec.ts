@@ -76,7 +76,7 @@ describe('DemoDetail', () => {
       { _id: 'take1', versionNumber: 1, audioPath: 'take1.mp3', changeNote: 'First take' },
     ]);
     harness.detectChanges();
-    http.expectOne(`${versionsUrl}/1/comments`).flush([]);
+    http.expectNone(`${versionsUrl}/1/comments`);
     const button = harness.routeNativeElement?.querySelector<HTMLButtonElement>(
       'button[aria-label="Load recording for version 1"]',
     );
@@ -89,6 +89,7 @@ describe('DemoDetail', () => {
     const player = shell.nativeElement.querySelector('audio');
     player.currentTime = 14;
     document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(`${demosUrl}/abc`).flush({ _id: 'abc' });
 
     expect(await harness.navigateByUrl('/demos/def', DemoDetail)).toBe(component);
 
@@ -172,7 +173,7 @@ describe('DemoDetail', () => {
       http.expectOne({ method: 'POST', url: demosUrl + '/abc/versions' })
         .flush({ _id: 'take2', versionNumber: 2 });
       button('Copy link')!.click();
-      http.expectOne(demosUrl + '/abc/versions/2/comments').flush([]);
+      http.expectNone(demosUrl + '/abc/versions/2/comments');
       expect(host().textContent).toContain('Version 2');
       expect(writeText).toHaveBeenCalledTimes(2);
       expect(writeText).toHaveBeenLastCalledWith(location.origin + path);

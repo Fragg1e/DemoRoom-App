@@ -60,7 +60,7 @@ for (const { id, path } of demos) {
   for (const route of [share, setApi + '/tracks/' + id]) {
     const audio = await check(route + '/audio/' + mix.versionNumber, 206, listener, 'GET', undefined, { Range: 'bytes=0-127' });
     assert.match(audio.headers.get('cache-control'), /no-store/);
-    assert.match(audio.headers.get('content-type'), /audio\/mpeg/);
+    assert.match(audio.headers.get('content-type'), /^audio\/(mpeg|webm)(?:;|$)/i);
     assert.equal((await audio.arrayBuffer()).byteLength, 128);
   }
 }

@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
     private boolean ready;
     private boolean foreground;
     private int generation;
+    private int audioRequest;
     private MediaPlayer player;
     private Button pauseButton;
     private SeekBar seekBar;
@@ -158,7 +159,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         foreground = false;
-        if (player != null) {
+        // Invalidate a download even if the user returns before it finishes.
+        if (busy && audioRequest == generation) {
+            generation++;
+            busy = false;
+            message = "";
+            draw();
+        } else if (player != null) {
             stopAudio();
             draw();
         }
@@ -259,11 +266,11 @@ public final class MainActivity extends Activity {
             if (link.isSet()) heading(content, room.title());
             else jacket();
         }
-        LinearLayout actions = row();
+        LinearLayout actions = column();
         LinearLayout.LayoutParams actionSize = new LinearLayout.LayoutParams(-1, -2);
         actionSize.topMargin = dp(12);
         content.addView(actions, actionSize);
-        button(actions, "Open another link", false, false, () -> {
+        button(actions, "Open another link", false, true, () -> {
             generation++;
             busy = false;
             stopAudio();
@@ -273,7 +280,7 @@ public final class MainActivity extends Activity {
             message = "";
             draw();
         });
-        button(actions, "Refresh access", false, false, this::refresh);
+        button(actions, "Refresh access", false, true, this::refresh);
         status(content);
         if (room == null) return;
         if (room.accessRequired()) {
@@ -369,16 +376,17 @@ public final class MainActivity extends Activity {
                 file.delete();
             }
         }, "Could not play this recording. Refresh access and try again.");
+        audioRequest = generation;
     }
 
     private void pauseOrResume() {
         if (!ready || player == null) return;
         if (player.isPlaying()) {
             player.pause();
-            pauseButton.setText("Resume");
+            pauseButton.setText(R.string.resume);
         } else {
             player.start();
-            pauseButton.setText("Pause");
+            pauseButton.setText(R.string.pause);
         }
     }
 
@@ -499,6 +507,8 @@ public final class MainActivity extends Activity {
         playerBar.setVisibility(activeTrack == null ? View.GONE : View.VISIBLE);
         if (activeTrack == null) return;
         TextView title = label(playerBar, activeTrack.title(), 17, TEXT);
+        title.setMaxLines(1);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTypeface(weight(750));
         label(playerBar, "Version " + activeTrack.version(), 14, MUTED);
         seekBar = new SeekBar(this);
@@ -522,7 +532,7 @@ public final class MainActivity extends Activity {
         if (ready) updateProgress.run();
         LinearLayout controls = row();
         playerBar.addView(controls);
-        pauseButton = button(controls, ready && player.isPlaying() ? "Pause" : "Resume",
+        pauseButton = button(controls, getString(ready && player.isPlaying() ? R.string.pause : R.string.resume),
                 true, false, this::pauseOrResume);
         pauseButton.setEnabled(ready);
         button(controls, "Stop", false, false, () -> {

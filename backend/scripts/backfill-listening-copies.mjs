@@ -5,6 +5,12 @@ import { connectDatabase } from "../dist/config/database.js";
 import { DemoVersionModel } from "../dist/models/demoVersionModel.js";
 import { createListeningCopy, listeningCopyPath } from "../dist/services/listeningCopy.js";
 
+async function existingFile(path) {
+    return lstat(path).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+    });
+}
+
 async function backfill() {
     await connectDatabase();
     let created = 0;
@@ -14,9 +20,8 @@ async function backfill() {
     const versions = DemoVersionModel.find().select("_id audioPath").cursor();
     for await (const version of versions) {
         try {
-            const file = await lstat(listeningCopyPath(version.id)).catch(error => {
-                if (error.code !== "ENOENT") throw error;
-            });
+            const path = listeningCopyPath(version.id);
+            const file = await existingFile(path) ?? await existingFile(path.replace(/\.webm$/, ".mp3"));
             if (file) {
                 if (!file.isFile() || file.size === 0) throw new Error("Existing copy is not a nonempty file");
                 existing++;

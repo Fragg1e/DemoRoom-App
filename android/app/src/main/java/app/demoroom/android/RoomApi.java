@@ -110,12 +110,19 @@ final class RoomApi {
         try {
             int status = connection.getResponseCode();
             if (status != 200) throw new HttpError(status);
-            if (connection.getContentType() == null || !connection.getContentType().startsWith("audio/mpeg")) {
-                throw new IOException("Expected an MP3");
-            }
-            file = File.createTempFile("demoroom-", ".mp3", directory);
+            String header = connection.getContentType();
+            String type = header == null ? "" : header.split(";", 2)[0].trim();
+            String extension;
+            if ("audio/mpeg".equalsIgnoreCase(type)) extension = ".mp3";
+            else if ("audio/webm".equalsIgnoreCase(type)) extension = ".webm";
+            else throw new IOException("Unsupported recording format");
+            file = File.createTempFile("demoroom-", extension, directory);
             try (InputStream input = connection.getInputStream(); OutputStream output = new FileOutputStream(file)) {
                 copy(input, output, MAX_AUDIO_BYTES);
+            }
+            long expected = connection.getContentLengthLong();
+            if (file.length() == 0 || (expected >= 0 && file.length() != expected)) {
+                throw new IOException("Incomplete recording");
             }
             complete = true;
             return file;

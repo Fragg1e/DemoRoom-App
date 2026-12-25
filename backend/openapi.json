@@ -178,7 +178,7 @@
           { "name": "versionNumber", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
         ],
         "responses": {
-          "200": { "description": "Listening copy", "content": { "audio/mpeg": { "schema": { "type": "string", "format": "binary" } } } },
+          "200": { "description": "Listening copy", "content": { "audio/webm": { "schema": { "type": "string", "format": "binary" } }, "audio/mpeg": { "schema": { "type": "string", "format": "binary" } } } },
           "206": { "description": "Partial listening copy" },
           "401": { "description": "Authentication required" },
           "404": { "description": "Track or version unavailable" },
@@ -335,9 +335,9 @@
         ],
         "responses": {
           "200": {
-            "description": "Current MP3 listening copy",
+            "description": "Current listening copy (Opus/WebM or legacy MP3)",
             "content": {
-              "audio/mpeg": {
+              "audio/webm": { "schema": { "type": "string", "format": "binary" } }, "audio/mpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -346,9 +346,9 @@
             }
           },
           "206": {
-            "description": "Current MP3 listening copy",
+            "description": "Current listening copy (Opus/WebM or legacy MP3)",
             "content": {
-              "audio/mpeg": {
+              "audio/webm": { "schema": { "type": "string", "format": "binary" } }, "audio/mpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

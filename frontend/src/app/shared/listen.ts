@@ -1,5 +1,5 @@
 import { Feedback } from './feedback';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -13,7 +13,10 @@ import { Playback, Mix } from '../player';
   selector: 'app-listen',
   imports: [DatePipe, Feedback],
   templateUrl: './listen.html',
-  host: { '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()' },
+  host: {
+    '(window:focus)': 'refresh()', '(window:pageshow)': 'refresh()',
+    '(document:visibilitychange)': '!document.hidden && refresh()',
+  },
   styles: `
     main { max-width: 46rem; margin: auto; display: grid; gap: 1rem }
     h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .65rem 0 }
@@ -24,6 +27,7 @@ import { Playback, Mix } from '../player';
   `,
 })
 export class Listen {
+  protected readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
   readonly user = inject(AuthService).currentUser;
@@ -113,7 +117,7 @@ export class Listen {
     else this.load(mix, seconds);
   }
 
-  load(next: Mix, seconds?: number): void {
+  load(next: Mix, seconds?: number, play = false): void {
     this.audioFailed = false;
     this.audio?.unsubscribe();
     this.loadingVersion.set(next.versionNumber);
@@ -127,6 +131,7 @@ export class Listen {
         this.mix.set(next);
         if (this.newer()?.versionNumber === next.versionNumber) this.newer.set(null);
         this.playback.select(this.api, next, true, bytes, seconds);
+        if (play) this.playback.play();
       },
       error: (error: HttpErrorResponse) => {
         this.loadingVersion.set(null);

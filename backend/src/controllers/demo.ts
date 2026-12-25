@@ -75,37 +75,16 @@ export class DemoController {
     };
 
     updateDemo = async (req: Request<{ id: string }>, res: Response): Promise<void> => {
-        //ensures the demo details are valid according to the schema, but doesnt check the bandId since it shouldn't be changed
-        const demo = await demoService.getDemoById(req.params.id);
-
-        if (!demo) {
-            throw new NotFoundError("Demo not found");
-        }
-        
         const { title, description, tempo, key } = req.body;
-
-        demo.title = title;
-        demo.description = description;
-        demo.set("tempo", tempo);
-        demo.set("key", key);
-        await demo.save();
-        res.json(demo);
+        res.json(await demoService.editDemo(req.params.id, req.user!.sub, { title, description, tempo, key }));
     }
 
     patchDemo = async (req: Request<{ id: string }>, res: Response): Promise<void> => {
-        const demo = await demoService.getDemoById(req.params.id);
-
-        if (!demo) {
-            throw new NotFoundError("Demo not found");
-        }
-
-        demo.set(req.body);
-        await demo.save();
-        res.json(demo);
+        res.json(await demoService.editDemo(req.params.id, req.user!.sub, req.body));
     };
 
     deleteDemo = async (req: Request<{ id: string }>, res: Response): Promise<void> => {
-        const deleted = await demoService.deleteDemo(req.params.id);
+        const deleted = await demoService.deleteDemo(req.params.id, req.user!.sub);
         if (!deleted) {
             throw new NotFoundError("Demo not deleted");
         }

@@ -47,11 +47,13 @@ export class DemoVersions {
   protected readonly audioStatus = signal<Partial<Record<number, 'pending' | 'failed'>>>({});
   protected readonly downloadStatus = signal<Partial<Record<number, 'pending' | 'denied' | 'failed'>>>({});
   private audioRequest?: Subscription;
+  protected readonly historyRetry = signal(0);
   private session?: { demoId: string; token: string; requests: Subscription };
 
   constructor() {
     effect((onCleanup) => {
       const demoId = this.demoId();
+      this.historyRetry();
       const token = this.auth.token();
       const playVersion = this.playVersion();
       if (!token) return;
@@ -82,7 +84,7 @@ export class DemoVersions {
           if (playVersion && data.some(version => version.versionNumber === playVersion)) this.loadAudio(playVersion, true);
         },
         error: error => {
-        if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
+          if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
           this.errorMessage.set('Error fetching versions.');
           this.loading.set(false);
         },
@@ -122,15 +124,16 @@ export class DemoVersions {
   }
 
   protected loadAudio(versionNumber: number, play = false, seek?: number, compare = false) {
+    const session = this.activeSession();
+    if (!session) return;
     if (this.selected() === versionNumber) {
+      this.audioRequest?.unsubscribe();
+      this.audioStatus.set({});
       if (seek !== undefined) this.playback.seek(seek);
       if (play) this.playback.play();
       return;
     }
-    const session = this.activeSession();
-    if (!session || this.selected() === versionNumber || this.audioStatus()[versionNumber] === 'pending') {
-      return;
-    }
+    if (this.audioStatus()[versionNumber] === 'pending') return;
 
     this.audioRequest?.unsubscribe();
     const previous = this.playback.track();
@@ -187,7 +190,7 @@ export class DemoVersions {
 
   uploadVersion(audioInput: HTMLInputElement, noteInput: HTMLTextAreaElement) {
     const session = this.activeSession();
-    if (!session || this.uploading() || this.restoring()) return;
+    if (!session || this.loading() || this.errorMessage() || this.uploading() || this.restoring()) return;
 
     const audio = audioInput.files?.[0];
     const changeNote = noteInput.value.trim();
