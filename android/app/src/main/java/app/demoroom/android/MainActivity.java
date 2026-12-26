@@ -15,9 +15,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
@@ -41,12 +38,6 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
-    private static final int BACKGROUND = 0xff111215;
-    private static final int SURFACE = 0xff1b1c21;
-    private static final int TEXT = 0xfffaf6ef;
-    private static final int MUTED = 0xffb6b5ba;
-    private static final int BORDER = 0xff34353b;
-    private static final int ACCENT = 0xffff926e;
     private static final int ACTION = 0xffff714a;
     private static final int ACTION_TEXT = 0xff20130e;
     private final RoomApi api = new RoomApi(BuildConfig.API_ORIGIN);
@@ -64,6 +55,7 @@ public final class MainActivity extends Activity {
     private String emailText = "";
     private String usernameText = "";
     private boolean registering;
+    private boolean enteringLink;
     private String message = "";
     private boolean busy;
     private boolean ready;
@@ -89,24 +81,24 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         font = getResources().getFont(R.font.dm_sans);
         LinearLayout shell = column();
-        shell.setBackgroundColor(BACKGROUND);
+        shell.setBackgroundColor(getColor(R.color.background));
         toolbar = row();
         toolbar.setPadding(dp(20), dp(6), dp(20), dp(6));
         toolbar.setMinimumHeight(dp(64));
-        toolbar.setBackgroundColor(SURFACE);
+        toolbar.setBackgroundColor(getColor(R.color.surface));
         shell.addView(toolbar);
         View divider = new View(this);
-        divider.setBackgroundColor(BORDER);
+        divider.setBackgroundColor(getColor(R.color.border));
         shell.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         content = column();
-        content.setPadding(dp(20), dp(24), dp(20), dp(32));
+        content.setPadding(dp(16), dp(16), dp(16), dp(32));
         scroll.addView(content);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         playerBar = column();
         playerBar.setPadding(dp(20), dp(8), dp(20), dp(12));
-        playerBar.setBackgroundColor(SURFACE);
+        playerBar.setBackgroundColor(0xff201f22);
         shell.addView(playerBar);
         shell.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -138,8 +130,9 @@ public final class MainActivity extends Activity {
                 busy = false;
                 room = null;
                 link = incoming;
+                enteringLink = false;
                 message = "";
-                if (token != null) {
+                if (token != null || incoming.listenOnly()) {
                     refresh();
                     return;
                 }
@@ -189,23 +182,23 @@ public final class MainActivity extends Activity {
             text("This build needs a DemoRoom server.");
             return;
         }
-        if (token == null) {
+        if (token == null && !enteringLink && (link == null || !link.listenOnly())) {
             LinearLayout auth = column();
-            auth.setBackground(box(SURFACE, BORDER, 20));
+            auth.setBackground(box(getColor(R.color.surface), getColor(R.color.border), 20));
             auth.setClipToOutline(true);
-            auth.addView(artwork(), new LinearLayout.LayoutParams(-1, dp(128)));
+            auth.addView(new VinylView(this), new LinearLayout.LayoutParams(-1, dp(144)));
             content.addView(auth);
             LinearLayout form = column();
             form.setPadding(dp(22), dp(20), dp(22), dp(22));
             auth.addView(form);
             heading(form, registering ? "Create account" : "Log in");
-            if (link != null) label(form, "Your listening link will open after sign-in.", 15, MUTED);
+            if (link != null) label(form, "Your listening link will open after sign-in.", 15, getColor(R.color.muted));
             EditText username = registering ? field(form, "Username", usernameText, InputType.TYPE_CLASS_TEXT) : null;
             EditText email = field(form, "Email", emailText, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
             email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
             EditText password = field(form, "Password", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             password.setAutofillHints(registering ? "newPassword" : View.AUTOFILL_HINT_PASSWORD);
-            if (registering) label(form, "Use at least 12 characters. Try several unrelated words.", 14, MUTED);
+            if (registering) label(form, "Use at least 12 characters. Try several unrelated words.", 14, getColor(R.color.muted));
             status(form);
             button(form, registering ? "Create account" : "Log in", true, true, () -> {
                 emailText = email.getText().toString().trim();
@@ -241,11 +234,17 @@ public final class MainActivity extends Activity {
                 message = "";
                 draw();
             });
+            if (!registering) button(form, "Open listen-only link", false, true, () -> {
+                enteringLink = true;
+                link = null;
+                message = "";
+                draw();
+            });
             return;
         }
 
         if (link == null) {
-            heading(content, "Listen");
+            jacket("LISTENING LINK", "Listen", null);
             LinearLayout panel = card(content);
             EditText address = field(panel, "Listening link", linkText, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
             status(panel);
@@ -253,6 +252,12 @@ public final class MainActivity extends Activity {
                 linkText = address.getText().toString();
                 try {
                     link = api.parseLink(linkText);
+                    enteringLink = false;
+                    if (token == null && !link.listenOnly()) {
+                        message = "";
+                        draw();
+                        return;
+                    }
                     refresh();
                 } catch (IllegalArgumentException error) {
                     message = "Enter a listening link from this DemoRoom server.";
@@ -263,14 +268,21 @@ public final class MainActivity extends Activity {
         }
 
         if (room != null) {
-            if (link.isSet()) heading(content, room.title());
-            else jacket();
+            String type = link.isSet() ? "LISTENING SET" : link.listenOnly() ? "LISTEN ONLY" : "SHARED DEMO";
+            String detail = null;
+            if (!room.accessRequired() && !room.tracks().isEmpty()) {
+                detail = link.isSet() ? room.tracks().size() + (room.tracks().size() == 1 ? " track" : " tracks")
+                        : "Version " + room.tracks().get(0).version();
+            }
+            jacket(type, room.pending() ? "Pending approval" : room.title(), detail);
         }
+        status(content);
+        if (room != null) drawRoom();
         LinearLayout actions = column();
         LinearLayout.LayoutParams actionSize = new LinearLayout.LayoutParams(-1, -2);
         actionSize.topMargin = dp(12);
         content.addView(actions, actionSize);
-        button(actions, "Open another link", false, true, () -> {
+        button(actions, token == null ? "Back to sign in" : "Open another link", false, true, () -> {
             generation++;
             busy = false;
             stopAudio();
@@ -281,14 +293,15 @@ public final class MainActivity extends Activity {
             draw();
         });
         button(actions, "Refresh access", false, true, this::refresh);
-        status(content);
-        if (room == null) return;
+    }
+
+    private void drawRoom() {
         if (room.accessRequired()) {
             LinearLayout panel = card(content);
             if (room.pending()) {
-                label(panel, "Access request pending.", 16, MUTED);
+                label(panel, "Access request pending.", 16, getColor(R.color.muted));
             } else {
-                label(panel, "Ask the creator to let you listen to this demo and future versions.", 16, TEXT);
+                label(panel, "Ask the creator to let you listen to this demo and future versions.", 16, getColor(R.color.text));
                 button(panel, "Request access", true, false, () -> {
                     RoomApi.Link current = link;
                     String session = token;
@@ -302,22 +315,36 @@ public final class MainActivity extends Activity {
         }
         if (!link.isSet() && !room.tracks().isEmpty()) {
             RoomApi.Track track = room.tracks().get(0);
-            button(content, "Play recording", true, false, () -> play(track, false));
+            if (activeTrack == null) button(content, "Play recording", true, true, () -> play(track, false));
             return;
         }
         if (room.tracks().size() > 1) {
             button(content, "Play all", true, true, () -> play(room.tracks().get(0), true));
         }
-        LinearLayout tracks = card(content);
+        if (room.tracks().isEmpty()) {
+            text("No recordings available.");
+            return;
+        }
         for (RoomApi.Track track : room.tracks()) {
             LinearLayout line = row();
-            tracks.addView(line);
+            if (track != room.tracks().get(0)) {
+                View divider = new View(this);
+                divider.setBackgroundColor(getColor(R.color.border));
+                content.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+            line.setPadding(0, dp(12), 0, dp(12));
+            content.addView(line);
+            ImageView sleeve = artwork(track);
+            sleeve.setBackground(box(0xff232329, Color.TRANSPARENT, 6));
+            sleeve.setClipToOutline(true);
+            line.addView(sleeve, new LinearLayout.LayoutParams(dp(54), dp(54)));
             LinearLayout info = column();
+            info.setPadding(dp(12), 0, 0, 0);
             line.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView title = label(info, track.title(), 17, TEXT);
+            TextView title = label(info, track.title(), 17, getColor(R.color.text));
             title.setTypeface(weight(700));
-            label(info, "Version " + track.version(), 14, MUTED);
-            Button play = button(line, "Play", true, false, () -> play(track, false));
+            label(info, "Version " + track.version(), 14, getColor(R.color.muted)).setTypeface(Typeface.MONOSPACE);
+            Button play = button(line, "Play", false, false, () -> play(track, false));
             play.setContentDescription("Play " + track.title());
         }
     }
@@ -472,6 +499,10 @@ public final class MainActivity extends Activity {
                     if (error instanceof RoomApi.HttpError response && response.status == 401 && token != null) {
                         expireSession();
                         return;
+                    } else if (request == audioRequest && error instanceof RoomApi.HttpError response
+                            && (response.status == 403 || response.status == 404)) {
+                        refresh();
+                        return;
                     } else if (registering && error instanceof RoomApi.HttpError response && response.status == 409) {
                         message = "This email is already registered. Log in to continue.";
                     } else {
@@ -489,16 +520,19 @@ public final class MainActivity extends Activity {
         mark.setImageResource(R.drawable.ic_demoroom);
         toolbar.addView(mark, new LinearLayout.LayoutParams(dp(32), dp(32)));
         TextView name = new TextView(this);
-        SpannableString wordmark = new SpannableString("DemoRoom");
-        wordmark.setSpan(new ForegroundColorSpan(ACCENT), 4, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        name.setText(wordmark);
-        name.setTextColor(TEXT);
+        name.setText(R.string.app_name);
+        name.setTextColor(getColor(R.color.text));
         name.setTextSize(24);
         name.setTypeface(weight(850));
         name.setLetterSpacing(-0.06f);
         name.setPadding(dp(8), 0, dp(8), 0);
         toolbar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         if (token != null) button(toolbar, "Log out", false, false, this::signOut);
+        else if (enteringLink) button(toolbar, "Log in", false, false, () -> {
+            enteringLink = false;
+            message = "";
+            draw();
+        });
     }
 
     private void drawPlayer() {
@@ -506,17 +540,27 @@ public final class MainActivity extends Activity {
         playerBar.removeAllViews();
         playerBar.setVisibility(activeTrack == null ? View.GONE : View.VISIBLE);
         if (activeTrack == null) return;
-        TextView title = label(playerBar, activeTrack.title(), 17, TEXT);
+        LinearLayout nowPlaying = row();
+        playerBar.addView(nowPlaying);
+        TextView title = label(nowPlaying, activeTrack.title(), 17, 0xfffff9ee);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTypeface(weight(750));
-        label(playerBar, "Version " + activeTrack.version(), 14, MUTED);
+        label(nowPlaying, "Version " + activeTrack.version(), 14, 0xffdedad3).setTypeface(Typeface.MONOSPACE);
         seekBar = new SeekBar(this);
         seekBar.setContentDescription("Playback position");
         seekBar.setEnabled(ready);
         seekBar.setMax(ready ? player.getDuration() : 1);
+        seekBar.setProgressTintList(ColorStateList.valueOf(ACTION));
+        seekBar.setThumbTintList(ColorStateList.valueOf(ACTION));
+        seekBar.setMinimumHeight(dp(48));
         playerBar.addView(seekBar);
-        time = label(playerBar, "", 13, MUTED);
+        LinearLayout controls = row();
+        playerBar.addView(controls);
+        time = label(controls, "", 13, 0xffdedad3);
+        time.setTypeface(Typeface.MONOSPACE);
+        time.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int position, boolean fromUser) {
@@ -530,8 +574,6 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         if (ready) updateProgress.run();
-        LinearLayout controls = row();
-        playerBar.addView(controls);
         pauseButton = button(controls, getString(ready && player.isPlaying() ? R.string.pause : R.string.resume),
                 true, false, this::pauseOrResume);
         pauseButton.setEnabled(ready);
@@ -552,27 +594,33 @@ public final class MainActivity extends Activity {
         return String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60);
     }
 
-    private void jacket() {
+    private void jacket(String type, String title, String detail) {
         LinearLayout cover = row();
-        cover.setBackground(box(0xff232329, Color.TRANSPARENT, 20));
+        cover.setBackground(box(0xff232329, Color.TRANSPARENT, 8));
         cover.setClipToOutline(true);
+        cover.setMinimumHeight(dp(146));
         content.addView(cover);
         LinearLayout caption = column();
-        caption.setPadding(dp(20), dp(14), dp(12), dp(16));
-        cover.addView(caption, new LinearLayout.LayoutParams(0, -2, 3));
-        TextView label = label(caption, "SHARED DEMO", 13, ACCENT);
-        label.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        label.setLetterSpacing(0.10f);
-        heading(caption, room.pending() ? "Pending approval" : room.title());
-        if (!room.tracks().isEmpty()) {
-            label(caption, "Version " + room.tracks().get(0).version(), 15, 0xffd3ced2);
-        }
-        cover.addView(artwork(), new LinearLayout.LayoutParams(0, -1, 1));
+        caption.setPadding(dp(16), dp(14), dp(8), dp(16));
+        cover.addView(caption, new LinearLayout.LayoutParams(0, -2, 7));
+        TextView tag = label(caption, type, 13, 0xffff997e);
+        tag.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tag.setLetterSpacing(0.10f);
+        heading(caption, title).setTextColor(0xfffff9ee);
+        if (detail != null) label(caption, detail, 14, 0xffd3ced2).setTypeface(Typeface.MONOSPACE);
+        cover.addView(new VinylView(this), new LinearLayout.LayoutParams(0, -1, 3));
     }
 
-    private ImageView artwork() {
+    private ImageView artwork(RoomApi.Track track) {
         ImageView artwork = new ImageView(this);
-        artwork.setImageResource(R.drawable.pressing);
+        String id = track.id();
+        int print = id == null ? 0 : Character.digit(id.charAt(id.length() - 1), 16);
+        artwork.setImageResource(switch (print % 4) {
+            case 1 -> R.drawable.sleeve_waves;
+            case 2 -> R.drawable.sleeve_dots;
+            case 3 -> R.drawable.sleeve_sun;
+            default -> R.drawable.pressing;
+        });
         artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
         artwork.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return artwork;
@@ -580,7 +628,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout card(LinearLayout parent) {
         LinearLayout card = column();
-        card.setBackground(box(SURFACE, BORDER, 16));
+        card.setBackground(box(getColor(R.color.surface), getColor(R.color.border), 16));
         card.setPadding(dp(16), dp(10), dp(16), dp(14));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
         size.topMargin = dp(12);
@@ -600,15 +648,16 @@ public final class MainActivity extends Activity {
         return row;
     }
 
-    private void heading(LinearLayout parent, String value) {
-        TextView heading = label(parent, value, 34, TEXT);
+    private TextView heading(LinearLayout parent, String value) {
+        TextView heading = label(parent, value, 34, getColor(R.color.text));
         heading.setTypeface(weight(800));
         heading.setLetterSpacing(-0.045f);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) heading.setAccessibilityHeading(true);
+        return heading;
     }
 
     private TextView text(String value) {
-        return label(content, value, 16, TEXT);
+        return label(content, value, 16, getColor(R.color.text));
     }
 
     private TextView label(LinearLayout parent, String value, int size, int color) {
@@ -623,7 +672,7 @@ public final class MainActivity extends Activity {
     }
 
     private EditText field(LinearLayout parent, String label, String value, int type) {
-        TextView title = label(parent, label, 15, TEXT);
+        TextView title = label(parent, label, 15, getColor(R.color.text));
         title.setTypeface(weight(650));
         EditText field = new EditText(this);
         field.setId(View.generateViewId());
@@ -633,12 +682,12 @@ public final class MainActivity extends Activity {
         field.setText(value);
         field.setTextSize(16);
         field.setTypeface(font);
-        field.setTextColor(TEXT);
+        field.setTextColor(getColor(R.color.text));
         field.setPadding(dp(12), dp(10), dp(12), dp(10));
         field.setMinimumHeight(dp(48));
-        GradientDrawable idle = box(BACKGROUND, 0xff777881, 10);
+        GradientDrawable idle = box(getColor(R.color.background), 0xff888480, 10);
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, box(BACKGROUND, ACCENT, 10));
+        background.addState(new int[]{android.R.attr.state_focused}, box(getColor(R.color.background), getColor(R.color.accent), 10));
         background.addState(new int[]{}, idle);
         field.setBackground(background);
         field.setEnabled(!busy);
@@ -650,18 +699,20 @@ public final class MainActivity extends Activity {
 
     private Button button(LinearLayout parent, String label, boolean primary, boolean fullWidth, Runnable action) {
         Button button = new Button(this);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(15);
         button.setTypeface(weight(750));
-        button.setTextColor(primary ? ACTION_TEXT : TEXT);
+        button.setTextColor(primary ? ACTION_TEXT : getColor(R.color.text));
         button.setMinimumHeight(dp(48));
         button.setMinHeight(dp(48));
         button.setMinimumWidth(dp(48));
         button.setMinWidth(dp(48));
         button.setPadding(dp(13), dp(6), dp(13), dp(6));
-        GradientDrawable shape = box(primary ? ACTION : SURFACE, primary ? ACTION : BORDER, 10);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape, null));
+        GradientDrawable shape = box(primary ? ACTION : getColor(R.color.surface), primary ? ACTION : getColor(R.color.border), 10);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x26000000), shape, null));
         button.setEnabled(!busy);
         if (busy) button.setAlpha(0.65f);
         button.setOnClickListener(view -> action.run());
@@ -674,7 +725,7 @@ public final class MainActivity extends Activity {
 
     private void status(LinearLayout parent) {
         if (message.isEmpty()) return;
-        TextView status = label(parent, message, 16, busy ? MUTED : 0xffffaaa7);
+        TextView status = label(parent, message, 16, busy ? getColor(R.color.muted) : getColor(R.color.error));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
 

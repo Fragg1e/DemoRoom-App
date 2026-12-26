@@ -20,6 +20,7 @@ describe('Workspace', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
   const request = (path: string) => http.expectOne(api + path);
+  const demoPage = () => http.expectOne(r => r.url === api + 'demos' && r.params.get('pageSize') === '100');
   const page = () => harness.routeNativeElement!;
   const ordinaryButtons = () => Array.from(page().querySelectorAll<HTMLButtonElement>('button:not([role=menuitem])'));
   const click = (label: string) => ordinaryButtons().find(button => button.textContent.includes(label))!.click();
@@ -59,7 +60,7 @@ describe('Workspace', () => {
   it('creates a blank release, reopens it and clears the editor on workspace change', async () => {
     await harness.navigateByUrl('/bands/a/releases');
     const url = 'bands/a/releases';
-    request(url).flush({ name: 'Quartet', releases: [] });
+    request(url + '?mixes=selected').flush({ name: 'Quartet', releases: [] });
     harness.detectChanges();
     click('New release');
     harness.detectChanges();
@@ -80,7 +81,7 @@ describe('Workspace', () => {
     harness.detectChanges();
     click('Encore');
     await harness.navigateByUrl('/bands/b/releases');
-    request('bands/b/releases').flush({ name: 'Other', releases: [{ ...draft, title: 'View only', canEdit: false }] });
+    request('bands/b/releases?mixes=selected').flush({ name: 'Other', releases: [{ ...draft, title: 'View only', canEdit: false }] });
     harness.detectChanges();
     expect(page().querySelector('form')).toBeNull();
     click('View only');
@@ -108,12 +109,43 @@ describe('Workspace', () => {
     harness.detectChanges();
   }
 
+  it('distinguishes private demos and active link types', async () => {
+    await harness.navigateByUrl('/all', DemoList);
+    demoPage().flush([0, 1, 2, 3].map(i => ({
+      ...demos[0], _id: String(i), shared: i !== 0, approvalLink: !!(i & 1), listenOnlyLink: !!(i & 2),
+    })));
+    harness.detectChanges();
+    expect(Array.from(page().querySelectorAll('.sharing'), el => el.textContent?.trim()))
+      .toEqual(['Private', 'Approval required', 'Listen only', 'Approval + listen only']);
+  });
+
+  it('shows the first page before the next arrives and searches across both', async () => {
+    const component = await harness.navigateByUrl('/all', DemoList);
+    demoPage().flush({ items: [demos[0]], before: 'cursor' });
+    expect(component.visibleDemos()).toHaveLength(1);
+    expect(component.fetchingMore()).toBe(false);
+    http.expectNone(r => r.params.has('before'));
+    component.search('solo');
+    expect(component.fetchingMore()).toBe(true);
+    const next = demoPage();
+    expect(next.request.params.get('before')).toBe('cursor');
+    next.flush({ items: [demos[1]], before: null });
+    expect(component.visibleDemos().map(d => d.title)).toEqual(['Solo']);
+    expect(component.fetchingMore()).toBe(false);
+  });
+
   it('searches all demos case insensitively and sorts newest first', async () => {
     const component = await harness.navigateByUrl('/all', DemoList);
-    request('demos').flush(demos);
+    demoPage().flush(demos);
     harness.detectChanges();
     expect(component.visibleDemos().map(d => d.title)).toEqual(['Solo', 'Bass mix']);
     const input = page().querySelector('input')!;
+    const sort = page().querySelector('select')!;
+    for (const order of ['oldest', 'title']) {
+      sort.value = order;
+      sort.dispatchEvent(new Event('change'));
+      expect(component.visibleDemos().map(d => d.title)).toEqual(['Bass mix', 'Solo']);
+    }
     input.value = 'bAsS';
     input.dispatchEvent(new Event('input'));
     expect(component.visibleDemos().map(d => d.title)).toEqual(['Bass mix']);
@@ -124,14 +156,14 @@ describe('Workspace', () => {
     request('bands/favourite').flush({favouriteBandId: id});
     request('bands').flush([band]);
     if (id === 'gone') request('bands/personal').flush(personal);
-    request('demos').flush(demos);
+    demoPage().flush(demos);
     expect(component.visibleDemos().map(d => d.title)).toEqual([title]);
   });
 
   it('clears the previous band and cancels stale requests', async () => {
     const component = await harness.navigateByUrl('/bands/a', DemoList);
     request('bands').flush([band]);
-    request('demos').flush(demos);
+    demoPage().flush(demos);
     expect(component.visibleDemos()).toHaveLength(1);
     await harness.navigateByUrl('/bands/b');
     expect(component.visibleDemos()).toEqual([]);
@@ -139,7 +171,7 @@ describe('Workspace', () => {
     await harness.navigateByUrl('/library');
     expect(late.cancelled).toBe(true);
     request('bands/personal').flush(personal);
-    request('demos').flush(demos);
+    demoPage().flush(demos);
   });
 
   it('edits multiple instruments, retains failed drafts and cancels changes', async () => {
@@ -316,7 +348,7 @@ describe('Workspace', () => {
   it('shows an empty personal library with a direct upload link', async () => {
     await harness.navigateByUrl('/library');
     request('bands/personal').flush(personal);
-    request('demos').flush([demos[0]]);
+    demoPage().flush([demos[0]]);
     harness.detectChanges();
     expect(page().querySelector('h1')!.textContent).toBe('My demos');
     expect(page().textContent).toContain('No demos yet');
@@ -330,7 +362,7 @@ describe('Workspace', () => {
     expect(link.textContent).toBe('Quartet');
     await harness.navigateByUrl(link.getAttribute('href')!);
     request('bands').flush([band]);
-    request('demos').flush(demos);
+    demoPage().flush(demos);
     harness.detectChanges();
     expect(page().textContent).not.toContain('Solo');
     const card = page().querySelector('a[href="/demos/1?band=a"]')!;

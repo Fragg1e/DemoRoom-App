@@ -4,36 +4,46 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.regex.Pattern;
 
 final class RoomApi {
-    private static final Pattern SHARE_PATH = Pattern.compile("/(s|sets)/[A-Za-z0-9_-]{43}");
+    private static final Pattern SHARE_PATH = Pattern.compile("/(s|sets|listen)/[A-Za-z0-9_-]{43}");
     private static final Pattern TRACK_ID = Pattern.compile("[0-9a-f]{24}");
     private static final int MAX_AUDIO_BYTES = 64 * 1024 * 1024;
     private final String origin;
 
     record Link(String path) {
+        boolean listenOnly() {
+            return path.startsWith("/listen/");
+        }
+
         boolean isSet() {
             return path.startsWith("/sets/");
         }
 
         String apiPath() {
+            if (listenOnly()) return "/api/shared" + path;
             return isSet() ? "/api/listening-sets/shared/" + path.substring(6) : "/api/shared/" + path.substring(3);
         }
     }
 
-    record Track(String title, int version, String audioPath) {}
+    record Track(String id, String title, int version, String audioPath) {}
     record Room(String title, List<Track> tracks, boolean accessRequired, boolean pending) {}
 
     static final class HttpError extends IOException {
@@ -76,9 +86,19 @@ final class RoomApi {
         return json("/api/users/login", "POST", null, data).getString("token");
     }
 
+    // Only replay reads. A network handoff can invalidate DNS or an open socket.
+    static <T> T readWithRetry(Callable<T> read) throws Exception {
+        try {
+            return read.call();
+        } catch (UnknownHostException | SocketException | SocketTimeoutException | EOFException interrupted) {
+            Thread.sleep(1000);
+            return read.call();
+        }
+    }
+
     Room room(Link link, String token) throws Exception {
         try {
-            JSONObject data = json(link.apiPath(), "GET", token, null);
+            JSONObject data = readWithRetry(() -> json(link.apiPath(), "GET", token, null));
             List<Track> tracks = new ArrayList<>();
             String title = data.getString("title");
             if (link.isSet()) {
@@ -87,14 +107,14 @@ final class RoomApi {
                     JSONObject item = items.getJSONObject(index);
                     String id = item.getString("id");
                     if (!TRACK_ID.matcher(id).matches()) throw new IOException("Invalid track");
-                    tracks.add(track(item, link.apiPath() + "/tracks/" + id));
+                    tracks.add(track(item, link.apiPath() + "/tracks/" + id, id));
                 }
             } else {
-                tracks.add(track(data, link.apiPath()));
+                tracks.add(track(data, link.apiPath(), null));
             }
             return new Room(title, tracks, false, false);
         } catch (HttpError error) {
-            if (link.isSet() || error.status != 403) throw error;
+            if (link.listenOnly() || link.isSet() || error.status != 403) throw error;
             return new Room("Private demo", Collections.emptyList(), true, error.pending);
         }
     }
@@ -103,12 +123,16 @@ final class RoomApi {
         json(link.apiPath() + "/request", "POST", token, new JSONObject());
     }
 
-    File audio(String audioPath, String token, File directory) throws IOException {
+    File audio(String audioPath, String token, File directory) throws Exception {
+        return readWithRetry(() -> download(audioPath, token, directory));
+    }
+
+    private File download(String audioPath, String token, File directory) throws IOException {
         HttpURLConnection connection = connect(audioPath, "GET", token);
         File file = null;
         boolean complete = false;
         try {
-            int status = connection.getResponseCode();
+            int status = responseCode(connection);
             if (status != 200) throw new HttpError(status);
             String header = connection.getContentType();
             String type = header == null ? "" : header.split(";", 2)[0].trim();
@@ -121,9 +145,8 @@ final class RoomApi {
                 copy(input, output, MAX_AUDIO_BYTES);
             }
             long expected = connection.getContentLengthLong();
-            if (file.length() == 0 || (expected >= 0 && file.length() != expected)) {
-                throw new IOException("Incomplete recording");
-            }
+            if (file.length() < expected) throw new EOFException("Incomplete recording");
+            if (file.length() == 0 || (expected >= 0 && file.length() > expected)) throw new IOException("Invalid recording size");
             complete = true;
             return file;
         } finally {
@@ -132,10 +155,10 @@ final class RoomApi {
         }
     }
 
-    private Track track(JSONObject item, String path) throws Exception {
+    private Track track(JSONObject item, String path, String id) throws Exception {
         int version = item.getInt("versionNumber");
         if (version < 1) throw new IOException("Invalid version");
-        return new Track(item.getString("title"), version, path + "/audio/" + version);
+        return new Track(id, item.getString("title"), version, path + "/audio/" + version);
     }
 
     private JSONObject json(String path, String method, String token, JSONObject body) throws Exception {
@@ -149,7 +172,7 @@ final class RoomApi {
                     output.write(bytes);
                 }
             }
-            int status = connection.getResponseCode();
+            int status = responseCode(connection);
             if (status == 403 && path.startsWith("/api/shared/") && method.equals("GET")) {
                 throw new HttpError(status, readJson(connection.getErrorStream()).optBoolean("pending"));
             }
@@ -158,6 +181,19 @@ final class RoomApi {
             return readJson(connection.getInputStream());
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static int responseCode(HttpURLConnection connection) throws IOException {
+        try {
+            return connection.getResponseCode();
+        } catch (javax.net.ssl.SSLHandshakeException | javax.net.ssl.SSLPeerUnverifiedException failure) {
+            throw failure;
+        } catch (IOException failure) {
+            // Android can report a lost pooled connection as a plain IOException.
+            SocketException lost = new SocketException("No response from server");
+            lost.initCause(failure);
+            throw lost;
         }
     }
 

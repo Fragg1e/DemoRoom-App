@@ -9,6 +9,21 @@ DemoRoom is a private library for musicians and bands. Upload an MP3, share one 
 - Restore a previous mix as a new version while keeping each earlier recording and its comments.
 - Build ordered private listening sets. Listeners can play one track or the full set and see only demos they can already access.
 - Invite band members, manage lineups, and assemble release tracklists with cover art.
+- Choose **Export to Music** beside a demo version or from a saved release’s menu. Prepare the file, download it, then follow the Apple Music or Spotify instructions in the dialog. EPs, albums and multi-track singles come as ZIPs. Extract the numbered MP3s before importing.
+
+Exports use the saved track order, selected mixes, artist, release year and cropped cover when available. Choose a mix for every track and save the release first. The browser tags copies locally and checks access to each original through the existing download endpoint. A downloaded copy stays on your device. Export again to pick up changes.
+
+### Native Windows app
+
+The [Rust desktop app](desktop/README.md) lets you sign in, play recordings, upload a new mix and sync demos, singles, EPs and albums. It keeps checking for changes in the Windows tray after the browser closes.
+
+### Follow the latest mix in a browser
+
+1. In desktop Chrome or Edge on HTTPS or localhost, open a demo and expand **Sync to Apple Music & Spotify** under Demo actions. Choose a dedicated MP3 in a local music folder. Selecting an existing file authorizes replacement.
+2. Wait for the first synced mix. In Spotify desktop, enable Local Files and add that folder as a source. In Apple Music, disable copying imported files into the media folder and import the MP3 in place.
+3. Keep the DemoRoom tab open and signed in. Uploads and restores trigger a check, and DemoRoom checks every 30 seconds for changes elsewhere. Background tabs may run less often. Return to the demo to see progress or stop sync.
+
+Reloading, closing the tab or signing out ends the session. Choose the same MP3 to resume. The file remains on disk. Player caches and cloud copies may require restarting playback or reimporting. This follows individual demos only. Saved release tracklists keep their selected mixes.
 
 The [Angular frontend](frontend/) proxies API requests to the [Express backend](backend/). MongoDB stores accounts, permissions, and demo metadata. The backend stores originals and FFmpeg-generated listening copies on disk.
 

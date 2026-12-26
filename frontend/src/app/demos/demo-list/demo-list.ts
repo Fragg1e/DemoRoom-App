@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, EMPTY, expand, forkJoin, map, Observable, of, Subject, switchMap, take } from 'rxjs';
 import { DemoService } from '../../services/demo';
 import { BandService } from '../../services/band';
 import { Band } from '../../models/band';
@@ -24,12 +24,36 @@ export class DemoList {
   private rows = signal<Demo[]>([]);
   band = signal<Band | null>(null);
   loading = signal(true);
+  fetchingMore = signal(false);
+  hasMore = signal(false);
+  private readonly more = new Subject<void>();
+  limit = signal(100);
+  showMore() {
+    this.limit.update(n => n + 100);
+    this.more.next();
+  }
+  search(value: string) {
+    this.query.set(value);
+    this.limit.set(100);
+    if (value.trim()) this.more.next();
+  }
+  sortBy(value: string) {
+    this.sort.set(value);
+    this.limit.set(100);
+    if (value !== 'newest') this.more.next();
+  }
   errorMessage = signal('');
   query = signal('');
+  sort = signal('newest');
   visibleDemos = computed(() => {
     const term = this.query().trim().toLowerCase();
+    const order = this.sort();
     return this.rows().filter(d => d.title.toLowerCase().includes(term))
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      .sort((a, b) => {
+        if (order === 'title') return a.title.localeCompare(b.title);
+        const difference = Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+        return order === 'oldest' ? -difference : difference;
+      });
   });
 
   protected readonly auth = inject(AuthService);
@@ -47,6 +71,9 @@ export class DemoList {
     this.route.paramMap.pipe(
       switchMap(params => {
         this.rows.set([]);
+        this.fetchingMore.set(false);
+        this.hasMore.set(false);
+        this.limit.set(100);
         this.band.set(null);
         this.query.set('');
         this.loading.set(true);
@@ -54,8 +81,21 @@ export class DemoList {
         return this.workspace(params.get('id')).pipe(
           switchMap(band => {
             this.band.set(band);
-            return this.demos.getDemos().pipe(
-              map(rows => band ? rows.filter(d => d.bandId === band._id) : rows),
+            return this.demos.getDemos(band?._id).pipe(
+              expand(({ before }) => {
+                this.fetchingMore.set(false);
+                this.hasMore.set(!!before);
+                if (!before) return EMPTY;
+                // Global search and non-default sorts need all pages. Normal
+                // browsing waits for an explicit request for the next page.
+                const trigger = this.query().trim() || this.sort() !== 'newest'
+                  ? of(undefined) : this.more.pipe(take(1));
+                return trigger.pipe(switchMap(() => {
+                  this.fetchingMore.set(true);
+                  return this.demos.getDemos(band?._id, before);
+                }));
+              }),
+              map(({ items }) => band ? items.filter(d => d.bandId === band._id) : items),
             );
           }),
           catchError(() => {
@@ -67,7 +107,7 @@ export class DemoList {
       }),
       takeUntilDestroyed(),
     ).subscribe(rows => {
-      this.rows.set(rows);
+      this.rows.update(previous => [...previous, ...rows]);
       this.loading.set(false);
     });
   }

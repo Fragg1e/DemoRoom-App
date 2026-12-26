@@ -368,12 +368,12 @@ describe("Creator sharing", () => {
 
     it("hides private fields even for freshly constructed demos", async () => {
         const created = new DemoModel({
-            ...demo, shareToken: "secret", pendingIds: [otherUserId], listenerIds: [missingId]
+            ...demo, shareToken: "secret", listenToken: "guest-secret", pendingIds: [otherUserId], listenerIds: [missingId]
         });
         expect(created.shareToken).toBe("secret");
         services.getAllDemos.mockResolvedValue([created]);
         const list = await request(app).get("/api/demos").set(owner).expect(200);
-        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+        for (const field of ["shareToken", "listenToken", "pendingIds", "listenerIds"]) {
             expect(list.body[0]).not.toHaveProperty(field);
         }
     });
@@ -601,11 +601,11 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
             _id: versionId, demoId, versionNumber: 4, audioPath: "test.mp3", changeNote: "Draft"
         });
         await DemoModel.updateOne({ _id: demoId }, {
-            currentVersionId: versionId, shareToken: "secret", pendingIds: [otherUserId], listenerIds: [missingId]
+            currentVersionId: versionId, shareToken: "secret", listenToken: "guest-secret", pendingIds: [otherUserId], listenerIds: [missingId]
         });
         const demos = await request(app).get("/api/demos").set(owner).expect(200);
-        expect(demos.body[0]).toMatchObject({ shared: true, currentVersionNumber: 4 });
-        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+        expect(demos.body[0]).toMatchObject({ shared: true, approvalLink: true, listenOnlyLink: true, currentVersionNumber: 4 });
+        for (const field of ["shareToken", "listenToken", "pendingIds", "listenerIds"]) {
             expect(demos.body[0]).not.toHaveProperty(field);
         }
         await DemoModel.create({ ...demo, _id: missingId, currentVersionId: versionId });
@@ -654,7 +654,7 @@ describe.skipIf(!uri)("Share lifecycle in MongoDB", () => {
         await approve(otherUserId).expect(404);
         await DemoModel.updateOne({ _id: demoId }, { pendingIds: [otherUserId, missingId] });
         const ordinary = await DemoModel.findById(demoId).lean();
-        for (const field of ["shareToken", "pendingIds", "listenerIds"]) {
+        for (const field of ["shareToken", "listenToken", "pendingIds", "listenerIds"]) {
             expect(ordinary).not.toHaveProperty(field);
         }
         await approve(otherUserId).expect(204);

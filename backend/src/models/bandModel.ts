@@ -44,6 +44,7 @@ const bandSchema = new Schema<IBand>(
     { timestamps: true }
 );
 bandSchema.index({ "inviteLink.digest": 1 }, { sparse: true });
+bandSchema.index({ memberIds: 1 });
 
 
 bandSchema.index(

@@ -3,6 +3,8 @@ export interface Demo {
   updatedAt: string;
   currentVersionNumber?: number | null;
   shared?: boolean;
+  approvalLink?: boolean;
+  listenOnlyLink?: boolean;
   title: string;
   description: string;
   bandId: string;

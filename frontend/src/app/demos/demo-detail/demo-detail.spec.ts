@@ -157,6 +157,21 @@ describe('DemoDetail', () => {
       return http.expectOne(url + '/listeners');
     }
 
+    it('keeps listen-only links opt-in, separate and revocable for personal demos', () => {
+      http.expectOne(url).flush({ path: null, listenPath: null });
+      vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+      button('Create listen-only link')!.click();
+      http.expectNone(url + '/listen');
+      button('Create listen-only link')!.click();
+      const listenPath = '/listen/' + 'b'.repeat(43);
+      http.expectOne({ method: 'PUT', url: url + '/listen' }).flush({ path: listenPath });
+      expect(button('Enable sharing')).toBeTruthy();
+      expect(host().querySelector<HTMLInputElement>('[aria-label="Listen-only link"]')!.value).toBe(location.origin + listenPath);
+      button('Disable listen-only link')!.click();
+      http.expectOne({ method: 'DELETE', url: url + '/listen' }).flush(null, { status: 204, statusText: 'No Content' });
+      expect(button('Create listen-only link')).toBeTruthy();
+    });
+
     it('enables once, copies twice and keeps the link through a new upload', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('navigator', { clipboard: { writeText } });

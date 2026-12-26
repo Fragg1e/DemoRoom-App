@@ -9,7 +9,7 @@
   @if (busy()) { <p role="status">Checking access…</p> }
   @if (error()) { <p role="alert">{{ error() }}</p> }
   @if (url() === null) {
-    <p><strong>Private</strong> · Only band members can listen.</p>
+    <p><strong>{{ listenUrl() ? 'Approval link disabled' : 'Private' }}</strong></p>
     <p class="muted">Enable a link so friends can sign in and request access to this demo and future versions.</p>
     <button (click)="share('PUT')" [disabled]="busy()">Enable sharing</button>
   } @else if (url(); as link) {
@@ -18,7 +18,6 @@
       <input #field readonly aria-label="Listening link" [value]="link" (click)="field.select()" />
       <button (click)="copy(field)" [disabled]="busy()">Copy link</button>
     </div>
-    <p role="status">{{ notice() }}</p>
     @if (listeners(); as people) {
       <h3>Listeners</h3>
       @if (people.length) {
@@ -42,6 +41,20 @@
       }
     }
     <p class="muted">Band members keep access even if you remove them here or stop sharing.</p>
-    <button class="secondary stop" (click)="share('DELETE')" [disabled]="busy()">Stop sharing</button>
+    <button class="secondary stop" (click)="share('DELETE')" [disabled]="busy()">{{ listenUrl() ? 'Disable approval link' : 'Stop sharing' }}</button>
   }
+  @if (listenUrl() !== undefined) {
+    <h3>Listen-only link</h3>
+    <p class="muted">Anyone with this separate link can hear the current and future mixes without signing in. No comments or original downloads. Listeners can still capture playback.</p>
+    @if (listenUrl(); as link) {
+      <div class="row">
+        <input #guest readonly aria-label="Listen-only link" [value]="link" (click)="guest.select()" />
+        <button (click)="copy(guest)" [disabled]="busy()">Copy listen-only link</button>
+        <button class="secondary stop" (click)="listenOnly('DELETE')" [disabled]="busy()">Disable listen-only link</button>
+      </div>
+    } @else {
+      <button class="secondary" (click)="listenOnly('PUT')" [disabled]="busy()">Create listen-only link</button>
+    }
+  }
+  <p role="status">{{ notice() }}</p>
 </section>

@@ -22,18 +22,29 @@
       </div>
     </header>
     <div class="library-tools">
-      <h2>Demos <span>{{ visibleDemos().length }}</span></h2>
       <label>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        <input type="search" aria-label="Search demos" placeholder="Search demos" [value]="query()" (input)="query.set($event.target.value)" />
+        <input type="search" aria-label="Search demos" placeholder="Search demos" [value]="query()" (input)="search($event.target.value)" />
       </label>
+      <select #order aria-label="Sort demos" [value]="sort()" (change)="sortBy(order.value)">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="title">Title A–Z</option>
+      </select>
     </div>
+    @if (fetchingMore()) { <p role="status">Loading more demos…</p> }
     <div class="demo-grid">
-      @for (demo of visibleDemos(); track demo._id) {
+      @for (demo of visibleDemos().slice(0, limit()); track demo._id) {
         <article class="demo-row" tabindex="0">
-          <a #openDemo class="card demo-card" [routerLink]="['/demos', demo._id]"
+          <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
+          @if (demo.currentVersionNumber) {
+            <button type="button" class="play" [attr.aria-label]="'Play ' + demo.title"
+              (click)="openAction(demo, 'play')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z"/></svg>
+            </button>
+          }
+          <a #openDemo class="demo-card" [routerLink]="['/demos', demo._id]"
              [queryParams]="{band: band()?.personal ? null : band()?._id, all: band() ? null : 1, library: band()?.personal ? 1 : null}">
-            <span class="sleeve" [attr.data-print]="demo._id.slice(-1)" aria-hidden="true"></span>
             <div>
               <h2>{{ demo.title }}</h2>
               @if (demo.description) { <p class="muted description">{{ demo.description }}</p> }
@@ -44,8 +55,20 @@
               @if (demo.tempo) { <span>{{ demo.tempo }} BPM</span> }
               @if (demo.key) { <span>Key {{ demo.key }}</span> }
             </p>
-            <span class="sharing" [class.shared]="demo.shared">{{ demo.shared ? 'Shared' : 'Not shared' }}</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            <span class="sharing">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                @if (demo.shared) {
+                  <path d="m8 16 8-8M7 10l-2 2a5 5 0 0 0 7 7l2-2m-4-10 2-2a5 5 0 0 1 7 7l-2 2"/>
+                } @else {
+                  <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+                }
+              </svg>
+              @if (demo.listenOnlyLink) {
+                {{ demo.approvalLink ? 'Approval + listen only' : 'Listen only' }}
+              } @else {
+                {{ demo.approvalLink ? 'Approval required' : demo.shared ? 'Shared' : 'Private' }}
+              }
+            </span>
           </a>
           <app-action-menu [label]="demo.title">
             <button type="button" role="menuitem" tabindex="-1" (click)="openDemo.click()">Open</button>
@@ -60,8 +83,11 @@
           </app-action-menu>
         </article>
       } @empty {
-        <p class="empty" role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p>
+        @if (!fetchingMore()) { <p class="empty" role="status">{{ query().trim() ? 'No matching demos.' : 'No demos yet.' }}</p> }
       }
     </div>
+    @if (visibleDemos().length > limit() || (hasMore() && !fetchingMore())) {
+      <button type="button" class="secondary" (click)="showMore()">Show more demos</button>
+    }
   }
 </main>

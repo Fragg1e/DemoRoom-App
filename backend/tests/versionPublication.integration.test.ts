@@ -78,6 +78,16 @@ describe.skipIf(!uri)("Version publication on a replica set", () => {
         await mongoose.disconnect();
     });
 
+    it("skips duplicate diagnostics when the version index already exists", async () => {
+        const scan = vi.spyOn(DemoVersionModel, "aggregate");
+        try {
+            await ensureVersionIndex();
+            expect(scan).not.toHaveBeenCalled();
+        } finally {
+            scan.mockRestore();
+        }
+    });
+
     it("stops the index migration when duplicate version numbers already exist", async () => {
         await DemoVersionModel.collection.dropIndex("unique_demo_version_number");
         expect((await DemoVersionModel.collection.indexes()).map(index => index.name)).toEqual(["_id_", "audioHash_1"]);

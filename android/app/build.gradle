@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application' version '9.4.1'
 }
 
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
 def releaseOrigin = providers.gradleProperty('demoRoomOrigin').orElse('').get()
 def wifiOrigin = providers.gradleProperty('demoRoomWifiOrigin').orElse('').get()
 def wifiResources = providers.gradleProperty('demoRoomWifiResources').orElse('').get()

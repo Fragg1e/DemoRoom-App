@@ -81,20 +81,20 @@ describe('App', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('starts in dark mode and switches between themes', async () => {
+  it('starts in light mode and switches between themes', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const toggle = fixture.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
-    expect(toggle.checked).toBe(true);
-    expect(document.documentElement.dataset['theme']).toBe('dark');
-
-    toggle.click();
-    await fixture.whenStable();
+    expect(toggle.checked).toBe(false);
     expect(document.documentElement.dataset['theme']).toBe('light');
 
     toggle.click();
     await fixture.whenStable();
     expect(document.documentElement.dataset['theme']).toBe('dark');
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(document.documentElement.dataset['theme']).toBe('light');
   });
 });

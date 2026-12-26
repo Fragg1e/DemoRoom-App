@@ -15,6 +15,23 @@ import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
 const unavailable = () => new NotFoundError("Link unavailable");
 
+export const listenOnly: RequestHandler<{ token: string; versionNumber?: string }> = async (req, res, next) => {
+    const { token, versionNumber } = req.params;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
+    const demo = await DemoModel.findOne({ listenToken: token }).select("title userId bandId currentVersionId").lean();
+    if (!demo?.currentVersionId || !await BandModel.exists({
+        _id: demo.bandId, personal: true, ownerId: demo.userId, memberIds: demo.userId
+    })) throw unavailable();
+    const version = await DemoVersionModel.findOne({ _id: demo.currentVersionId, demoId: demo._id })
+        .select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
+    if (!version) throw unavailable();
+    if (versionNumber === undefined) {
+        return res.json({ title: demo.title, versionNumber: version.versionNumber, createdAt: version.createdAt });
+    }
+    if (versionNumber !== String(version.versionNumber)) throw unavailable();
+    await sendListeningCopy(String(version._id), res, next);
+};
+
 export async function resolveShared(token: string, userId: string, session: ClientSession | null = null) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
     const demo = await DemoModel.findOne({ shareToken: token }).session(session).select("+listenerIds +pendingIds");

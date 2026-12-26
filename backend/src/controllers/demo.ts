@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from "express";
 import { demoDetailsSchema } from "../models/demoModel.js";
 import { BandService } from "../services/bandService.js";
+import { BandModel } from "../models/bandModel.js";
 import { DemoService } from "../services/demoService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
 import { NotFoundError } from "../utils/apperrors.js";
@@ -11,6 +12,19 @@ const demoVersionService = new DemoVersionService();
 
 export class DemoController {
     getAllDemos = async (req: Request, res: Response): Promise<void> => {
+        if (req.query.pageSize === "100") {
+            const { workspace, before } = req.query;
+            const ids = await BandModel.distinct("_id", {
+                memberIds: req.user!.sub, ...(workspace && { _id: String(workspace) })
+            });
+            const rows = await demoService.getAllDemos(ids.map(String), { page: true, before: String(before ?? "") });
+            const items = rows.slice(0, 100);
+            const last = items.at(-1);
+            res.set("Cache-Control", "private, no-store").json({
+                items, before: rows.length > 100 && last ? `${last.updatedAt?.getTime() ?? "none"}_${last._id}` : null
+            });
+            return;
+        }
         const bands = await bandService.getBandsByUserId(req.user!.sub);
         const demos = await demoService.getAllDemos(bands.map(band => band._id.toString()));
         res.json(demos);

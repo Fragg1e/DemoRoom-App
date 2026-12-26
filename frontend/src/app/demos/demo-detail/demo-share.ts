@@ -14,6 +14,7 @@ export class DemoShare {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly busy = signal(false);
   protected readonly url = signal<string | null | undefined>(undefined);
+  protected readonly listenUrl = signal<string | null | undefined>(undefined);
   protected readonly listeners = signal<Listener[] | undefined>(undefined);
   protected readonly error = signal('');
   protected readonly notice = signal('');
@@ -31,6 +32,7 @@ export class DemoShare {
     const id = this.demoId();
     this.run(this.service.share(id, method).pipe(
       switchMap(result => {
+        if (method === 'GET') this.listenUrl.set(result?.listenPath ? location.origin + result.listenPath : result?.listenPath);
         this.url.set(result?.path ? location.origin + result.path : null);
         this.listeners.set(undefined);
         return result?.path ? this.service.listeners(id) : EMPTY;
@@ -62,15 +64,26 @@ export class DemoShare {
     });
   }
 
+  protected listenOnly(method: 'PUT' | 'DELETE') {
+    if (this.busy()) return;
+    if (method === 'PUT' && !window.confirm('Anyone with this new link can hear this demo and future mixes without signing in. Create link?')) return;
+    this.run(this.service.listenOnly(this.demoId(), method).pipe(
+      switchMap(result => {
+        this.listenUrl.set(result?.path ? location.origin + result.path : null);
+        return EMPTY;
+      }),
+    ));
+  }
+
   protected async copy(field: HTMLInputElement) {
-    const url = this.url();
+    const url = field.value;
     if (!url || this.busy()) return;
     this.notice.set('');
     try {
       await navigator.clipboard.writeText(url);
-      if (field.isConnected && this.url() === url) this.notice.set('Link copied.');
+      if (field.isConnected && field.value === url) this.notice.set('Link copied.');
     } catch {
-      if (!field.isConnected || this.url() !== url) return;
+      if (!field.isConnected || field.value !== url) return;
       field.focus();
       field.select();
       this.notice.set('Copy the selected link manually.');

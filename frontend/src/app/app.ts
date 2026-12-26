@@ -19,7 +19,7 @@ export class App {
   protected readonly loginState = computed(() =>
     shareState(this.router.lastSuccessfulNavigation()?.extras.state?.['returnTo'])
   );
-  protected readonly darkMode = signal(true);
+  protected readonly darkMode = signal(false);
   protected readonly currentUser = this.auth.currentUser;
   protected readonly menuOpen = linkedSignal({
     source: this.router.lastSuccessfulNavigation,

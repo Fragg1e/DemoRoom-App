@@ -147,6 +147,52 @@ describe.skipIf(!uri)("Private review and listening sets", () => {
         });
     });
 
+    it("restricts anonymous listening to an explicit, revocable personal link", async () => {
+        const owner = id(), outsider = id();
+        const band = await BandModel.create({ name: "Personal", personal: true, ownerId: owner, memberIds: [owner] });
+        const { song, mix, shareToken } = await demo(owner, band.id, "Personal mix");
+        const share = "/api/demos/" + song.id + "/share";
+        const manage = share + "/listen";
+        const enable = () => api.put(manage).set(header, token(owner)).expect(200);
+        await api.put(manage).expect(401);
+        await api.put(manage).set(header, token(outsider)).expect(403);
+        await api.get("/api/shared/listen/" + shareToken).expect(404);
+        await api.get(share).set(header, token(owner)).expect(200, { path: "/s/" + shareToken, listenPath: null });
+        const [one, two] = await Promise.all([enable(), enable()]);
+        expect(one.body.path).toMatch(/^\/listen\/[\w-]{43}$/);
+        expect(one.body).toEqual(two.body);
+        const url = "/api/shared" + one.body.path;
+        const meta = await api.get(url).expect(200);
+        expect(Object.keys(meta.body).sort()).toEqual(["createdAt", "title", "versionNumber"]);
+        expect(meta.headers["cache-control"]).toContain("no-store");
+        await api.get("/api/shared/" + shareToken).expect(401);
+        await api.get(url + "/reaction").expect(401);
+        await api.get(url + "/versions/1/comments").expect(401);
+        await api.get("/api/demos/" + song.id + "/versions/1/download").expect(401);
+        await api.get("/api/demos/" + song.id + "/versions/1/download").set(header, token(outsider)).expect(403);
+        await mix.updateOne({ audioPath: "recordings/sample.mp3" });
+        try {
+            await api.get(url + "/audio/1").set("Range", "bytes=0-63").expect(206).expect("Content-Type", /audio\/webm/);
+            await api.get(url + "/audio/2").expect(404);
+            await band.updateOne({ personal: false });
+            await api.put(manage).set(header, token(owner)).expect(403);
+            await api.get(url).expect(404);
+            await api.get(url + "/audio/1").expect(404);
+            await band.updateOne({ personal: true });
+            await api.delete(manage).set(header, token(owner)).expect(204);
+            await api.get(url).expect(404);
+            await api.get(url + "/audio/1").expect(404);
+            expect((await enable()).body.path).not.toEqual(one.body.path);
+            await api.get("/api/shared/" + shareToken).set(header, token(owner)).expect(200);
+            await api.delete(share).set(header, token(owner)).expect(204);
+            const library = await api.get("/api/demos").set(header, token(owner)).expect(200);
+            expect(library.body[0].shared).toBe(true);
+            expect(library.body[0]).not.toHaveProperty("listenToken");
+        } finally {
+            await new DemoService().deleteDemo(song.id, owner);
+        }
+    }, 20_000);
+
     it("preserves omitted fields on PATCH and clears optional fields on PUT", async () => {
         const owner = id();
         const band = await BandModel.create({ name: "Edits", ownerId: owner, memberIds: [owner] });

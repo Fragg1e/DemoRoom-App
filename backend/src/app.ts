@@ -1,3 +1,4 @@
+import desktopSync from "./routes/desktopSync.js";
 import swaggerUi from "swagger-ui-express";
 import { openApiDocument } from "./config/openapi.js";
 import express from "express";
@@ -24,6 +25,7 @@ app.use(cors({ origin: "http://localhost:4200" }));
 app.use("/api/listening-sets", listeningSetRoutes);
 app.use("/api/review", reviewRoutes);
 app.use("/api/shared", sharedRoutes);
+app.use("/api/sync", desktopSync);
 app.use("/api/demos", demoRoutes);
 app.use("/api/demos/:id/versions", versionRoutes);
 app.use("/api/demos/:id/versions/:versionId/comments", commentRoutes);

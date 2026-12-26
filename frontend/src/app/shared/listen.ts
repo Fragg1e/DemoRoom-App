@@ -18,15 +18,26 @@ import { Playback, Mix } from '../player';
     '(document:visibilitychange)': '!document.hidden && refresh()',
   },
   styles: `
-    main { max-width: 46rem; margin: auto; display: grid; gap: 1rem }
-    h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .65rem 0 }
+    main { max-width: 44rem; grid-template-columns: minmax(0,1fr); margin: auto; display: grid; gap: 1rem }
+    h1 { font-size: clamp(2.25rem, 7vw, 4rem); margin: .65rem 0 }
     .jacket p { margin: 0 }
     .label { font: bold .8rem var(--mono); letter-spacing: .12em; color: #ff997e }
     code { display: block; font-size: 1rem; user-select: all }
-    button { margin-top: .75rem }
+    .card button { margin-top: .75rem }
+    .jacket .muted { font: .9rem/1.5 var(--mono) }
+    .ready { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+    .update { display: flex; gap: .5rem; align-items: center; justify-content: space-between;
+      background: color-mix(in srgb, var(--action) 19%, var(--background)); padding: .6rem; border-radius: .6rem }
+    .update p { margin: 0; font-weight: 750 }
+    .update button { flex-shrink: 0; padding-inline: .65rem }
+    @media (max-width: 30rem) {
+      .update { font-size: .875rem }
+      .jacket { padding-left: 1rem }
+    }
   `,
 })
 export class Listen {
+  protected readonly listenOnly = inject(ActivatedRoute).snapshot.data['listenOnly'] === true;
   protected readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
@@ -51,12 +62,12 @@ export class Listen {
   constructor() {
     effect(onCleanup => {
       const token = this.params().get('token');
-      if (!this.user()) return;
+      if (!this.listenOnly && !this.user()) return;
       if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
         this.access.set('unavailable');
         return;
       }
-      this.api = '/api/shared/' + token;
+      this.api = (this.listenOnly ? '/api/shared/listen/' : '/api/shared/') + token;
       untracked(() => this.refresh());
       onCleanup(() => {
         this.api = '';
@@ -69,7 +80,7 @@ export class Listen {
   }
 
   refresh(staleVersion?: number, explicitRetry = false): void {
-    if (!this.api || !this.user() || this.busy()) return;
+    if (!this.api || (!this.listenOnly && !this.user()) || this.busy()) return;
     const retryAudio = explicitRetry && this.audioFailed;
     const retry = this.failed() || staleVersion !== undefined;
     this.failed.set(false);
@@ -159,7 +170,7 @@ export class Listen {
     if ([401, 403, 404].includes(error.status)) {
       this.request?.unsubscribe();
       this.clearPlayer();
-      this.access.set(error.status === 403 ? (error.error?.pending ? 'pending' : 'request') : 'unavailable');
+      this.access.set(!this.listenOnly && error.status === 403 ? (error.error?.pending ? 'pending' : 'request') : 'unavailable');
     } else {
       this.failed.set(true);
     }

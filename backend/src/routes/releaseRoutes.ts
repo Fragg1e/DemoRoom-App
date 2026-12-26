@@ -24,8 +24,8 @@ function revisionOf(row: ReleaseDocument): number {
 }
 
 function view(row: ReleaseDocument, account: string) {
-    const { _id, type, title, artist, releaseDate, tracks, crop } = row;
-    return { _id, type, title, artist, releaseDate, revision: revisionOf(row), tracks, crop: crop ?? null, canEdit: row.creatorId.equals(account) };
+    const { _id, type, title, artist, releaseDate, tracks, crop, updatedAt } = row;
+    return { _id, type, title, artist, releaseDate, updatedAt, revision: revisionOf(row), tracks, crop: crop ?? null, canEdit: row.creatorId.equals(account) };
 }
 
 async function workspace(_id: string, memberIds: string) {
@@ -90,10 +90,11 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
 router.get("/", validate(bandParamsSchema), async (req: Request<{ id: string }>, res) => {
     const account = req.user!.sub;
     const { name, personal } = await workspace(req.params.id, account);
-    const [rows, demos] = await Promise.all([
-        Release.find({ bandId: req.params.id }).sort({ updatedAt: -1 }),
-        releaseDemos(req.params.id)
-    ]);
+    const rows = await Release.find({ bandId: req.params.id }).sort({ updatedAt: -1 });
+    const selected = req.query.mixes === "selected"
+        ? rows.flatMap(row => row.tracks.flatMap(track => track.versionId ? [track.versionId] : []))
+        : undefined;
+    const demos = await releaseDemos(req.params.id, selected);
     res.json({ name, personal, releases: rows.map(row => view(row, account)), demos });
 });
 
@@ -127,7 +128,10 @@ function readArtwork(field: "cover" | "coverSource") {
         await workspace(req.params.id, account);
         const filter = { _id: req.params.releaseId, bandId: req.params.id };
         const row = await Release.findOne(field === "coverSource" ? { ...filter, creatorId: account } : filter)
-            .select(field);
+            .select(field + " __v");
+        if (row && req.query.revision !== undefined && req.query.revision !== String(revisionOf(row))) {
+            throw new ConflictError("This draft changed since you opened it.");
+        }
         const artwork = row?.[field];
         if (!artwork) throw new NotFoundError("Cover unavailable");
         res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" })

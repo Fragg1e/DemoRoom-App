@@ -3,6 +3,7 @@ import type { RequestHandler } from "express";
 import mongoose, { type ClientSession } from "mongoose";
 import { lockBandMembership } from "../services/bandManagement.js";
 import { DemoModel } from "../models/demoModel.js";
+import { BandModel } from "../models/bandModel.js";
 import { UserModel } from "../models/userModel.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 
@@ -30,8 +31,38 @@ async function currentToken(id: string) {
 }
 
 export const getShare: ShareHandler = async (req, res) => {
-    const token = await currentToken(req.params.id);
-    res.set("Cache-Control", "no-store").json({ path: token ? `/s/${token}` : null });
+    const demo = await DemoModel.findOne({ _id: req.params.id, userId: req.user!.sub })
+        .select("bandId +shareToken +listenToken").lean();
+    if (!demo) throw new NotFoundError("Demo not found");
+    const personal = await BandModel.exists({ _id: demo.bandId, personal: true, ownerId: req.user!.sub, memberIds: req.user!.sub });
+    res.set("Cache-Control", "no-store").json({
+        path: demo.shareToken ? `/s/${demo.shareToken}` : null,
+        ...(personal && { listenPath: demo.listenToken ? `/listen/${demo.listenToken}` : null })
+    });
+};
+
+export const enableListening: ShareHandler = async (req, res) => {
+    const userId = req.user!.sub;
+    const candidate = randomBytes(32).toString("base64url");
+    const token = await mongoose.connection.transaction(async session => {
+        const demo = await DemoModel.findOne({ _id: req.params.id, userId }).select("bandId +listenToken").session(session);
+        if (!demo) throw new NotFoundError("Demo not found");
+        const locked = await BandModel.updateOne(
+            { _id: demo.bandId, personal: true, ownerId: userId, memberIds: userId },
+            { $inc: { __v: 1 } }, { session, timestamps: false }
+        );
+        if (!locked.matchedCount) throw new ForbiddenError("Only personal demos support listen-only links");
+        if (demo.listenToken) return demo.listenToken;
+        demo.listenToken = candidate;
+        await demo.save({ session });
+        return candidate;
+    });
+    res.set("Cache-Control", "no-store").json({ path: `/listen/${token}` });
+};
+
+export const revokeListening: ShareHandler = async (req, res) => {
+    await DemoModel.updateOne({ _id: req.params.id, userId: req.user!.sub }, { $unset: { listenToken: 1 } });
+    res.sendStatus(204);
 };
 
 export const enableShare: ShareHandler = async (req, res) => {

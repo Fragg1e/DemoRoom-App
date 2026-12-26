@@ -48,4 +48,5 @@ export interface IComment {
     reactionUsers?: CommentReaction[];
 }
 
+commentSchema.index({ versionId: 1, createdAt: 1, _id: 1 });
 export const CommentModel = model<IComment>("Comment", commentSchema);

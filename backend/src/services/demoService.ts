@@ -10,8 +10,20 @@ import { relativeAudioPath } from "../utils/audioPaths.js";
 import { removeListeningCopy } from "./listeningCopy.js";
 
 export class DemoService {
-    async getAllDemos(bandIds: string[]) {
-        const demos = await DemoModel.find({ bandId: { $in: bandIds } }, "+shareToken");
+    async getAllDemos(bandIds: string[], options: { syncIds?: string[]; page?: boolean; before?: string } = {}) {
+        const { syncIds, page, before } = options;
+        const query = DemoModel.find({
+            bandId: { $in: bandIds }, ...(syncIds && { _id: { $in: syncIds } }),
+        }, syncIds ? "title currentVersionId" : "+shareToken +listenToken");
+        if (before) {
+            const [time, id] = before.split("_");
+            const date = time === "none" ? null : new Date(Number(time));
+            const tie = { updatedAt: date, _id: { $lt: new mongoose.Types.ObjectId(id) } };
+            if (date) query.or([tie, { updatedAt: { $lt: date } }, { updatedAt: null }]);
+            else query.where(tie);
+        }
+        if (page) query.sort({ updatedAt: -1, _id: -1 }).limit(101);
+        const demos = await query;
         const ids = demos.flatMap(demo => demo.currentVersionId ? [demo.currentVersionId] : []);
         const versions = ids.length
             ? await DemoVersionModel.find({ _id: { $in: ids } }, "demoId versionNumber").lean()
@@ -22,7 +34,9 @@ export class DemoService {
             const current = demo.currentVersionId && byId.get(demo.currentVersionId.toString());
             return {
                 ...demo.toJSON(),
-                shared: Boolean(demo.shareToken),
+                approvalLink: Boolean(demo.shareToken),
+                listenOnlyLink: Boolean(demo.listenToken),
+                shared: Boolean(demo.shareToken || demo.listenToken),
                 currentVersionNumber: current?.demoId.equals(demo._id) ? current.versionNumber : null
             };
         });

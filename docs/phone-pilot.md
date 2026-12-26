@@ -45,6 +45,12 @@ Stop with Ctrl+C in the launcher terminal or create an empty `STOP` file inside 
 
 ## Device checks
 
+For a personal demo, open **Share** and choose **Create listen-only link**. The resulting `/listen/…` link lets anyone with the URL play the latest listening copy, including future versions. It grants no access to feedback, original downloads or the library. Anyone who receives the audio can capture it. Disable this link separately from the approval link. Band demos cannot enable this option.
+
+Test a signed-out browser and the Android app with both link types. The original `/s/…` link must still require login. Disable the listen-only link and verify a fresh play fails. Previously received audio cannot be recalled.
+
+On Android, turn off Wi-Fi as you tap **Refresh access** and again as you tap **Play recording**. Verify that the set or recording loads on mobile data. Turn Wi-Fi back on during playback and check the next track loads. The app retries a dropped read once. It does not repeat sign-in, registration or access requests.
+
 | Test | Expected outcome |
 | --- | --- |
 | Open the demo in iOS Safari and Android Chrome while signed out | Sign-in returns to that demo. An approved listener can play and seek. |

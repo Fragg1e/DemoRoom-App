@@ -65,6 +65,25 @@ describe('Shared demo', () => {
     return audio()!;
   }
 
+  it('plays a listen-only link signed out without feedback and clears the player on revocation', async () => {
+    http.expectOne(api).flush({}, missing);
+    auth.logout();
+    await harness.navigateByUrl('/listen/' + token);
+    const url = '/api/shared/listen/' + token;
+    http.expectOne(url).flush(mix);
+    const bytes = http.expectOne(url + '/audio/1');
+    expect(bytes.request.headers.has('Authorization')).toBe(false);
+    bytes.flush(new Blob());
+    harness.detectChanges();
+    expect(audio()).toBeTruthy();
+    expect(harness.routeNativeElement!.querySelector('app-feedback')).toBeNull();
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(url).flush({}, missing);
+    harness.detectChanges();
+    expect(audio()).toBeNull();
+    expect(harness.routeNativeElement!.textContent).toContain('Demo unavailable');
+  });
+
   it('keeps the active mix when opening another link and returning', async () => {
     const player = play();
     player.currentTime = 12;

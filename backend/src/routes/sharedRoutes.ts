@@ -2,6 +2,7 @@ import { reactionSchema } from "../models/reactionModel.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { createCommentSchema, editCommentSchema, commentReactionSchema } from "../models/commentModel.js";
 import { Router } from "express";
+import { listenOnly } from "../controllers/shared.js";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { sharedAuthor, sharedReaction, sharedComments, sharedCommentOperation, sharedReactors, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
 
@@ -9,7 +10,10 @@ const router = Router();
 router.use((_req, res, next) => {
     res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
     next();
-}, authenticateJWT);
+});
+router.get("/listen/:token", listenOnly);
+router.get("/listen/:token/audio/:versionNumber", listenOnly);
+router.use(authenticateJWT);
 
 router.get("/:token", getShared);
 router.route("/:token/reaction")

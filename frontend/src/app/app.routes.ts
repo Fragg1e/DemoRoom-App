@@ -6,6 +6,7 @@ import { Register } from './register/register';
 import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
+  { path: 'listen/:token', loadComponent: () => import('./shared/listen').then(m => m.Listen), data: { listenOnly: true } },
   { path: 'sets/:token', loadComponent: () => import('./shared-listening-set').then(m => m.SharedListeningSet), canActivate: [authGuard] },
   { path: 'sets', loadComponent: () => import('./listening-sets').then(m => m.ListeningSets), canActivate: [authGuard] },
   { path: 'review', loadComponent: () => import('./review-inbox').then(m => m.ReviewInbox), canActivate: [authGuard] },

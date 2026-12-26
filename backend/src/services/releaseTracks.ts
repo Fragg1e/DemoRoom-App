@@ -3,9 +3,12 @@ import { DemoVersionModel } from "../models/demoVersionModel.js";
 import type { ReleaseTrack } from "../models/release.js";
 import { ValidationError } from "../utils/apperrors.js";
 
-export async function releaseDemos(bandId: string) {
+export async function releaseDemos(bandId: string, selected?: string[]) {
     const demos = await DemoModel.find({ bandId }).select("title currentVersionId").sort({ title: 1 }).lean();
-    const versions = await DemoVersionModel.find({ demoId: { $in: demos.map(demo => demo._id) } })
+    const versions = await DemoVersionModel.find({
+        demoId: { $in: demos.map(demo => demo._id) },
+        ...(selected && { _id: { $in: [...new Set([...selected, ...demos.map(d => d.currentVersionId)])] } })
+    })
         .select("demoId versionNumber durationSeconds").sort({ versionNumber: -1 }).lean();
     const mixesByDemo = new Map<string, { _id: string; versionNumber: number; durationSeconds?: number }[]>();
     for (const version of versions) {
@@ -20,7 +23,8 @@ export async function releaseDemos(bandId: string) {
         mixesByDemo.set(key, mixes);
     }
     return demos.map(({ _id, title, currentVersionId }) => ({
-        _id, title, currentVersionId, versions: mixesByDemo.get(String(_id)) ?? []
+        _id, title, currentVersionId, versions: mixesByDemo.get(String(_id)) ?? [],
+        ...(selected && { partial: true })
     }));
 }
 

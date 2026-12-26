@@ -3,21 +3,36 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 1.25rem;
+  border-radius: .45rem;
   padding: clamp(1.4rem, 4vw, 3rem);
   padding-right: 47%;
   background: #232329;
   color: #fff9ee;
 }
-.jacket::before, .auth::before {
-  content: "";
-  background: #ff6137 url('./pressing.svg') center / cover no-repeat;
-}
+.auth::before { content: ""; background: #ff6137 url('./pressing.svg') 70% center / cover no-repeat }
 .jacket::before {
+  content: "";
   position: absolute;
   inset: 0 0 0 53%;
+  background: #ff6436;
   clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);
   z-index: -1;
+}
+.jacket::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 65%;
+  aspect-ratio: 1;
+  left: 60%;
+  top: 79%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  border: .35rem solid #151517;
+  background:
+    radial-gradient(circle closest-side, #141416 0 2%, #ff6837 2.4% 31%, #181719 31.3% 35%, transparent 35.4%),
+    repeating-radial-gradient(circle, #0004, transparent 2px, #0004 4px),
+    conic-gradient(from 25deg, #121214, #393737, #111 18%, #666260 30%, #151517 38%, #111 57%, #878382 76%, #222 80%, #121214);
 }
 .jacket .muted { color: #d3ced2 }
 .jacket :focus-visible { outline-color: #ffbe9d }
@@ -31,7 +46,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
 }
-.auth::before { background-position: 70% center }
 .auth section { padding: clamp(1.35rem, 4vw, 3.25rem); min-width: 0 }
 .auth h1 { font-size: 2.4rem }
 .auth button { width: 100%; margin-bottom: 1rem }
@@ -44,19 +58,19 @@
   background: url('./pressing.svg') 65% center / cover;
 }
 .sleeve:is([data-print="2"], [data-print="7"], [data-print="c"], [data-print="f"]) {
-  background: repeating-radial-gradient(circle at 20% 80%, #b4e1ce 0 5%, #133935 6% 10%);
+  background: repeating-radial-gradient(ellipse at 25% 145%, #275573 0 5%, #dcdac3 6% 7%, #41728c 8% 12%);
 }
 .sleeve:is([data-print="3"], [data-print="8"], [data-print="d"], [data-print="0"]) {
-  background: radial-gradient(circle at 68% 32%, #ffc874 0 19%, transparent 20%),
-    repeating-linear-gradient(135deg, #343275 0 8%, #a9a4f5 9% 16%);
+  background: radial-gradient(circle, #654e85 25%, transparent 30%) 0 0 / 6px 6px, linear-gradient(40deg,#f3d9cf,#b598df);
 }
 .sleeve:is([data-print="4"], [data-print="6"], [data-print="9"], [data-print="a"]) {
-  background: repeating-radial-gradient(ellipse at 50% 0, #241f22 0 10%, #ffc467 11% 22%, #fc5847 23% 32%);
+  background: linear-gradient(170deg, transparent 65%, #352726 66%), radial-gradient(circle at 50% 65%, #fff0bc 0 31%, #e8a442 32%);
 }
 @media (max-width: 42rem) {
   .auth { grid-template-columns: 100%; margin: auto }
   .auth::before { height: 8rem }
   .jacket { padding-right: 25% }
-  .jacket::before { left: 76%; background-position: 35% center }
+  .jacket::before { left: 76% }
+  .jacket::after { left: 80%; top: 74%; width: 80% }
   .sleeve { width: 3.4rem }
 }

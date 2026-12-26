@@ -1,5 +1,6 @@
 <main>
   @if (catalogue(); as data) {
+    <app-export-music #music />
     <a [routerLink]="data.personal ? ['/library'] : ['/bands', bandId]">&larr; {{ data.personal ? 'My demos' : data.name }}</a>
     <header>
       <h1>Releases</h1>
@@ -102,6 +103,12 @@
                       }
                     </select>
                   </label>
+                  @if (row.canEdit && source.partial) {
+                    <button type="button" class="secondary" [disabled]="source.loading" (click)="loadMixes(source)">
+                      {{ source.loading ? 'Loading mixes…' : 'Show all mixes' }}
+                    </button>
+                    @if (source.failed) { <p role="alert">Could not load mixes. Try again.</p> }
+                  }
                 } @else if (track.demoId) {
                   <p class="muted">Source demo unavailable</p>
                 }
@@ -186,6 +193,9 @@
         </fieldset>
         @if (!row.canEdit) { <p class="muted">Only the creator can edit this draft.</p> }
         <div class="actions">
+          @if (row._id) {
+            <button type="button" class="secondary" [disabled]="saving()" (click)="exportSaved(music, row._id)">Export to Music (saved draft)</button>
+          }
           @if (conflict()) {
             <button type="button" [disabled]="saving()" (click)="reloadDraft(row)">Discard edits and load latest</button>
           } @else if (row.canEdit) {
@@ -207,6 +217,7 @@
             <app-action-menu [label]="row.title || 'Untitled'">
               <button type="button" role="menuitem" tabindex="-1" (click)="open(row)">{{ row.canEdit ? 'Edit release' : 'View release' }}</button>
               <button type="button" role="menuitem" tabindex="-1" (click)="open(row); previewOpen.set(true)">Preview</button>
+              <button type="button" role="menuitem" tabindex="-1" (click)="exportSaved(music, row._id)">Export to Music</button>
               @if (row.canEdit) {
                 <button type="button" role="menuitem" tabindex="-1" (click)="openCover(row)">Change cover</button>
               }

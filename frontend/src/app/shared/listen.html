@@ -1,6 +1,6 @@
 <main>
   <header class="jacket">
-    <p class="label">SHARED DEMO</p>
+    <p class="label">{{ listenOnly ? 'LISTEN ONLY' : 'SHARED DEMO' }}</p>
     @if (mix(); as current) {
       <h1>{{ current.title }}</h1>
       <p class="muted">Version {{ current.versionNumber }} · {{ current.createdAt | date:'mediumDate' }}</p>
@@ -26,21 +26,22 @@
     </section>
   }
   @if (mix() && hasListened()) {
-    <section class="card">
-      @if (source()) {
-        <span>Ready in the player</span>
-      } @else if (!newer()) {
-        <button (click)="load(mix()!)" [disabled]="loadingVersion() !== null">Load recording</button>
-      }
-      @if (newer(); as next) {
+    @if (newer(); as next) {
+      <section class="update">
         <p role="status">Version {{ next.versionNumber }} is ready.</p>
         <button (click)="load(next, undefined, true)" [disabled]="loadingVersion() !== null">
           {{ loadingVersion() ? 'Loading…' : 'Play new version' }}
         </button>
-      }
-    </section>
-    <app-feedback class="card" [api]="api" [currentTime]="playback.matches(api, mix()!.versionNumber) ? playback.position() : null" (jump)="jump($event)" [version]="mix()!.versionNumber"
-      (stale)="refresh()" (denied)="handleError($event)" />
+      </section>
+    } @else if (source()) {
+      <span class="ready" role="status">Ready in the player</span>
+    } @else {
+      <button (click)="load(mix()!)" [disabled]="loadingVersion() !== null">Load recording</button>
+    }
+    @if (!listenOnly) {
+      <app-feedback [api]="api" [currentTime]="playback.matches(api, mix()!.versionNumber) ? playback.position() : null" (jump)="jump($event)" [version]="mix()!.versionNumber"
+        (stale)="refresh()" (denied)="handleError($event)" />
+    }
   } @else if (mix() && !loadingVersion() && !failed()) {
     <button (click)="load(mix()!)">Load recording</button>
   } @else if (!failed() && (access() === 'checking' || access() === 'approved')) {

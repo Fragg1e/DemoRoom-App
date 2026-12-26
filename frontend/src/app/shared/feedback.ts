@@ -5,7 +5,7 @@ import { playbackTime, commentId, removeThreadComment, type ListenerComment, typ
 import { ThreadComments } from './thread-comments';
 
 const choices = [
-  ['like', '❤️ Like'], ['fire', '🔥 Fire'], ['applause', '👏 Applause'], ['mindBlown', '🤯 Mind blown'],
+  ['like', '❤️', 'Like'], ['fire', '🔥', 'Fire'], ['applause', '👏', 'Applause'], ['mindBlown', '🤯', 'Mind blown'],
 ] as const;
 type Kind = typeof choices[number][0];
 interface Reactions { counts: Record<Kind, number>; mine: Kind | null }
@@ -24,12 +24,19 @@ interface Reactions { counts: Record<Kind, number>; mine: Kind | null }
     .composer { display: grid; gap: .75rem }
     .composer:empty { display: none }
     h2, p { margin: 0 }
-    h2 { font-size: 1.15rem }
+    h2 { font-size: 1.35rem; font-weight: 800 }
+    .choices[role] { padding-bottom: 1.25rem; border-bottom: 1px solid var(--border) }
+    .choices[role] button { border-radius: .65rem }
+    .choices[role] span:first-child { font-size: 1.3rem }
+    #audience { font-size: .875rem }
     textarea { min-height: 5rem; width: 100% }
     button { justify-self: start }
     @media (max-width: 39rem) {
       .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
       .choices button { justify-self: stretch; padding-inline: .35rem; font-size: .875rem }
+      .choices[role] { grid-template-columns: repeat(4, minmax(0,1fr)) }
+      .choices[role] button { flex-wrap: wrap; gap: .3rem }
+      .name { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
       .composer > button { justify-self: stretch }
     }
   `,

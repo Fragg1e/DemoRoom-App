@@ -63,6 +63,68 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         return (await api.get(path).set(auth, token(owner)).expect(200)).body;
     }
 
+    it("pages only authorized demos and scopes polling to the requested membership", async () => {
+        const {demo} = await demoWithMix();
+        await DemoModel.insertMany(Array.from({length: 100}, (_, i) =>
+            ({title: "Extra " + i, description: "Test", userId: owner, bandId})));
+        const url = "/api/demos?pageSize=100&workspace=" + bandId;
+        const first = (await api.get(url).set(auth,token(member)).expect(200)).body;
+        expect(first.items).toHaveLength(100);
+        const last = (await api.get(url + "&before=" + first.before).set(auth, token(member)).expect(200)).body;
+        expect(last.before).toBeNull();
+        expect(last.items.map((row: any) => row._id)).toEqual([demo.id]);
+        expect((await api.get(url).set(auth,token(stranger)).expect(200)).body.items).toEqual([]);
+        const poll = (ids: string[]) => api.post("/api/demos/sync-status").set(auth, token(member)).send({ids});
+        await poll(["bad"]).expect(400);
+        await poll(Array(101).fill(demo.id)).expect(400);
+        expect((await poll([demo.id]).expect(200)).body).toEqual([{_id:demo.id,title:demo.title,currentVersionNumber:1}]);
+        await BandModel.updateOne({_id:bandId},{$pull:{memberIds:member}});
+        expect((await poll([demo.id]).expect(200)).body).toEqual([]);
+    });
+
+    it("returns current and pinned recordings without loading unrelated history", async () => {
+        const {demo,track,mix} = await demoWithMix();
+        const release = await draft();
+        await save(release._id).send({revision:release.revision,tracks:[track]}).expect(200);
+        const newer = await DemoVersionModel.insertMany([2,3].map(versionNumber =>
+            ({demoId:demo.id, versionNumber, audioPath:"unused.mp3", changeNote:"new"})));
+        await demo.updateOne({currentVersionId:newer[1]!.id});
+        const summary = await api.get(path+"?mixes=selected").set(auth,token(member)).expect(200);
+        expect(summary.body.demos[0].versions.map((v: any) => v._id)).toEqual([newer[1]!.id,mix.id]);
+        expect((await catalogue()).demos[0].versions).toHaveLength(3);
+        await api.get(path+"?mixes=selected").set(auth,token(stranger)).expect(404);
+    });
+
+    it("rotates desktop credentials, scopes downloads, follows only opted-in mixes, and rechecks membership", async () => {
+        const { demo, mix, track } = await demoWithMix();
+        await mix.updateOne({ audioPath: "recordings/sample.mp3" });
+        const release = await draft();
+        await save(release._id).send({ revision: release.revision, title: "Test", type: "EP", tracks: [track] }).expect(200);
+        const url = "/api/sync/release/" + release._id;
+        const connect = async (target: string, latest: boolean) => {
+            const result = await api.post(target).set(auth, token(member)).send({ latest }).expect(200);
+            return "Sync " + result.body.token;
+        };
+        const read = (key: string, suffix = "manifest") => api.get("/api/sync/" + suffix).set(auth, key);
+        await api.post(url).set(auth, token(stranger)).send({ latest: true }).expect(404);
+        const pinned = await connect(url, false);
+        await read(pinned, "audio/" + mix.id).set("Range", "bytes=0-9").expect(206);
+        await api.get(path).set(auth, pinned).expect(401);
+        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "new", audioPath: "recordings/sample.mp3" });
+        await demo.updateOne({ currentVersionId: next.id });
+        expect((await read(pinned).expect(200)).body.tracks[0].id).toBe(mix.id);
+        await read(pinned, "audio/" + next.id).expect(404);
+        const latest = await connect(url, true);
+        await read(pinned).expect(401);
+        expect((await read(latest).expect(200)).body.tracks[0].id).toBe(next.id);
+        const single = await connect("/api/sync/demo/" + demo.id, true);
+        expect((await read(single).expect(200)).body.title).toBe(demo.title);
+        await api.delete(url).set(auth, token(member)).expect(204);
+        await read(latest).expect(401);
+        await BandModel.updateOne({ _id: bandId }, { $pull: { memberIds: member } });
+        await read(single, "audio/" + next.id).expect(404);
+    });
+
     it("reopens the saved order and independent track titles with pinned mixes after reconnecting", async () => {
         const { demo, mix, track } = await demoWithMix();
         let release = await draft();
@@ -77,6 +139,7 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         await mongoose.connect(uri!, { dbName });
         const list = await catalogue();
         expect(list.releases[0].tracks).toEqual([working, edited]);
+        expect(Date.parse(list.releases[0].updatedAt)).toBeGreaterThan(0);
         expect(list.demos).toContainEqual({ _id: demo.id, title: "Source title", currentVersionId: next.id,
             versions: [{ _id: next.id, versionNumber: 2, durationSeconds: 127.5 }, { _id: mix.id, versionNumber: 1 }] });
         expect(await DemoModel.findById(demo.id)).toMatchObject({ title: "Source title", description: "Original" });
@@ -183,6 +246,9 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         await mongoose.disconnect();
         await mongoose.connect(uri!, { dbName });
         const cover = path + "/" + release._id + "/cover";
+        const exportCover = cover + "?revision=" + release.revision;
+        await api.get(exportCover).set(auth, token(member)).expect(200);
+        await api.get(exportCover).set(auth, token(stranger)).expect(404);
         const fetched = await api.get(cover).set(auth, token(member)).expect(200).expect("Content-Type", /image\/jpeg/);
         const metadata = await sharp(fetched.body).metadata();
         expect(metadata.width).toBe(metadata.height);
@@ -191,6 +257,7 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         expect(dominant.b).toBeGreaterThan(dominant.r);
         release = (await save(release._id).send({ revision: release.revision, crop: { x: 0, y: 0, zoom: 1 } }).expect(200)).body;
         const repositioned = await api.get(cover).set(auth, token(member)).expect(200);
+        await api.get(exportCover).set(auth, token(member)).expect(409);
         const { dominant: left } = await sharp(repositioned.body).stats();
         expect(left.r).toBeGreaterThan(left.b);
         release = (await artwork(release, green).expect(200)).body;

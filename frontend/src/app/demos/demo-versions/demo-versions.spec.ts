@@ -237,6 +237,39 @@ describe('DemoVersions', () => {
     expect(audio()).toBe(player);
   });
 
+  it('makes a tagged demo available for download until the dialog closes', async () => {
+    const dialog = root.querySelector('dialog')!;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    root.querySelector<HTMLButtonElement>('[aria-label="Export to Music for version 2"]')!.click();
+    fixture.detectChanges();
+    dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await Promise.resolve();
+    http.expectOne(versionsUrl + '/2/download').flush(recording);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(dialog.querySelector('a')?.download).toBe('Recording - v2.mp3');
+    });
+    dialog.querySelector('button')!.click();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mix2');
+  });
+
+  it('offers guided export for a specific mix and cancels pending downloads on close', async () => {
+    const dialog = root.querySelector('dialog')!;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    root.querySelector<HTMLButtonElement>('[aria-label="Export to Music for version 1"]')!.click();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('Apple Music');
+    expect(dialog.textContent).toContain('Spotify');
+    dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await Promise.resolve();
+    const pending = http.expectOne(versionsUrl + '/1/download');
+    dialog.querySelector('button')!.click();
+    expect(pending.cancelled).toBe(true);
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
   it('requests a fresh original each time and handles lost membership', async () => {
     const button = root.querySelector<HTMLButtonElement>('button[aria-label="Download MP3 for version 2"]')!;
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});

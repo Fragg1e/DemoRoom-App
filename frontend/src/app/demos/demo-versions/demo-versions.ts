@@ -1,20 +1,23 @@
 import { ActionMenu } from '../../shared/action-menu';
+import { ExportMusic } from '../../shared/export-music';
 import { Playback } from '../../player';
 import { Feedback } from '../../shared/feedback';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { VersionService } from '../../services/version';
+import { MusicSync } from '../../services/music-sync';
 import { CommentList } from '../comment-list/comment-list';
 import type { Version } from '../../models/version';
 
 @Component({
   selector: 'app-demo-versions',
-  imports: [ActionMenu, CommentList, Feedback],
+  imports: [ActionMenu, CommentList, Feedback, ExportMusic],
   styleUrl: './demo-versions.css',
   templateUrl: './demo-versions.html',
 })
 export class DemoVersions {
+  protected readonly sync = inject(MusicSync);
   private readonly versionService = inject(VersionService);
   private readonly auth = inject(AuthService);
   protected readonly isSignedIn = this.auth.isAuthenticated;
@@ -23,6 +26,13 @@ export class DemoVersions {
   protected readonly mixA = signal(0);
   protected readonly mixB = signal(0);
   protected readonly newestFirst = computed(() => [...this.versions()].reverse());
+
+  protected exportMix(dialog: ExportMusic, version: number) {
+    dialog.open({
+      type: 'Demo', title: this.title(), artist: '',
+      tracks: [{ title: this.title(), demoId: this.demoId(), version }],
+    });
+  }
   loading = signal(true);
   errorMessage = signal<string | null>(null);
 
@@ -158,6 +168,7 @@ export class DemoVersions {
   }
 
   private published(version: Version) {
+    void this.sync.refresh();
     this.versions.update(versions => [...versions, version]);
     if (!this.mixA()) this.mixA.set(version.versionNumber);
     else if (!this.mixB()) this.mixB.set(version.versionNumber);

@@ -79,6 +79,16 @@ const library = '/api/demos/' + demo._id;
 try {
   const { path } = await (await check(library + '/share', 200, owner, 'PUT')).json();
   const link = '/api/shared/' + path.slice(3);
+  const preview = (await (await check(library + '/share/listen', 200, owner, 'PUT')).json()).path;
+  assert.match(preview, /^\/listen\/[A-Za-z0-9_-]{43}$/);
+  const listen = '/api/shared' + preview;
+  await check(link, 401);
+  await check(listen, 200);
+  await check(listen + '/audio/1', 206, null, 'GET', undefined, { Range: 'bytes=0-63' });
+  await check(library + '/versions/1/download', 401);
+  await check(listen + '/reaction', 401);
+  await check(library + '/share/listen', 204, owner, 'DELETE');
+  await check(listen + '/audio/1', 404);
   await check(link + '/request', 202, denied, 'POST', {});
   await check(library + '/share/listeners/' + users.Visitor.user.id, 204, owner, 'PUT');
   assert.equal((await (await check(link, 200, denied)).json()).versionNumber, 1);

@@ -2,11 +2,12 @@
   <p role="alert">Listener comments unavailable.</p>
 } @else {
   @if (!history()) {
+    <h2>React to the song</h2>
     <div class="choices" role="group" aria-label="React to this song">
       @for (choice of choices; track choice[0]) {
         <button type="button" [attr.aria-pressed]="reactions()?.mine === choice[0]"
           [disabled]="reacting() || !reactions()" (click)="react(choice[0])">
-          {{ choice[1] }} <strong>{{ reactions()?.counts?.[choice[0]] ?? '–' }}</strong>
+          <span>{{ choice[1] }}</span><span class="name">{{ choice[2] }}</span> <strong>{{ reactions()?.counts?.[choice[0]] ?? '–' }}</strong>
         </button>
       }
     </div>

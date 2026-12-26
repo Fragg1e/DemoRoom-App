@@ -56,6 +56,7 @@ const demoSchema = new Schema<IDemo>({
         required: true
     },
     shareToken: { type: String, select: false, unique: true, sparse: true },
+    listenToken: { type: String, select: false, unique: true, sparse: true },
     pendingIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     listenerIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     reviewVersionId: { type: Schema.Types.ObjectId, select: false },
@@ -71,6 +72,7 @@ const demoSchema = new Schema<IDemo>({
         transform(_doc, result) {
             delete result.reviewVersionId;
             delete result.shareToken;
+            delete result.listenToken;
             delete result.pendingIds;
             delete result.listenerIds;
         }
@@ -78,6 +80,7 @@ const demoSchema = new Schema<IDemo>({
 });
 
 export interface IDemo {
+    updatedAt?: Date;
     title: string;
     description: string;
     bandId: Types.ObjectId;
@@ -85,10 +88,12 @@ export interface IDemo {
     key?: string | null;
     userId: Types.ObjectId;
     shareToken?: string;
+    listenToken?: string;
     pendingIds?: Types.ObjectId[];
     listenerIds?: Types.ObjectId[];
     reviewVersionId?: Types.ObjectId;
     currentVersionId: Types.ObjectId | null;
 }
 
+demoSchema.index({ bandId: 1, updatedAt: -1, _id: -1 });
 export const DemoModel = model<IDemo>("Demo", demoSchema);

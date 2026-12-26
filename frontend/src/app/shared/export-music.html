@@ -1,0 +1,48 @@
+<dialog #dialog class="card" aria-labelledby="export-heading" (cancel)="close()">
+  <header>
+    <h2 id="export-heading">Export to Music</h2>
+    <button class="secondary" type="button" (click)="close()">{{ progress() ? 'Cancel' : 'Close' }}</button>
+  </header>
+  @if (item(); as music) {
+    <h3>{{ music.title }} · {{ music.type === 'Demo' ? 'Mix ' + music.tracks[0].version : music.type }}</h3>
+    @if (!music.tracks.length) {
+      <p role="alert">Give the release a title, choose an available mix for every track and save before exporting.</p>
+    } @else {
+      @let zip = needsZip(music);
+      <form (submit)="$event.preventDefault(); prepare(music, artist.value, art.files?.[0])">
+        <p>{{ zip ? 'A ZIP with numbered MP3s in the saved track order.' : 'One tagged MP3.' }}
+          {{ music.coverUrl ? 'Includes the saved cover.' : '' }} This copy won’t update when mixes change.</p>
+        <label>Artist (optional)
+          <input #artist maxlength="160" [value]="music.artist" [disabled]="!!progress() || !!ready()">
+        </label>
+        <label [hidden]="music.type !== 'Demo'">Cover art (optional, JPEG or PNG up to 8 MB)
+          <input #art type="file" accept="image/jpeg,image/png" [disabled]="!!progress() || !!ready()">
+        </label>
+        @if (ready(); as file) {
+          <p role="status">Your {{ zip ? 'ZIP' : 'MP3' }} is ready.</p>
+          <a class="button-link" [href]="file.url" [download]="file.name">Download {{ file.name }}</a>
+        } @else {
+          <button type="submit" [disabled]="!!progress()">Prepare {{ zip ? 'ZIP' : 'MP3' }}</button>
+        }
+        @if (progress()) { <p role="status">{{ progress() }}</p> }
+        @if (error()) { <p role="alert">{{ error() }}</p> }
+        <p class="muted">Saved files can’t be recalled. {{ zip ? 'Extract the ZIP before importing.' : '' }}</p>
+        <details>
+          <summary>Import into Apple Music</summary>
+          <ol>
+            <li>On Mac or Windows, open Apple Music and drag the MP3 files into your library.</li>
+            <li>To listen on your phone with an Apple Music subscription, sign in with the same Apple Account and enable Sync Library on both devices.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Listen in Spotify</summary>
+          <ol>
+            <li>In Spotify settings, turn on Local audio files on mobile or Show Local Files on desktop.</li>
+            <li>On iPhone, use Files to move the MP3s to On My iPhone → Spotify. On Android, save them to Music and allow audio access. On desktop, add the folder as a source.</li>
+            <li>Open Your Library → Local Files and add the tracks to a playlist. Keep a copy on each device.</li>
+          </ol>
+        </details>
+      </form>
+    }
+  }
+</dialog>

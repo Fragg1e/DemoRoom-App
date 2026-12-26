@@ -34,6 +34,8 @@ Pilot check — Have one friend post a comment and like v1. Verify another appro
 Keep Angular, Express, MongoDB and MP3 uploads. Preserve existing version numbers and old comments.
 Use sample recordings until access checks and playback pass together.
 
+**Optional personal listen-only links.** The creator of a personal demo can explicitly issue a separate revocable `/listen/…` link. It permits signed-out playback of the current listening copy and reveals only title, version number and version date. This exception never applies to band demos, approval links, listening sets, comments, reactions or original downloads. Existing links keep their approval requirements.
+
 ### Private room contract
 
 Demos start private. Only the creator can enable or revoke sharing. Every listener must sign in. Only the creator, current band members and approved listener accounts can play the shared demo.

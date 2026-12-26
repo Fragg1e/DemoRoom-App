@@ -1,4 +1,5 @@
 import { ActionMenu } from './shared/action-menu';
+import { ExportMusic } from './shared/export-music';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { afterNextRender, Component, Injector, DestroyRef, inject, signal } from '@angular/core';
@@ -10,6 +11,9 @@ import { catchError, EMPTY, Subscription, switchMap } from 'rxjs';
 interface Track { title: string; demoId?: string; versionId?: string }
 interface Crop { x: number; y: number; zoom: number }
 interface DemoChoice {
+  partial?: boolean;
+  loading?: boolean;
+  failed?: boolean;
   _id: string;
   title: string;
   currentVersionId: string | null;
@@ -33,7 +37,7 @@ const centered: Crop = { x: .5, y: .5, zoom: 1 };
 import { DOCUMENT } from '@angular/common';
 
 @Component({
-  imports: [ActionMenu, RouterLink, FormsModule, NgTemplateOutlet],
+  imports: [ActionMenu, RouterLink, FormsModule, NgTemplateOutlet, ExportMusic],
   templateUrl: './releases.html',
   styleUrl: './releases.css',
 })
@@ -74,7 +78,7 @@ export class Releases {
         this.close();
         this.catalogue.set(null);
         this.bandId = params.get('id')!;
-        return this.http.get<Catalogue>(this.url).pipe(catchError(() => {
+        return this.http.get<Catalogue>(this.url + '?mixes=selected').pipe(catchError(() => {
           this.error.set('Could not open releases. Check your membership and try again.');
           return EMPTY;
         }));
@@ -132,6 +136,36 @@ export class Releases {
 
   demo(id?: string) {
     return this.catalogue()?.demos.find(demo => demo._id === id);
+  }
+
+  loadMixes(source: DemoChoice) {
+    if (!source.partial || source.loading) return;
+    const change = (patch: Partial<DemoChoice>) => {
+      Object.assign(source, patch);
+      this.catalogue.update(data => data?.demos.includes(source) ? { ...data } : data);
+    };
+    change({ loading: true, failed: false });
+    this.http.get<DemoChoice['versions']>('/api/demos/' + source._id + '/versions')
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: versions => change({ loading: false, partial: false, versions: versions.reverse() }),
+        error: () => change({ loading: false, failed: true }),
+      });
+  }
+
+  exportSaved(dialog: ExportMusic, id: string) {
+    const saved = this.catalogue()?.releases.find(row => row._id === id);
+    if (!saved) return;
+    const tracks = saved.tracks.flatMap(track => {
+      const demo = this.demo(track.demoId);
+      const mix = demo?.versions.find(version => version._id === track.versionId);
+      return demo && mix ? [{ title: track.title, demoId: demo._id, version: mix.versionNumber }] : [];
+    });
+    dialog.open({
+      type: saved.type, title: saved.title || 'Untitled', artist: saved.artist,
+      year: Number(saved.releaseDate?.slice(0, 4)) || undefined,
+      coverUrl: saved.crop ? this.url + '/' + id + '/cover?revision=' + saved.revision : undefined,
+      tracks: saved.title && tracks.length === saved.tracks.length ? tracks : [],
+    });
   }
 
   trackDuration(track: Track) {
@@ -260,7 +294,7 @@ export class Releases {
   reloadDraft(row: Release) {
     if (!this.conflict() || this.saving()) return;
     this.saving.set(true);
-    this.writing = this.http.get<Catalogue>(this.url).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.writing = this.http.get<Catalogue>(this.url + '?mixes=selected').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
         this.saving.set(false);
         this.catalogue.set(data);

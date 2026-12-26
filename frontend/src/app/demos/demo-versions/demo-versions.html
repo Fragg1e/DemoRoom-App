@@ -9,6 +9,7 @@
       <p role="alert">{{ errorMessage() }}</p>
       <button type="button" class="secondary" (click)="historyRetry.set(historyRetry() + 1)">Retry</button>
     } @else {
+      <app-export-music #music />
       @if (versions().length > 1) {
         <fieldset class="card comparison">
           <legend>A/B mix comparison</legend>
@@ -70,6 +71,8 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
               {{ download === 'pending' ? 'Downloading…' : 'Download MP3' }}
             </button>
+            <button type="button" class="secondary" [attr.aria-label]="'Export to Music for version ' + version.versionNumber"
+              (click)="exportMix(music, version.versionNumber)">Export to Music</button>
             @if (!latest) {
               <button type="button" class="secondary" [disabled]="uploading() || restoring() !== null"
                 [attr.aria-label]="'Restore version ' + version.versionNumber + ' as a new version'"
@@ -89,6 +92,7 @@
           <app-action-menu [label]="'Version ' + version.versionNumber">
             <button type="button" role="menuitem" tabindex="-1" [disabled]="audioStatus()[version.versionNumber] === 'pending'" (click)="loadAudio(version.versionNumber, true)">Play</button>
             <button type="button" role="menuitem" tabindex="-1" [disabled]="download === 'pending' || download === 'denied'" (click)="downloadOriginal(version.versionNumber)">Download original</button>
+            <button type="button" role="menuitem" tabindex="-1" (click)="exportMix(music, version.versionNumber)">Export to Music</button>
           </app-action-menu>
           <details #band (toggle)="band.open && comments.load()">
             <summary>Band comments</summary>
@@ -127,6 +131,29 @@
           </button>
           @if (uploadError()) {
             <p role="alert">{{ uploadError() }}</p>
+          }
+        </div>
+      </details>
+    }
+    @if (isSignedIn() && versions().length) {
+      <details class="upload-panel">
+        <summary>Sync to Apple Music &amp; Spotify</summary>
+        <div class="upload-fields">
+          @if (sync.supported) {
+            <p>Keep this tab open and signed in. DemoRoom replaces one local MP3 with the latest mix after uploads and checks every 30 seconds. Reloading ends sync.</p>
+            @if (sync.active(demoId())) {
+              <button type="button" class="secondary" (click)="sync.stop(demoId())">Stop sync</button>
+            } @else {
+              <label>Artist (optional)<input #artist maxlength="160"></label>
+              <button type="button" [disabled]="sync.choosing()" (click)="sync.start(demoId(), title(), artist.value)">Choose MP3 and start sync</button>
+            }
+            @if (sync.status()[demoId()]; as message) { <p role="status">{{ message }}</p> }
+            <p>Choose a dedicated file in a DemoRoom music folder. After the first sync, set up each player once.</p>
+            <p><strong>Spotify desktop</strong> · Enable Local Files and add the folder as a source.</p>
+            <p><strong>Apple Music desktop</strong> · Turn off “Copy files to Media folder” in Files settings before importing the MP3. Leave the file in place.</p>
+            <p>Restart playback to hear updates. Players may cache audio. Cloud and phone copies may need reimporting.</p>
+          } @else {
+            <p>Open DemoRoom in desktop Chrome or Edge over HTTPS or localhost to sync a local file. You can also use Export to Music.</p>
           }
         </div>
       </details>

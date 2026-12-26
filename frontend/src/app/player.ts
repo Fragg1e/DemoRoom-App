@@ -149,7 +149,9 @@ export class Playback {
 
   recheck() {
     const track = this.track();
-    if (!track || (track.shared && this.router.url.split(/[?#]/)[0] === '/s/' + track.api.split('/').pop())) return;
+    if (!track) return;
+    const prefix = track.api.startsWith('/api/shared/listen/') ? '/listen/' : '/s/';
+    if (track.shared && this.router.url.split(/[?#]/)[0] === prefix + track.api.split('/').pop()) return;
     // The active Listen route refreshes its own metadata and version offer.
     this.check?.unsubscribe();
     this.check = this.http.get(track.api).subscribe({
@@ -192,9 +194,13 @@ export class Playback {
       padding-bottom: calc(.8rem + env(safe-area-inset-bottom));
       display: grid; align-items: center; justify-content: center; gap: .75rem;
       grid-template-columns: minmax(0, 15rem) auto minmax(17rem, 34rem) auto;
-      background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 20px #0001 }
+      background: #201f22; color: #fff9ee; color-scheme: dark; box-shadow: 0 -4px 20px #0002 }
     strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-    span { color: var(--muted); white-space: nowrap }
+    span { color: #dedad3; white-space: nowrap; font-family: var(--mono) }
+    button.secondary { color: #fff9ee; border-color: #928e8b }
+    button.secondary:hover:enabled { background: #454348 }
+    small[role=alert] { color: #ffad95 }
+    :focus-visible { outline-color: #ff997e }
     audio { width: 100% }
     small { grid-column: 1 / -1 }
     @media (max-width: 640px) {

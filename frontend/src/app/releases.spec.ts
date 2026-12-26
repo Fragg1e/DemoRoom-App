@@ -17,7 +17,7 @@ describe('Releases editor', () => {
   function editor(release = row) {
     const fixture = TestBed.createComponent(Releases);
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne(url).flush({ personal: false, name: 'Band', demos: [demo], releases: [release] });
+    http.expectOne(url + '?mixes=selected').flush({ personal: false, name: 'Band', demos: [demo], releases: [release] });
     fixture.componentInstance.open(release);
     fixture.detectChanges();
     return { fixture, http };
@@ -33,6 +33,44 @@ describe('Releases editor', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
     vi.unstubAllGlobals();
+  });
+
+  it('loads older mix options once on demand and keeps the selected mix', () => {
+    const {fixture, http} = editor({...row, tracks: [{title:'Track', demoId: demo._id, versionId:'mix-2'}]});
+    const component = fixture.componentInstance;
+    const source = {...demo, partial:true, versions: demo.versions.slice(0,1)};
+    component.catalogue.update(c => c && {...c, demos:[source]});
+    fixture.detectChanges();
+    http.expectNone('/api/demos/demo/versions');
+    component.loadMixes(source);
+    component.loadMixes(source);
+    http.expectOne('/api/demos/demo/versions').flush([...demo.versions].reverse());
+    expect(source.versions).toEqual(demo.versions);
+    expect(component.draft()?.tracks[0].versionId).toBe('mix-2');
+  });
+
+  it('requests the saved mix and matching cover revision, then stops on permission loss', async () => {
+    const { fixture, http } = editor({
+      ...row, type: 'EP', title: 'Night', crop: { x: .5, y: .5, zoom: 1 },
+      tracks: [{ title: 'One', demoId: demo._id, versionId: 'mix-1' }],
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    http.expectOne(url + '/release/cover/source').flush(null, { status: 404, statusText: 'Missing' });
+    fixture.componentInstance.draft()!.tracks[0].versionId = 'mix-2';
+    const dialog = root.querySelector('dialog')!;
+    dialog.showModal = vi.fn();
+    root.querySelector<HTMLButtonElement>('.actions button')!.click();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('Prepare ZIP');
+    dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    http.expectOne(url + '/release/cover?revision=3').flush(new ArrayBuffer(8));
+    const request = await vi.waitFor(() => http.expectOne('/api/demos/demo/versions/1/download'));
+    request.flush(null, { status: 403, statusText: 'Forbidden' });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(dialog.textContent).toContain('Export failed');
+    });
+    expect(dialog.querySelector('a[download]')).toBeNull();
   });
 
   it('moves a working title with the keyboard-accessible controls and saves the selected mix', async () => {
@@ -67,7 +105,7 @@ describe('Releases editor', () => {
     expect(component.draft()?.tracks[0].title).toBe('Unsaved title');
     const reload = [...form.querySelectorAll('button')].find(button => button.textContent.includes('Discard edits and load latest'))!;
     reload.click();
-    http.expectOne(url).flush({
+    http.expectOne(url + '?mixes=selected').flush({
       personal: false, name: 'Band', demos: [demo],
       releases: [{ ...row, revision: 4, tracks: [{ title: 'Saved by another editor' }] }],
     });
@@ -117,7 +155,7 @@ describe('Streaming preview', () => {
     });
     const fixture = TestBed.createComponent(Releases);
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne(url).flush({ personal: false, name: 'Band', demos: [demo], releases: [] });
+    http.expectOne(url + '?mixes=selected').flush({ personal: false, name: 'Band', demos: [demo], releases: [] });
     fixture.componentInstance.open(release);
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;

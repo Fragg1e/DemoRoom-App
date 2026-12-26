@@ -1,0 +1,10 @@
+<resources>
+    <color name="background">#111215</color>
+    <color name="surface">#1b1c21</color>
+    <color name="text">#faf6ef</color>
+    <color name="muted">#b6b5ba</color>
+    <color name="border">#34353b</color>
+    <color name="accent">#ff926e</color>
+    <color name="error">#ffaaa7</color>
+    <bool name="light_bars">false</bool>
+</resources>

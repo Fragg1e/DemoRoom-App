@@ -18,12 +18,12 @@ header {
 a { text-decoration: none }
 .home-link {
   color: inherit;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 850;
   letter-spacing: -.06em;
 }
-.wordmark-accent { color: var(--link) }
-nav { gap: clamp(.5rem, 3vw, 2rem) }
+.logout, .menu { width: 2.75rem; padding: 0; border: 0 }
+nav { gap: clamp(.5rem, 2vw, 1.65rem) }
 nav a {
   color: var(--muted);
   font-size: .95rem;
@@ -79,5 +79,6 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
   .avatar { display: none }
 }
 @media (max-width: 21rem) {
-  .home-link img { display: none }
+  .home-link { font-size: 1.1rem }
+  .home-link img { width: 1.5rem }
 }

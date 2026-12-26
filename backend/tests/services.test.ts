@@ -55,9 +55,9 @@ describe("Demo services", () => {
         vi.spyOn(DemoModel, "find").mockResolvedValue([demo]);
 
         expect(await demoService.getAllDemos(bandIds)).toEqual([
-            { ...demo.toJSON(), shared: false, currentVersionNumber: null }
+            { ...demo.toJSON(), approvalLink: false, listenOnlyLink: false, shared: false, currentVersionNumber: null }
         ]);
-        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } }, "+shareToken");
+        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } }, "+shareToken +listenToken");
     });
 
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(
