@@ -1,6 +1,6 @@
 import { ReactionModel } from "../models/reactionModel.js";
 import mongoose from "mongoose";
-import { DemoModel, type IDemo } from "../models/demoModel.js";
+import { availableDemo, DemoModel, type IDemo } from "../models/demoModel.js";
 import { ForbiddenError, NotFoundError } from "../utils/apperrors.js";
 import { lockBandMembership } from "./bandManagement.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
@@ -13,7 +13,7 @@ export class DemoService {
     async getAllDemos(bandIds: string[], options: { syncIds?: string[]; page?: boolean; before?: string } = {}) {
         const { syncIds, page, before } = options;
         const query = DemoModel.find({
-            bandId: { $in: bandIds }, ...(syncIds && { _id: { $in: syncIds } }),
+            ...availableDemo, bandId: { $in: bandIds }, ...(syncIds && { _id: { $in: syncIds } }),
         }, syncIds ? "title currentVersionId" : "+shareToken +listenToken");
         if (before) {
             const [time, id] = before.split("_");
@@ -43,7 +43,7 @@ export class DemoService {
     }
 
     async getDemoById(id: string) {
-        return await DemoModel.findById(id);
+        return await DemoModel.findOne({ _id: id, ...availableDemo });
     }
 
     async editDemo(id: string, userId: string, changes: Partial<Pick<IDemo, "title" | "description" | "tempo" | "key">>) {

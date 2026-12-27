@@ -2,7 +2,7 @@ header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.toolbar-inner, .home-link, nav, .toolbar-actions, .theme-toggle {
+.toolbar-inner, .home-link, #main-nav, .toolbar-actions, .theme-toggle {
   display: flex;
   align-items: center;
   gap: .65rem;
@@ -23,7 +23,7 @@ a { text-decoration: none }
   letter-spacing: -.06em;
 }
 .logout, .menu { width: 2.75rem; padding: 0; border: 0 }
-nav { gap: clamp(.5rem, 2vw, 1.65rem) }
+#main-nav { gap: clamp(.5rem, 2vw, 1.65rem) }
 nav a {
   color: var(--muted);
   font-size: .95rem;
@@ -49,7 +49,7 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
 .theme-toggle:hover { background: var(--background) }
 .current, .menu { display: none }
 @media (max-width: 61rem) {
-  nav { order: 1; width: 100%; justify-content: space-between; flex-wrap: wrap }
+  #main-nav { order: 1; width: 100%; justify-content: space-between; flex-wrap: wrap }
   .toolbar-actions { gap: .25rem }
   .toolbar-inner:has(nav) { padding-bottom: 0 }
   nav a { font-size: .875rem }
@@ -60,15 +60,15 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
   .home-link { gap: .4rem; font-size: 1.3rem }
   .toolbar-actions { margin-left: auto; gap: 0 }
   .menu { display: inline-flex; order: 1; width: 2.75rem; padding: 0 }
-  nav:not(.expanded) { display: none }
-  nav {
+  #main-nav:not(.expanded) { display: none }
+  #main-nav {
     order: 2;
     display: grid;
     border-top: 1px solid var(--border);
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0 .5rem;
   }
-  nav a {
+  #main-nav a {
     display: grid;
     place-items: center;
     min-height: 2.75rem;
@@ -81,4 +81,31 @@ nav a.active { box-shadow: inset 0 -3px var(--action) }
 @media (max-width: 21rem) {
   .home-link { font-size: 1.1rem }
   .home-link img { width: 1.5rem }
+}
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  inset-inline-start: var(--gutter);
+  inset-block-start: .5rem;
+  padding: .65rem 1rem;
+  background: var(--surface);
+}
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.support-link {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 0 var(--gutter) 1.5rem;
+}
+.support-link nav {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  border: 0;
+}
+.support-link a {
+  text-decoration: underline;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }

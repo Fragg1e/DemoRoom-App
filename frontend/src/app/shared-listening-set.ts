@@ -32,6 +32,12 @@ interface SharedSet { title: string; tracks: SetTrack[] }
                   {{ loadingTrack() === track.id ? 'Loading…' : 'Play' }}
                 </button>
               </div>
+              @if (track.audioAlternative; as alternative) {
+                <details>
+                  <summary>Audio text alternative for {{ track.title }}</summary>
+                  <p class="audio-alternative">{{ alternative }}</p>
+                </details>
+              }
             </li>
           }
         </ol>

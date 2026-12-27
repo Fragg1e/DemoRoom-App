@@ -19,7 +19,10 @@ export const audioUpload = multer({
     storage,
     limits: {
         fileSize: 50 * 1024 * 1024,
-        files: 1
+        files: 1,
+        fields: 8,
+        fieldSize: 16 * 1024,
+        parts: 10
     },
     
     //just allows mp3s to be uploaded for now

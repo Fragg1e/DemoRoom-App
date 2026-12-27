@@ -2,7 +2,7 @@
   <section>
     <h1>Log in</h1>
 
-    <form #loginForm="ngForm" (ngSubmit)="submit()">
+    <form #loginForm="ngForm" (ngSubmit)="errorMessage.set(''); loginForm.valid && submit()">
       <mat-form-field appearance="outline">
         <mat-label>Email</mat-label>
         <input
@@ -12,9 +12,11 @@
           type="email"
           autocomplete="username"
           [(ngModel)]="email"
+          #emailField="ngModel"
           required
           email
         />
+        <mat-error>{{ emailField.hasError('required') ? 'Enter your email address.' : 'Enter a valid email address.' }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -28,14 +30,30 @@
           [(ngModel)]="password"
           required
         />
+        <mat-error>Enter your password.</mat-error>
       </mat-form-field>
 
-      <button type="submit" [disabled]="loginForm.invalid || submitting">Log in</button>
+      <label class="remember-me">
+        <input type="checkbox" name="rememberMe" [(ngModel)]="rememberMe">
+        Remember me on this device
+      </label>
+      <button type="submit" [disabled]="!!pending()">{{ pending() === 'login' ? 'Logging in…' : 'Log in' }}</button>
 
-      @if (errorMessage) {
-        <p role="alert">{{ errorMessage }}</p>
+      @if (errorMessage(); as message) {
+        <p role="alert">{{ message }}</p>
+      } @else if (loginForm.submitted && loginForm.invalid) {
+        <p role="alert">Check the email and password fields to continue.</p>
       }
+      @if (verificationNeeded()) {
+        <button type="button" class="secondary" [disabled]="!!pending() || loginForm.invalid"
+          (click)="resendVerification()">{{ pending() === 'resend' ? 'Sending…' : 'Resend verification email' }}</button>
+      }
+      @if (verificationNotice(); as notice) { <p role="status">{{ notice }}</p> }
     </form>
     <p><a routerLink="/register" [state]="shareState">Create an account</a></p>
+    <p><a routerLink="/recover" [state]="shareState">Forgot your password?</a></p>
+    @if (desktopLink; as link) {
+      <p><a [href]="link">Open in Windows app</a></p>
+    }
   </section>
 </main>

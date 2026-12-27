@@ -4,7 +4,7 @@ import { ZxcvbnFactory } from "@zxcvbn-ts/core";
 import { adjacencyGraphs, dictionary as common } from "@zxcvbn-ts/language-common";
 import { dictionary as english } from "@zxcvbn-ts/language-en";
 
-const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
+export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const passwordStrength = new ZxcvbnFactory({
     graphs: adjacencyGraphs,
     dictionary: { ...common, ...english },
@@ -33,7 +33,8 @@ export const registrationSchema = z.object({
 export const loginSchema = z.object({
     body: z.object({
         email: emailSchema,
-        password: z.string().min(1).max(256)
+        password: z.string().min(1).max(256),
+        rememberMe: z.boolean().optional()
     })
 });
 
@@ -46,6 +47,15 @@ export const profileSchema = z.object({
 });
 
 const userSchema = new Schema<IUser>({
+    emailVerifiedAt: { type: Date, select: false },
+    verificationCodeHash: { type: String, select: false, index: true, sparse: true },
+    verificationExpiresAt: { type: Date, select: false },
+    verificationSentAt: { type: Date, select: false },
+    pendingRegistrationExpiresAt: { type: Date, select: false, expires: 0 },
+    sessionVersion: { type: Number, default: 0, select: false },
+    recoveryCodeHash: { type: String, select: false },
+    suspendedAt: { type: Date, select: false },
+    deletionRequestedAt: { type: Date, select: false },
     profilePhoto: { type: Buffer, select: false },
     hasProfilePhoto: { type: Boolean, select: false },
     bio: { type: String, select: false },
@@ -71,6 +81,15 @@ const userSchema = new Schema<IUser>({
 }, { timestamps: true });
 
 export interface IUser {
+    emailVerifiedAt?: Date;
+    verificationCodeHash?: string;
+    verificationExpiresAt?: Date;
+    verificationSentAt?: Date;
+    pendingRegistrationExpiresAt?: Date;
+    sessionVersion?: number;
+    recoveryCodeHash?: string;
+    suspendedAt?: Date;
+    deletionRequestedAt?: Date;
     profilePhoto?: Buffer;
     hasProfilePhoto?: boolean;
     bio?: string;

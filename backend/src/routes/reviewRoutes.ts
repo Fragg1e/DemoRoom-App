@@ -6,7 +6,7 @@ import { validate } from "../middleware/validate.middleware.js";
 import { BandModel } from "../models/bandModel.js";
 import { lockBandMembership } from "../services/bandManagement.js";
 import { CommentModel } from "../models/commentModel.js";
-import { DemoModel, demoParamsSchema } from "../models/demoModel.js";
+import { availableDemo, DemoModel, demoParamsSchema } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { ConflictError } from "../utils/apperrors.js";
 import { objectIdSchema } from "../validation/demoSchemas.js";
@@ -21,9 +21,9 @@ router.get("/", async (req, res) => {
     const userId = req.user!.sub;
     const bands = await BandModel.find({ memberIds: userId }).distinct("_id");
     const [demos, formerBandShares] = await Promise.all([
-        DemoModel.find({ userId, bandId: { $in: bands }, currentVersionId: { $ne: null } })
+        DemoModel.find({ ...availableDemo, userId, bandId: { $in: bands }, currentVersionId: { $ne: null } })
             .select("title currentVersionId +reviewVersionId +pendingIds").sort({ updatedAt: -1 }).lean(),
-        DemoModel.find({ userId, bandId: { $nin: bands }, shareToken: { $exists: true } })
+        DemoModel.find({ ...availableDemo, userId, bandId: { $nin: bands }, shareToken: { $exists: true } })
             .select("title").sort({ updatedAt: -1 }).lean()
     ]);
     const versions = await DemoVersionModel.find({ demoId: { $in: demos.map(demo => demo._id) } })
@@ -58,7 +58,7 @@ router.put("/:id", validate(demoParamsSchema.extend({
     const userId = req.user!.sub;
     const { active, versionId } = req.body;
     await mongoose.connection.transaction(async session => {
-        const filter = { _id: req.params.id, userId, currentVersionId: versionId };
+        const filter = { ...availableDemo, _id: req.params.id, userId, currentVersionId: versionId };
         const demo = await DemoModel.findOne(filter).select("bandId").session(session);
         if (!demo) throw new ConflictError("This mix is no longer available for review");
         if (!await lockBandMembership(demo.bandId, userId, session)) {

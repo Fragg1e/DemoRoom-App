@@ -1,9 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
-import { Releases } from './releases';
+import { dominantCoverColors, Releases } from './releases';
+import { Playback, Player } from './player';
+import { AuthService } from './services/auth';
 
 const url = '/api/bands/workspace/releases';
 const demo = {
@@ -13,12 +15,29 @@ const demo = {
 type Release = NonNullable<Parameters<Releases['open']>[0]>;
 const row: Release & { revision: number } = { _id: 'release', type: 'Single', revision: 3, title: '', artist: '', releaseDate: '', canEdit: true, tracks: [], crop: null };
 
+describe('Release preview palette', () => {
+  it('keeps predominantly black artwork black even with a small bright accent', () => {
+    const pixels = Uint8ClampedArray.from([
+      ...Array.from({ length: 19 }, () => [6, 6, 6, 255]).flat(), 240, 40, 30, 255,
+    ]);
+    expect(dominantCoverColors(pixels)).toEqual({ primary: 'rgb(6 6 6)', secondary: 'rgb(6 6 6)' });
+  });
+
+  it('keeps two substantial colors distinct and ignores fully transparent pixels', () => {
+    const pixels = Uint8ClampedArray.from([
+      200, 30, 40, 255, 202, 30, 42, 255, 30, 110, 220, 255, 0, 0, 0, 0,
+    ]);
+    expect(dominantCoverColors(pixels)).toEqual({ primary: 'rgb(201 30 41)', secondary: 'rgb(30 110 220)' });
+  });
+});
+
 describe('Releases editor', () => {
-  function editor(release = row) {
+  function editor(release = row, bands: { _id: string; name: string }[] = []) {
     const fixture = TestBed.createComponent(Releases);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(url + '?mixes=selected').flush({ personal: false, name: 'Band', demos: [demo], releases: [release] });
     fixture.componentInstance.open(release);
+    http.expectOne('/api/bands').flush(bands);
     fixture.detectChanges();
     return { fixture, http };
   }
@@ -33,6 +52,55 @@ describe('Releases editor', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
     vi.unstubAllGlobals();
+  });
+
+  it('shows the band dropdown on open and assigns the release to the selected band on save', async () => {
+    const { fixture, http } = editor(row, [
+      { _id: 'workspace', name: 'Band' },
+      { _id: 'destination', name: 'Other band' },
+    ]);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const dropdown = host.querySelector<HTMLSelectElement>('select[name=releaseWorkspace]')!;
+    expect(dropdown.value).toBe('workspace');
+    expect(Array.from(dropdown.options, option => option.textContent?.trim())).toEqual(['Band', 'Other band']);
+
+    dropdown.value = 'destination';
+    dropdown.dispatchEvent(new Event('change'));
+    http.expectOne('/api/bands/destination/releases?mixes=selected').flush({ demos: [] });
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const save = http.expectOne({ method: 'PUT', url: url + '/release' });
+    expect(save.request.body.destinationBandId).toBe('destination');
+    save.flush(row);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/bands', 'destination', 'releases'], { queryParams: { release: row._id } },
+    );
+  });
+
+  it('displays the saved revision of a release cover and keeps a fallback if it is unavailable', () => {
+    const fixture = TestBed.createComponent(Releases);
+    const http = TestBed.inject(HttpTestingController);
+    const create = vi.fn(() => 'blob:saved-cover');
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = create;
+      static override revokeObjectURL = revoke;
+    });
+    http.expectOne(url + '?mixes=selected').flush({
+      name: 'Band', demos: [], releases: [
+        { ...row, type: 'Album', title: 'Featured', automaticCover: true },
+        { ...row, _id: 'missing', crop: { x: .5, y: .5, zoom: 1 } },
+      ],
+    });
+    fixture.detectChanges();
+    http.expectOne(url + '/release/cover?revision=3').flush(new Blob(['image'], { type: 'image/jpeg' }));
+    http.expectOne(url + '/missing/cover?revision=3').flush(null, { status: 404, statusText: 'Missing' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.release-row img')?.getAttribute('src')).toBe('blob:saved-cover');
+    expect(fixture.nativeElement.querySelector('.release-row:nth-child(2) .disc')).toBeTruthy();
+    fixture.destroy();
+    expect(revoke).toHaveBeenCalledWith('blob:saved-cover');
   });
 
   it('loads older mix options once on demand and keeps the selected mix', () => {
@@ -59,7 +127,9 @@ describe('Releases editor', () => {
     fixture.componentInstance.draft()!.tracks[0].versionId = 'mix-2';
     const dialog = root.querySelector('dialog')!;
     dialog.showModal = vi.fn();
-    root.querySelector<HTMLButtonElement>('.actions button')!.click();
+    const exportButton = [...root.querySelectorAll<HTMLButtonElement>('.preview-entry button')]
+      .find(button => button.textContent.trim() === 'Export to Music')!;
+    exportButton.click();
     fixture.detectChanges();
     expect(dialog.textContent).toContain('Prepare ZIP');
     dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -155,8 +225,9 @@ describe('Streaming preview', () => {
     });
     const fixture = TestBed.createComponent(Releases);
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne(url + '?mixes=selected').flush({ personal: false, name: 'Band', demos: [demo], releases: [] });
+    http.expectOne(url + '?mixes=selected').flush({ personal: false, name: 'Band', demos: [demo], releases: [release] });
     fixture.componentInstance.open(release);
+    http.expectOne('/api/bands').flush([]);
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent.trim() === label);
@@ -169,16 +240,16 @@ describe('Streaming preview', () => {
 
   it('switches service and screen size independently', () => {
     const { fixture, button, mockup } = preview();
-    expect(mockup().getAttribute('data-service')).toBe('spotify');
-    expect(mockup().getAttribute('data-size')).toBe('phone');
-    button('Apple Music')!.click();
-    button('Desktop')!.click();
-    fixture.detectChanges();
     expect(mockup().getAttribute('data-service')).toBe('apple');
     expect(mockup().getAttribute('data-size')).toBe('desktop');
     button('Spotify')!.click();
+    button('Phone')!.click();
     fixture.detectChanges();
-    expect(mockup().getAttribute('data-size')).toBe('desktop');
+    expect(mockup().getAttribute('data-service')).toBe('spotify');
+    expect(mockup().getAttribute('data-size')).toBe('phone');
+    button('Apple Music')!.click();
+    fixture.detectChanges();
+    expect(mockup().getAttribute('data-size')).toBe('phone');
   });
 
   it('reflects unsaved edits live and keeps them when returning to the editor', async () => {
@@ -217,9 +288,145 @@ describe('Streaming preview', () => {
     expect(mockup().textContent).toContain('2026-12-22');
     host.querySelector<HTMLButtonElement>('[aria-label="Move track 2 up"]')!.click();
     fixture.detectChanges();
-    expect([...mockup().querySelectorAll('ol li .stream-track-title')].map(track => track.textContent.trim())).toEqual([
+    expect([...mockup().querySelectorAll('tbody .stream-track-title')].map(track => track.textContent.trim())).toEqual([
       'Second', 'First', 'Untitled track',
     ]);
-    expect(mockup().querySelector('.stream-duration')?.textContent?.trim()).toBe('2:07');
+    expect(mockup().querySelector('td.stream-duration')?.textContent?.trim()).toBe('2:07');
+  });
+
+  function playablePreview() {
+    const result = preview({
+      ...row, type: 'Album', tracks: [
+        { title: 'Pinned first', demoId: demo._id, versionId: 'mix-1' },
+        { title: 'Working title' },
+        { title: 'Second', demoId: demo._id, versionId: 'mix-2' },
+      ],
+    });
+    TestBed.inject(AuthService).login('a', 'b').subscribe();
+    result.http.expectOne('/api/users/login').flush({ token: 'jwt', user: { id: 'member' } });
+    result.fixture.detectChanges();
+    return { ...result, playback: TestBed.inject(Playback) };
+  }
+
+  it('plays the selected mixes in album order and skips entries without audio', () => {
+    const { button, http, playback, mockup } = playablePreview();
+    expect(mockup().textContent).toContain('No mix selected');
+    button('Play all')!.click();
+    http.expectOne('/api/demos/demo/versions/1/audio').flush(new Blob(['first']));
+    expect(playback.track()?.mix.title).toBe('Pinned first');
+    http.expectNone('/api/demos/demo/versions/2/audio');
+    playback.ended(playback.track()!.url);
+    http.expectOne('/api/demos/demo/versions/2/audio').flush(new Blob(['second']));
+    expect(playback.track()?.mix.title).toBe('Second');
+    playback.ended(playback.track()!.url);
+    http.verify();
+  });
+
+  it('replaces a pending album load with the selected track and can retry a failed load', () => {
+    const { fixture, button, http, playback, mockup } = playablePreview();
+    button('Play all')!.click();
+    const pending = http.expectOne('/api/demos/demo/versions/1/audio');
+    const play = mockup().querySelector<HTMLButtonElement>('[aria-label="Play Second"]')!;
+    play.click();
+    expect(pending.cancelled).toBe(true);
+    http.expectOne('/api/demos/demo/versions/2/audio').flush(null, { status: 404, statusText: 'Missing' });
+    fixture.detectChanges();
+    expect(mockup().querySelector('[role=alert]')?.textContent).toContain('Could not load “Second”');
+    play.click();
+    http.expectOne('/api/demos/demo/versions/2/audio').flush(new Blob(['second']));
+    expect(playback.track()?.mix.title).toBe('Second');
+    playback.ended(playback.track()!.url);
+    http.verify();
+  });
+
+  it('skips both directions from the player and disables skipping past the album ends', () => {
+    const { button, http, playback } = playablePreview();
+    const player = TestBed.createComponent(Player);
+    button('Play all')!.click();
+    http.expectOne('/api/demos/demo/versions/1/audio').flush(new Blob(['first']));
+    player.detectChanges();
+    const previous = player.nativeElement.querySelector('[aria-label="Previous track"]') as HTMLButtonElement;
+    const next = player.nativeElement.querySelector('[aria-label="Next track"]') as HTMLButtonElement;
+    expect(previous.getAttribute('aria-disabled')).toBe('true');
+    previous.click();
+    http.expectNone('/api/demos/demo/versions/1/audio');
+    next.click();
+    const pending = http.expectOne('/api/demos/demo/versions/2/audio');
+    next.click();
+    http.expectNone('/api/demos/demo/versions/2/audio');
+    pending.flush(new Blob(['second']));
+    player.detectChanges();
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(playback.track()?.mix.title).toBe('Second');
+    previous.click();
+    http.expectOne('/api/demos/demo/versions/1/audio').flush(new Blob(['first again']));
+    expect(playback.track()?.mix.title).toBe('Pinned first');
+    playback.ended(playback.track()!.url);
+    http.expectOne('/api/demos/demo/versions/2/audio').flush(new Blob(['second again']));
+    http.verify();
+  });
+
+  it('keeps the dock playing while switching or closing release previews', () => {
+    const { fixture, button, http, mockup } = playablePreview();
+    const dock = TestBed.createComponent(Player);
+    button('Play all')!.click();
+    http.expectOne('/api/demos/demo/versions/1/audio').flush(new Blob(['first']));
+    dock.detectChanges();
+    fixture.detectChanges();
+    const audio = dock.nativeElement.querySelector('audio') as HTMLAudioElement;
+    expect(dock.nativeElement.querySelector('strong')?.textContent).toBe('Pinned first');
+    expect(mockup().querySelector('app-player')).toBeNull();
+    const volume = dock.nativeElement.querySelector('.settings input[type=range]') as HTMLInputElement;
+    volume.value = '.4';
+    volume.dispatchEvent(new Event('input'));
+    expect(audio.volume).toBe(.4);
+    button('Spotify')!.click();
+    fixture.detectChanges();
+    dock.detectChanges();
+    expect(mockup().querySelector('app-player')).toBeNull();
+    button('Back to editor')!.click();
+    fixture.detectChanges();
+    dock.detectChanges();
+    expect(dock.nativeElement.querySelector('strong')?.textContent).toBe('Pinned first');
+    expect(dock.nativeElement.querySelector('audio')).toBe(audio);
+    expect(volume.valueAsNumber).toBe(.4);
+    http.verify();
+  });
+
+  it('opens the track editor from the player and keeps reordering and removal in the draft', () => {
+    const { fixture, button, http } = playablePreview();
+    vi.spyOn(TestBed.inject(Router), 'isActive').mockReturnValue(true);
+    const player = TestBed.createComponent(Player);
+    button('Play all')!.click();
+    http.expectOne('/api/demos/demo/versions/1/audio').flush(new Blob(['first']));
+    player.detectChanges();
+    const contextAction = (text: string) => {
+      const root = player.nativeElement as HTMLElement;
+      root.querySelector('strong')!.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, button: 2,
+      }));
+      const item = [...root.querySelectorAll<HTMLButtonElement>('[role=menuitem]')]
+        .find(action => action.textContent.trim() === text)!;
+      expect(item.closest('[role=menu]')?.hasAttribute('hidden')).toBe(false);
+      item.click();
+      fixture.detectChanges();
+    };
+    contextAction('Edit track');
+    expect(fixture.componentInstance.previewOpen()).toBe(false);
+    expect(player.nativeElement.querySelectorAll('[role=menuitem]')).toHaveLength(1);
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('[aria-label="Move track 1 down"]')!.click();
+    fixture.detectChanges();
+    const draft = fixture.componentInstance.draft()!;
+    expect(draft.tracks.map(track => track.title)).toEqual(['Working title', 'Pinned first', 'Second']);
+    host.querySelector<HTMLButtonElement>('[aria-label="Remove track 2"]')!.click();
+    expect(draft.tracks.map(track => track.title)).toEqual(['Working title', 'Second']);
+    http.expectNone({ method: 'PUT', url: url + '/release' });
+    fixture.componentInstance.save(draft);
+    const save = http.expectOne({ method: 'PUT', url: url + '/release' });
+    expect(save.request.body.tracks.map((track: { title: string }) => track.title)).toEqual(['Working title', 'Second']);
+    save.flush(draft);
+    vi.restoreAllMocks();
+    http.verify();
   });
 });

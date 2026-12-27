@@ -95,6 +95,7 @@ async function startTunnel(local) {
 
 async function start() {
   await startDatabase();
+    process.env.EMAIL_VERIFICATION_REQUIRED = 'false';
   const { default: app } = await import('../backend/dist/app.js');
   const pilot = express();
   let sealed = false;

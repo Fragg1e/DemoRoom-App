@@ -1,6 +1,8 @@
 import { BandModel } from "../models/bandModel.js";
 import mongoose from "mongoose";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
+import { UserModel } from "../models/userModel.js";
+import { RefreshSession } from "../models/refreshSession.js";
 
 interface DuplicateVersion {
     _id: { demoId: mongoose.Types.ObjectId; versionNumber: number };
@@ -39,7 +41,7 @@ export async function connectDatabase(): Promise<void> {
             throw new Error("MongoDB transactions are unavailable");
         }
         await ensureVersionIndex();
-        await BandModel.init();
+        await Promise.all([BandModel.init(), UserModel.init(), RefreshSession.init()]);
     } catch (error) {
         await mongoose.disconnect();
         throw error;

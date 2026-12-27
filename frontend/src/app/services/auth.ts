@@ -1,8 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Account } from '../models/account';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { tap } from 'rxjs';
+import { catchError, defer, finalize, firstValueFrom, from, map, Observable, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 import { shareState } from '../guards/share-state';
 
 
@@ -12,6 +12,9 @@ export interface MusicianProfile {
     hasPhoto?: boolean;
 }
 
+interface LoginResponse { token: string; user: Account; refreshable?: boolean }
+const browserHeaders = { 'X-DemoRoom-Session': 'browser' };
+const signedOutKey = 'demoroom-signed-out';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
     private http = inject(HttpClient);
@@ -21,9 +24,14 @@ export class AuthService {
     private accessToken = signal<string | null>(null);
     private account = signal<Account | null>(null);
     private expiryTimer?: ReturnType<typeof setTimeout>;
+    private readonly sessionId = signal<number | null>(null);
+    private generation = 0;
+    private refreshable = false;
+    private refreshing?: Observable<string | null>;
 
     readonly currentUser = this.account.asReadonly();
     readonly token = this.accessToken.asReadonly();
+    readonly session = this.sessionId.asReadonly();
 
     readonly isAuthenticated = computed(
         () => this.token() !== null
@@ -34,25 +42,87 @@ export class AuthService {
     }
 
     register(username: string, email: string, password: string) {
-        return this.http.post<Account>(
+        return this.http.post<Account | { verificationRequired: true }>(
             `${this.baseUrl}/register`,
             { username, email, password }
         );
     }
 
-    login(email: string, password: string) {
-        return this.http.post<{ token: string; user: Account }>(
+    resendVerification(email: string, password: string) {
+        return this.http.post<void>(this.baseUrl + '/email-verification/resend', { email, password });
+    }
+
+    verifyEmail(code: string, password: string) {
+        return this.http.post<void>(this.baseUrl + '/email-verification/confirm', { code, password });
+    }
+
+    declineSignup(code: string) {
+        return this.http.post<void>(this.baseUrl + '/email-verification/decline', { code });
+    }
+
+    login(email: string, password: string, rememberMe = false) {
+        return this.withBrowserLock(() => this.http.post<LoginResponse>(
             `${this.baseUrl}/login`,
-            { email, password }
-        ).pipe(
+            { email, password, ...(rememberMe && { rememberMe }) }, { headers: browserHeaders }
+        )).pipe(
             tap(response => {
-                this.accessToken.set(response.token);
-                this.account.set(response.user);
-                clearTimeout(this.expiryTimer);
-                const expiresAt = this.expiryTime(response.token);
-                if (expiresAt !== undefined) this.scheduleExpiry(expiresAt);
+                try { sessionStorage.removeItem(signedOutKey); } catch { /* Storage can be disabled. */ }
+                this.sessionId.set(++this.generation);
+                this.acceptSession(response);
             })
         );
+    }
+
+    restore() {
+        try { if (sessionStorage.getItem(signedOutKey)) return of(null); } catch { /* Storage can be disabled. */ }
+        return this.refresh().pipe(catchError(() => of(null)));
+    }
+
+    renew() {
+        if (!this.refreshable) return of(null);
+        return this.refresh();
+    }
+
+    private withBrowserLock<T>(request: () => Observable<T>): Observable<T> {
+        return defer(() => navigator.locks
+            ? from(navigator.locks.request('demoroom-browser-session', () => firstValueFrom(request())))
+            : request());
+    }
+
+    private refresh() {
+        if (this.refreshing) return this.refreshing;
+        const generation = this.generation;
+        const previous = this.currentUser();
+        const request: Observable<string | null> = this.withBrowserLock(() => this.generation !== generation ? of(null) :
+            this.http.post<LoginResponse>(this.baseUrl + '/session', {}, { headers: browserHeaders })
+                .pipe(timeout(10_000)),
+        ).pipe(
+            map(response => {
+                if (!response || this.generation !== generation || (previous && response.user.id !== previous.id)) return null;
+                if (!previous) this.sessionId.set(++this.generation);
+                this.acceptSession(response);
+                return response.token;
+            }),
+            catchError(error => error instanceof HttpErrorResponse && error.status === 401
+                ? of(null) : throwError(() => error)),
+            finalize(() => { if (this.refreshing === request) this.refreshing = undefined; }),
+            shareReplay({ bufferSize: 1, refCount: false }),
+        );
+        this.refreshing = request;
+        return request;
+    }
+
+    private acceptSession(response: LoginResponse) {
+        this.refreshable = response.refreshable === true;
+        this.accessToken.set(response.token);
+        const current = this.currentUser();
+        if (!current || current.id !== response.user.id || current.email !== response.user.email ||
+            current.username !== response.user.username) this.account.set(response.user);
+        clearTimeout(this.expiryTimer);
+        const expiresAt = this.expiryTime(response.token);
+        if (expiresAt === undefined) return;
+        const lead = this.refreshable ? Math.min(30_000, Math.max(0, (expiresAt - Date.now()) / 3)) : 0;
+        this.scheduleExpiry(expiresAt - lead);
     }
 
     private expiryTime(token: string): number | undefined {
@@ -69,7 +139,16 @@ export class AuthService {
     private scheduleExpiry(expiresAt: number) {
         const remaining = expiresAt - Date.now();
         if (remaining <= 0) {
-            this.expire();
+            if (!this.refreshable) this.expire();
+            else {
+                const session = this.session();
+                this.renew().subscribe({
+                    next: token => { if (!token && session === this.session()) this.expire(); },
+                    error: () => {
+                        if (session === this.session()) this.scheduleExpiry(Date.now() + 30_000);
+                    },
+                });
+            }
             return;
         }
         this.expiryTimer = setTimeout(() => this.scheduleExpiry(expiresAt), Math.min(remaining, 2_147_483_647));
@@ -95,16 +174,63 @@ export class AuthService {
         return this.http.delete<void>(this.photoUrl);
     }
 
+    changePassword(currentPassword: string, password: string) {
+        return this.http.post<void>(this.baseUrl + '/me/password', { currentPassword, password });
+    }
+
+    issueRecoveryCode(currentPassword: string) {
+        return this.http.post<{ code: string }>(this.baseUrl + '/me/recovery-code', { currentPassword });
+    }
+
+    recover(email: string, code: string, password: string) {
+        return this.http.post<void>(this.baseUrl + '/recover', { email, code, password });
+    }
+
+    endSessions() {
+        return this.http.delete<void>(this.baseUrl + '/me/sessions');
+    }
+
+    exportAccount() {
+        return this.http.get(this.baseUrl + '/me/export', { responseType: 'blob' });
+    }
+
+    deletionStatus() {
+        return this.http.get<{ requestedAt: string | null }>(this.baseUrl + '/me/deletion-request');
+    }
+
+    requestDeletion(currentPassword: string) {
+        return this.http.post<{ requestedAt: string | null }>(this.baseUrl + '/me/deletion-request', { currentPassword });
+    }
+
+    cancelDeletion() {
+        return this.http.delete<void>(this.baseUrl + '/me/deletion-request');
+    }
+
     expire() {
-        this.logout();
+        this.clearSession();
         if (this.router && this.router.url !== '/login') {
             void this.router.navigate(['/login'], { state: shareState(this.router.url) });
         }
     }
 
-    logout() {
+    async logout() {
+        const revoke = this.refreshable;
+        this.clearSession();
+        if (revoke) {
+            try { sessionStorage.setItem(signedOutKey, '1'); } catch { /* Storage can be disabled. */ }
+            await firstValueFrom(this.withBrowserLock(() => this.http.delete<void>(this.baseUrl + '/session', {
+                headers: browserHeaders, keepalive: true,
+            }).pipe(timeout(10_000)))).catch(() => undefined);
+        }
+    }
+
+    private clearSession() {
         clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
+        this.generation++;
+        this.refreshable = false;
+        this.refreshing = undefined;
+        this.sessionId.set(null);
         this.accessToken.set(null);
         this.account.set(null);
     }

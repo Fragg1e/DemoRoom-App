@@ -7,9 +7,10 @@ import { AuthService } from "../src/services/auth.js";
 import { BandModel } from "../src/models/bandModel.js";
 import { UserModel } from "../src/models/userModel.js";
 import { DemoModel } from "../src/models/demoModel.js";
+import { UserService } from "../src/services/userService.js";
 
 vi.mock("../src/config/env.js", () => ({
-    env: { jwtSecret: "demoroom-test-secret-for-signed-tokens", jwtExpiresIn: "15m" }
+    env: { jwtSecret: "demoroom-test-secret-for-signed-tokens", jwtExpiresIn: "15m", registrationEnabled: true }
 }));
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -33,6 +34,81 @@ describe.skipIf(!uri)("Band management", () => {
     afterAll(async () => {
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
+    });
+
+    it("invalidates old logins and desktop sync grants when credentials change", async () => {
+        const email = "security-controls@example.test";
+        const currentPassword = "pineapple umbrella castle 6";
+        const password = "lavender cactus atlas runway 3";
+        const user = await new UserService().createUser("Security Controls", email, currentPassword);
+        const signIn = async (secret: string) => "Bearer " + (
+            await api.post("/api/users/login").send({ email, password: secret }).expect(200)
+        ).body.token;
+        const session = await signIn(currentPassword);
+        const band = await BandModel.create({ name: "Sync", ownerId: user.id, memberIds: [user.id] });
+        const song = await DemoModel.create({ title: "Test", description: "Test", bandId: band.id, userId: user.id });
+        const mix = await mongoose.connection.collection("demoversions").insertOne({
+            demoId: song._id, versionNumber: 1, audioPath: "recordings/unread.mp3", changeNote: "Test"
+        });
+        await song.updateOne({ currentVersionId: mix.insertedId });
+        const grant = (await api.post(`/api/sync/demo/${song.id}`).set("Authorization", session)
+            .send({ latest: true }).expect(200)).body.token;
+        const manifest = () => api.get("/api/sync/manifest").set("Authorization", "Sync " + grant);
+        await manifest().expect(200);
+
+        const exported = await api.get("/api/users/me/export").set("Authorization", session).expect(200);
+        const records = exported.body;
+        expect(records.account.email).toBe(email);
+        expect(records.account).not.toHaveProperty("passwordHash");
+        expect(records.demos).toHaveLength(1);
+        await api.post("/api/users/me/password").set("Authorization", session).send({ currentPassword, password }).expect(204);
+        await api.get("/api/users/me").set("Authorization", session).expect(401);
+        await manifest().expect(401);
+        await api.post("/api/users/login").send({ email, password: currentPassword }).expect(401);
+        const current = await signIn(password);
+        await api.delete("/api/users/me/sessions").set("Authorization", current).expect(204);
+        await api.get("/api/users/me").set("Authorization", current).expect(401);
+        await signIn(password);
+    });
+
+    it("replaces saved recovery codes and consumes the active code only once", async () => {
+        const email = "recovery@example.test";
+        const currentPassword = "rehearsal station tomato willow 24";
+        const password = "engine avocado skyline fabric 47";
+        await new UserService().createUser("Recovery Fixture", email, currentPassword);
+        const session = "Bearer " + (
+            await api.post("/api/users/login").send({ email, password: currentPassword }).expect(200)
+        ).body.token;
+        const issue = () => api.post("/api/users/me/recovery-code").set("Authorization", session)
+            .send({ currentPassword }).expect(200);
+        const previous = (await issue()).body.code;
+        const active = (await issue()).body.code;
+        expect(active).not.toBe(previous);
+        expect((await UserModel.findOne({ email }).select("+recoveryCodeHash")).recoveryCodeHash).not.toBe(active);
+        const recover = (code: string) => api.post("/api/users/recover").send({ email, code, password });
+        await recover(previous).expect(400);
+        const raced = await Promise.all([recover(active), recover(active)]);
+        expect(raced.map(response => response.status).sort()).toEqual([204, 400]);
+        await api.get("/api/users/me").set("Authorization", session).expect(401);
+        await api.post("/api/users/login").send({ email, password }).expect(200);
+    });
+
+    it("requires the account password for a deletion request and lets the owner cancel", async () => {
+        const currentPassword = "plum geometry paperback mosaic 583";
+        const user = await new UserService().createUser("Deletion Fixture", "deletion-fixture@example.test", currentPassword);
+        const session = "Bearer " + new AuthService().createToken({ sub: user.id });
+        const path = "/api/users/me/deletion-request";
+
+        await api.post(path).send({ currentPassword }).expect(401);
+        await api.post(path).set("Authorization", session).send({ currentPassword: "different password" }).expect(400);
+        const submit = () => api.post(path).set("Authorization", session).send({ currentPassword }).expect(200);
+        const [first, second] = await Promise.all([submit(), submit()]);
+        expect(first.body.requestedAt).toMatch(/^\d{4}-/);
+        expect(second.body).toEqual(first.body);
+        await api.get(path).set("Authorization", session).expect(200, first.body);
+        await api.delete(path).set("Authorization", session).expect(204);
+        await api.get(path).set("Authorization", session).expect(200, { requestedAt: null });
+        expect(await UserModel.exists({ _id: user.id })).not.toBeNull();
     });
 
     it("lets owners issue, replace and revoke expiring single-use band links", async () => {

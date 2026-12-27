@@ -19,6 +19,7 @@ use tray_icon::{
 use worker::{Command, Event, Row};
 
 mod community;
+mod deep_link;
 mod design;
 mod pages;
 mod panels;
@@ -81,7 +82,7 @@ struct App {
     playing: String,
     pending: String,
     audio_path: String,
-    audio_host: String,
+    audio_public_origin: Option<String>,
     focused: bool,
     dark: bool,
     favourite: String,
@@ -97,6 +98,7 @@ struct App {
     register: bool,
     username: String,
     queue: std::collections::VecDeque<(String, String)>,
+    incoming_link: Option<deep_link::DemoLink>,
     smoke: bool,
 }
 impl App {
@@ -142,7 +144,7 @@ impl App {
             playing: String::new(),
             pending: String::new(),
             audio_path: String::new(),
-            audio_host: String::new(),
+            audio_public_origin: None,
             focused: false,
             dark: false,
             favourite: String::new(),
@@ -158,6 +160,7 @@ impl App {
             register: false,
             username: String::new(),
             queue: Default::default(),
+            incoming_link: None,
             smoke,
         }
     }
@@ -228,6 +231,8 @@ impl App {
             ui,
             if self.register {
                 "Join DemoRoom"
+            } else if self.incoming_link.is_some() {
+                "Sign in to open the demo"
             } else {
                 "Sign in"
             },
@@ -243,16 +248,30 @@ impl App {
                     self.register = !self.register;
                     self.password.clear();
                 }
-                if ui.button("Listen only").clicked() {
-                    self.tab = 7;
-                }
             },
         );
         ui.vertical_centered(|ui| {
             let w = ui.available_width().min(440.);
             ui.allocate_ui_with_layout(vec2(w, 0.), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(w);
-                field(ui, "DemoRoom server", &mut self.host);
+                if let Some(link) = &self.incoming_link {
+                    ui.label(format!("DemoRoom server {}", link.origin));
+                    if ui.button("Cancel opening demo").clicked() {
+                        self.incoming_link = None;
+                        return;
+                    }
+                    if worker::origin(&self.host).ok().as_deref() != Some(&link.origin) {
+                        ui.label("Confirm you recognize this server before entering account details.");
+                        if ui.button("Use this server").clicked() {
+                            self.host = link.origin.clone();
+                            self.email.clear();
+                            self.password.clear();
+                        }
+                        return;
+                    }
+                } else {
+                    field(ui, "DemoRoom server", &mut self.host);
+                }
                 if self.register {
                     field(ui, "Username", &mut self.username);
                 }
@@ -289,6 +308,12 @@ impl App {
                     });
                 }
                 ui.weak("Use HTTPS for a hosted server. Your password is never saved.");
+                if let Ok(origin) = worker::origin(&self.host) {
+                    ui.hyperlink_to("Open web login", format!("{origin}/login"));
+                    if self.register {
+                        ui.hyperlink_to("Privacy notice", format!("{origin}/privacy"));
+                    }
+                }
             });
         });
     }
@@ -613,10 +638,54 @@ impl eframe::App for App {
                 self.quit(ctx);
             }
         }
+        if !self.busy
+            && !self.quitting
+            && let Some(link) = deep_link::take()
+        {
+            self.receive_link(link);
+            show(ctx);
+        }
         self.frame(ctx);
     }
 }
 impl App {
+    fn receive_link(&mut self, link: deep_link::DemoLink) {
+        if !link.listen_only()
+            && !self.user.is_empty()
+            && worker::origin(&self.host).ok().as_deref() != Some(&link.origin)
+        {
+            self.status = format!("Sign out to open the demo on {}.", link.origin);
+        }
+        self.incoming_link = Some(link);
+    }
+
+    fn open_incoming_link(&mut self) {
+        let Some(link) = &self.incoming_link else {
+            return;
+        };
+        if !link.listen_only() {
+            if self.user.is_empty() {
+                self.tab = 0;
+                return;
+            }
+            if worker::origin(&self.host).ok().as_deref() != Some(&link.origin) {
+                return;
+            }
+        }
+        let link = self.incoming_link.take().unwrap();
+        let public_origin = link.listen_only().then_some(link.origin);
+        self.tab = 7;
+        self.sound = None;
+        self.queue.clear();
+        self.audio_path.clear();
+        self.page = Page {
+            target: link.path,
+            public_origin,
+            ..Page::default()
+        };
+        self.status.clear();
+    }
+
     fn frame(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
@@ -645,7 +714,7 @@ impl App {
                         self.page.data.clear();
                         self.page.pictures.clear();
                         self.page.form.insert("loading".into(), path);
-                        self.status = "This link is no longer available.".into();
+                        self.status = "This demo is no longer available.".into();
                     }
                 }
                 Event::Data(path, v) => {
@@ -758,7 +827,7 @@ impl App {
                             self.duration = seconds as f32;
                         }
                         self.audio_path = path;
-                        self.audio_host = self.host.clone();
+                        self.audio_public_origin = self.page.public_origin.clone();
                         if let Some(t) = self.seek.take()
                             && let Some((_, sink)) = &self.sound
                         {
@@ -769,19 +838,20 @@ impl App {
                 Event::Quit => ctx.send_viewport_cmd(View::Close),
             }
         }
+        if !self.busy && !self.quitting {
+            self.open_incoming_link();
+        }
         let focused = ctx.input(|i| i.focused);
         if focused && !self.focused && !self.busy {
             if self.sound.is_some()
                 && let Some(api) = metadata_path(&self.audio_path)
             {
-                let _ = self
-                    .tx
-                    .send(Command::Recheck(self.audio_host.clone(), api.into()));
+                let _ = self.tx.send(Command::Recheck(
+                    self.audio_public_origin.clone(),
+                    api.into(),
+                ));
             }
-            if self.tab == 7
-                && !self.page.target.is_empty()
-                && (!self.user.is_empty() || self.host == self.page.origin)
-            {
+            if self.tab == 7 {
                 self.page.data.clear();
                 self.page.form.remove("loading");
             }
@@ -795,15 +865,26 @@ fn main() -> eframe::Result {
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
         System::Threading::CreateMutexW,
     };
+    let launch = std::env::args()
+        .nth(1)
+        .and_then(|input| deep_link::DemoLink::parse(&input).map(|link| (input, link)));
     let name: Vec<u16> = "Local\\DemoRoomDesktop\0".encode_utf16().collect();
     // Keep the handle alive until exit so two workers never publish into the same folder.
     unsafe {
         if CreateMutexW(std::ptr::null(), 0, name.as_ptr()).is_null()
             || GetLastError() == ERROR_ALREADY_EXISTS
         {
+            if let Some((input, _)) = launch {
+                let _ = deep_link::forward(&input);
+            }
             return Ok(());
         }
     }
+    let registration = if std::env::args().any(|arg| arg == "--smoke") {
+        Ok(())
+    } else {
+        deep_link::register()
+    };
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon())
@@ -814,6 +895,15 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "DemoRoom",
         opts,
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
+        Box::new(move |cc| {
+            let mut app = App::new(&cc.egui_ctx);
+            if let Err(error) = registration {
+                app.status = error.to_string();
+            }
+            if let Some((_, link)) = launch {
+                app.receive_link(link);
+            }
+            Ok(Box::new(app))
+        }),
     )
 }

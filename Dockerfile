@@ -27,6 +27,8 @@ COPY --from=backend-build /build/backend/node_modules ./node_modules
 COPY --from=backend-build /build/backend/dist ./dist
 COPY backend/openapi.json ./
 COPY backend/scripts/backfill-listening-copies.mjs ./scripts/
+COPY backend/scripts/moderate.mjs ./scripts/
+COPY backend/scripts/check-account-mail.mjs ./scripts/
 COPY --from=frontend-build /build/frontend/dist/demoroom-frontend/browser /app/frontend/dist/demoroom-frontend/browser
 USER node
 EXPOSE 3000

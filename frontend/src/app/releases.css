@@ -5,18 +5,8 @@ section, .metadata { display: grid; grid-template-columns: repeat(auto-fit,minma
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
 label, input { min-width: 0 }
 .release-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center }
-.release-row > button.secondary { background: var(--surface); display: grid; grid-template-columns: auto 1fr; text-align: left; column-gap: 1rem }
-.disc {
-  grid-row: span 2;
-  width: 4.5rem;
-  aspect-ratio: 1;
-  background: radial-gradient(circle, var(--action) 44%, transparent 45%), repeating-radial-gradient(#202029 0 2px,#37373d 3px);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: bold .77rem var(--mono);
-  color: var(--action-text);
-}
+.release-row > button.secondary { background: var(--surface); display: grid; grid-template-columns: auto minmax(0, 1fr); text-align: left; column-gap: 1rem }
+.release-row app-release-cover { grid-row: span 2 }
 strong { display: block; font-size: 1.15rem }
 small { color: var(--muted); font: .85rem var(--mono) }
 .editor-section { margin: 1.5rem 0 }
@@ -28,10 +18,11 @@ legend { font-size: 1.15rem; font-weight: bold; margin-bottom: .75rem }
 .drag-handle { cursor: grab; padding: .65rem; touch-action: none }
 .crop-frame { width: min(100%, 20rem); aspect-ratio: 1; background: white; overflow: hidden; position: relative }
 .crop-frame img { position: absolute; max-width: none; display: block }
+.crop-frame .automatic-cover { width: 100%; height: 100%; object-fit: cover }
 .crop-controls label { flex: 1 1 9rem }
 input[type=file] { max-width: 100% }
 
-.preview-entry { margin-top: 1.25rem }
+.preview-entry { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem }
 .preview-panel { margin-top: .75rem; min-width: 0 }
 .preview-heading, .preview-controls, .preview-controls [role=group] {
   display: flex;
@@ -39,7 +30,7 @@ input[type=file] { max-width: 100% }
   align-items: center;
   gap: .5rem;
 }
-.preview-heading { justify-content: space-between }
+.preview-heading { justify-content: space-between; margin-bottom: .75rem }
 .preview-heading h2 { margin: 0 }
 .preview-controls { justify-content: space-between; gap: .75rem; margin-bottom: 1rem }
 .preview-controls button[aria-pressed=false] { background: var(--surface); color: inherit; border: 1px solid var(--border) }
@@ -53,7 +44,8 @@ input[type=file] { max-width: 100% }
   width: 100%;
   max-width: 22rem;
   margin: auto;
-  padding: clamp(.85rem, 3vw, 1.65rem);
+  --stream-inset: clamp(.85rem, 3vw, 1.65rem);
+  padding: var(--stream-inset);
   border: 1px solid var(--stream-border);
   border-top: 4px solid var(--stream-accent);
   border-radius: 1.25rem;
@@ -61,30 +53,86 @@ input[type=file] { max-width: 100% }
   color: var(--stream-text);
   overflow-wrap: anywhere;
 }
+.stream-preview[data-service=spotify] {
+  --stream-accent: #65e49a;
+  --stream-surface: #09090b;
+  --stream-text: #f9f8f6;
+  --stream-muted: #e0dddc;
+  --stream-border: #48454b;
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--cover-secondary, #121214) 23%, var(--stream-surface)),
+    var(--stream-surface) 68%);
+}
+.stream-preview[data-service=spotify] .stream-hero {
+  margin: calc(-1 * var(--stream-inset)) calc(-1 * var(--stream-inset)) 0;
+  padding: var(--stream-inset);
+  border-radius: 1.05rem 1.05rem 0 0;
+  background: linear-gradient(135deg,
+    color-mix(in oklab, var(--cover-primary, #19191b) 39%, #0c0c0e),
+    color-mix(in oklab, var(--cover-secondary, #121214) 31%, #0c0c0e));
+}
+.stream-preview[data-service=spotify] .stream-cover { box-shadow: 0 .45rem 1.4rem #0005 }
+.stream-preview[data-service=spotify] .stream-details h3 { font-size: clamp(1.7rem, 5vw, 3.25rem) }
 .stream-preview[data-service=apple] {
-  --stream-accent: #a52457;
-  --stream-surface: #fff3f6;
-  --stream-text: #351328;
-  --stream-muted: #6b4055;
-  --stream-border: #ad758c;
+  --stream-accent: color-mix(in srgb, var(--cover-primary, #a5a5a5) 18%, #faf9fa);
+  --stream-surface: color-mix(in oklab, var(--cover-secondary, #141416) 28%, #0b0b0d);
+  --stream-text: #faf8fa;
+  --stream-muted: #e4dfe4;
+  --stream-border: color-mix(in srgb, var(--stream-accent) 28%, var(--stream-surface));
+  background: radial-gradient(ellipse at 12% 0%,
+    color-mix(in oklab, var(--cover-primary, #171719) 36%, #101012), transparent 74%), var(--stream-surface);
 }
-.stream-preview[data-size=desktop] { max-width: 56rem; border-radius: .65rem }
-.stream-hero { display: grid; align-items: end; gap: 1rem }
-.stream-preview[data-size=desktop] .stream-hero {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+.stream-preview[data-size=desktop] { max-width: 56rem }
+.stream-hero { display: grid; align-items: end; gap: clamp(.85rem, 3vw, 1.75rem) }
+@media (min-width: 42rem) {
+  .stream-preview[data-size=desktop] .stream-hero { grid-template-columns: minmax(9rem, 16rem) minmax(0, 1fr) }
 }
-.stream-cover, .stream-thumbnail {
+.stream-cover {
+  width: 100%;
   background: color-mix(in srgb, var(--stream-accent) 20%, var(--stream-surface));
-  border-radius: .5rem;
+  border-radius: .75rem;
 }
-.stream-thumbnail { width: 2.5rem }
-.cover-placeholder { display: grid; height: 100%; place-items: center; color: var(--stream-text); font-size: 1.4em }
-.stream-cover .cover-placeholder { font-size: 2.5em }
+.cover-placeholder { display: grid; height: 100%; place-items: center; color: var(--stream-text); font-size: 2.5em }
 .stream-details { min-width: 0 }
-.stream-details h3 { margin: .55rem 0 .25rem; font-size: clamp(1.3rem, 4vw, 2rem); line-height: 1.15 }
+.stream-details h3 { margin: 0 0 .3rem; font-size: clamp(1.6rem, 4vw, 2.85rem); line-height: 1.08 }
 .stream-details p { margin: .25rem 0 }
-.stream-meta, .stream-duration, .stream-tracks li::marker { color: var(--stream-muted) }
-.stream-tracks { padding-inline-start: 2.25rem; margin: 1rem 0 0 }
-.stream-tracks li { border-top: 1px solid var(--stream-border); padding: .6rem 0 .6rem .25rem }
-.stream-track { display: flex; justify-content: space-between; gap: .75rem }
-.stream-duration { font-variant-numeric: tabular-nums }
+.stream-artist { font-size: clamp(1rem, 2vw, 1.2rem) }
+.stream-meta, .stream-index, .stream-duration, .stream-track-status { color: var(--stream-muted) }
+.stream-meta, .stream-track-status { font-size: .82rem }
+.stream-play-all {
+  margin-top: .8rem;
+  color: var(--stream-surface);
+  background: var(--stream-accent);
+  border-radius: 2rem;
+}
+.stream-play-all:hover:enabled { background: color-mix(in srgb, var(--stream-accent) 84%, white) }
+.stream-play-all svg, .stream-play-track svg { fill: currentColor; stroke: none }
+.stream-tracks { width: 100%; border-collapse: collapse; margin-top: 1.25rem; text-align: left; font-size: .9rem }
+.stream-tracks th, .stream-tracks td { border-bottom: 1px solid var(--stream-border); padding: .15rem .4rem }
+.stream-tracks th { color: var(--stream-muted); font-weight: 650; font-size: .78rem; padding-block: .45rem }
+.stream-tracks tbody tr:nth-child(even) { background: color-mix(in srgb, var(--stream-accent) 5%, transparent) }
+.stream-tracks tbody tr[aria-current] { background: color-mix(in srgb, var(--stream-accent) 15%, transparent) }
+.stream-index, .stream-duration { width: 1%; font-variant-numeric: tabular-nums; white-space: nowrap }
+.stream-duration { text-align: right }
+.stream-play-track, .stream-unplayable {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: .15rem .45rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .3rem .35rem;
+  color: inherit;
+  background: transparent;
+  font-size: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.stream-play-track svg { color: var(--stream-accent); width: 1rem; height: 1rem }
+.stream-play-track:hover:enabled { background: color-mix(in srgb, var(--stream-accent) 14%, transparent) }
+.stream-preview button:focus-visible { outline-color: var(--stream-accent); outline-offset: -2px }
+.stream-error { color: #ffb4bc; margin-bottom: 0 }
+.stream-visualizer-cell { width: 1%; }
+.stream-visualizer { width: 2.75rem; padding: 0; background: transparent; color: var(--stream-accent) }
+.stream-visualizer:hover:enabled { background: color-mix(in srgb, var(--stream-accent) 14%, transparent) }

@@ -4,9 +4,21 @@ import { link, mkdir, unlink, lstat, readdir, utimes } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
-import { ValidationError } from "../utils/apperrors.js";
+import { ServiceBusyError, ValidationError } from "../utils/apperrors.js";
 
-function encodeAudio(args: string[]): Promise<number | undefined> {
+let activeEncodes = 0;
+
+async function encodeAudio(args: string[]): Promise<number | undefined> {
+    if (activeEncodes >= 4) throw new ServiceBusyError("Audio processing is busy. Try again shortly.");
+    activeEncodes++;
+    try {
+        return await runEncoder(args);
+    } finally {
+        activeEncodes--;
+    }
+}
+
+function runEncoder(args: string[]): Promise<number | undefined> {
     return new Promise((resolve, reject) => {
         const child = spawn("ffmpeg", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         let durationSeconds: number | undefined;
@@ -18,6 +30,11 @@ function encodeAudio(args: string[]): Promise<number | undefined> {
             processError = error;
             child.kill();
         };
+        const timeout = setTimeout(() => {
+            processError ??= new ServiceBusyError("Audio processing timed out.");
+            child.kill("SIGKILL");
+        }, 120_000);
+        timeout.unref();
 
         const progress = createInterface({ input: child.stdout, crlfDelay: Infinity });
         progress.on("error", stopOnPipeError);
@@ -35,6 +52,7 @@ function encodeAudio(args: string[]): Promise<number | undefined> {
         });
         child.on("error", error => { processError ??= error; });
         child.once("close", (code, signal) => {
+            clearTimeout(timeout);
             if (processError) {
                 reject(processError);
             } else if (code === 0) {
@@ -66,7 +84,7 @@ async function removeFile(path: string) {
 function inputArgs(source: string) {
     return [
         "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
-        "-progress", "pipe:1", "-f", "mp3", "-i", source,
+        "-progress", "pipe:1", "-protocol_whitelist", "file", "-threads", "1", "-f", "mp3", "-i", source,
         "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1"
     ];
 }
@@ -87,7 +105,7 @@ export async function createListeningCopy(versionId: string, audioPath: string):
 
     try {
         const durationSeconds = await encodeAudio([
-            ...inputArgs(source), "-c:a", "libopus", "-b:a", "96k", "-vbr", "on",
+            ...inputArgs(source), "-threads", "1", "-c:a", "libopus", "-b:a", "96k", "-vbr", "on",
             "-f", "webm", "-n", temporary
         ]);
         // Publish the completed file atomically without overwriting an existing copy.

@@ -1,13 +1,14 @@
 import { Feedback } from './feedback';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../services/auth';
 
 import { Playback, Mix } from '../player';
+import { desktopDemoLink } from './desktop-link';
 
 @Component({
   selector: 'app-listen',
@@ -41,6 +42,9 @@ export class Listen {
   protected readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
+  protected readonly desktopLink = computed(() => desktopDemoLink(
+    this.document.location.origin, (this.listenOnly ? '/listen/' : '/s/') + this.params().get('token')
+  ));
   readonly user = inject(AuthService).currentUser;
   readonly access = signal<'checking' | 'request' | 'pending' | 'unavailable' | 'approved'>('checking');
   readonly mix = signal<Mix | null>(null);
@@ -60,6 +64,18 @@ export class Listen {
   private audioFailed = false;
 
   constructor() {
+    let restoring: string | null = null;
+    effect(() => {
+      const pending = this.playback.restoringApi();
+      const finished = restoring && pending !== restoring ? restoring : null;
+      restoring = pending;
+      if (finished && finished === this.api) untracked(() => {
+        const mix = this.mix();
+        if (mix && this.access() === 'approved' && !this.playback.track() && !this.audioFailed && this.loadingVersion() === null) {
+          this.load(mix);
+        }
+      });
+    });
     effect(onCleanup => {
       const token = this.params().get('token');
       if (!this.listenOnly && !this.user()) return;
@@ -100,6 +116,7 @@ export class Listen {
         }
         this.newer.set(null);
         this.mix.set(current);
+        if (!explicitRetry && this.playback.restoringApi() === this.api) return;
         if (this.loadingVersion() === current.versionNumber) return;
         if (staleVersion === current.versionNumber) this.failed.set(true);
         else if (retryAudio || (!active && (!displayed || retry || this.loadingVersion() !== null))) this.load(current);
@@ -129,6 +146,7 @@ export class Listen {
   }
 
   load(next: Mix, seconds?: number, play = false): void {
+    this.playback.cancelRestore();
     this.audioFailed = false;
     this.audio?.unsubscribe();
     this.loadingVersion.set(next.versionNumber);

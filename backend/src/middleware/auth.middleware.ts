@@ -12,7 +12,7 @@ declare global {
     }
 }
 
-export const authenticateJWT: RequestHandler = (req, _res, next) => {
+export const authenticateJWT: RequestHandler = async (req, _res, next) => {
     const token = req.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
     if (!token) {
@@ -27,5 +27,6 @@ export const authenticateJWT: RequestHandler = (req, _res, next) => {
         return;
     }
 
+    await authService.requireSession(req.user.sub, req.user.sessionVersion!, req.user.browserSessionId);
     next();
 };

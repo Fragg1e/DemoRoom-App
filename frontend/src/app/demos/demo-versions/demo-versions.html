@@ -47,6 +47,28 @@
             }
           </div>
           <p class="change-note">{{ version.changeNote }}</p>
+          @if (canEditAlternative() || version.audioAlternative) {
+            <details>
+              <summary>Audio text alternative for version {{ version.versionNumber }}</summary>
+              @if (canEditAlternative()) {
+                <form (submit)="$event.preventDefault(); saveAlternative(version.versionNumber, alternative.value)">
+                  <label>
+                    Transcript or description
+                    <textarea #alternative rows="5" maxlength="8000" [value]="version.audioAlternative ?? ''"></textarea>
+                  </label>
+                  <p>Include spoken words and meaningful sounds. Anyone who can play this version can read this text. Save an empty field to remove it.</p>
+                  <button type="submit" [disabled]="alternativeSaving()">Save text alternative</button>
+                </form>
+                @if (alternativeNotice(); as notice) {
+                  @if (notice.version === version.versionNumber) {
+                    <p [attr.role]="notice.error ? 'alert' : 'status'">{{ notice.text }}</p>
+                  }
+                }
+              } @else {
+                <p class="audio-alternative">{{ version.audioAlternative }}</p>
+              }
+            </details>
+          }
           @let download = downloadStatus()[version.versionNumber];
           <div class="recording-actions">
             @if (selected() === version.versionNumber) {
@@ -73,6 +95,11 @@
             </button>
             <button type="button" class="secondary" [attr.aria-label]="'Export to Music for version ' + version.versionNumber"
               (click)="exportMix(music, version.versionNumber)">Export to Music</button>
+            <button type="button" class="secondary" [disabled]="audioStatus()[version.versionNumber] === 'pending'"
+              [attr.aria-label]="'Visualize version ' + version.versionNumber" title="Track visualizer"
+              (click)="visualize(version.versionNumber)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></svg>
+            </button>
             @if (!latest) {
               <button type="button" class="secondary" [disabled]="uploading() || restoring() !== null"
                 [attr.aria-label]="'Restore version ' + version.versionNumber + ' as a new version'"

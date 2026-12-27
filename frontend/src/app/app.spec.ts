@@ -47,7 +47,7 @@ describe('App', () => {
   });
 
   it('identifies only the selected navigation link', async () => {
-    TestBed.overrideProvider(AuthService, { useValue: { token: () => 'jwt', currentUser: () => ({ username: 'Alice' }) } });
+    TestBed.overrideProvider(AuthService, { useValue: { session: () => 1, currentUser: () => ({ username: 'Alice' }) } });
     const router = TestBed.inject(Router);
     router.resetConfig([{ path: 'bands', children: [] }]);
     const fixture = TestBed.createComponent(App);
@@ -60,7 +60,7 @@ describe('App', () => {
   });
 
   it('closes mobile navigation on Escape or navigation and returns keyboard focus', async () => {
-    TestBed.overrideProvider(AuthService, { useValue: { token: () => 'jwt', currentUser: () => ({ username: 'Alice' }) } });
+    TestBed.overrideProvider(AuthService, { useValue: { session: () => 1, currentUser: () => ({ username: 'Alice' }) } });
     const router = TestBed.inject(Router);
     router.resetConfig([{ path: 'bands', children: [] }]);
     const fixture = TestBed.createComponent(App);

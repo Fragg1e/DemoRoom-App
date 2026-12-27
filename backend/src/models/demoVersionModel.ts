@@ -16,6 +16,10 @@ export const versionSchema = z.object({
     })
 });
 
+export const audioAlternativeSchema = z.strictObject({
+    audioAlternative: z.string().trim().max(8000)
+});
+
 const demoVersionSchema = new Schema<IDemoVersion>({
     demoId: {
         type: Schema.Types.ObjectId,
@@ -29,6 +33,7 @@ const demoVersionSchema = new Schema<IDemoVersion>({
     },
     audioHash: { type: String, select: false, index: true, sparse: true },
     durationSeconds: { type: Number, min: 0 },
+    audioAlternative: { type: String, maxlength: 8000 },
     audioPath: {
         type: String,
         required: true,
@@ -54,6 +59,7 @@ export interface IDemoVersion {
     audioPath: string;
     audioHash?: string;
     durationSeconds?: number;
+    audioAlternative?: string;
     changeNote: string;
 }
 

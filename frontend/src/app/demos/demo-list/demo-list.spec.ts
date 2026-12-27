@@ -63,6 +63,7 @@ describe('Workspace', () => {
     request(url + '?mixes=selected').flush({ name: 'Quartet', releases: [] });
     harness.detectChanges();
     click('New release');
+    request('bands').flush([{ _id: 'a', name: 'Quartet' }]);
     harness.detectChanges();
     click('Save draft');
     const draft = { _id: 'r', canEdit: true, type: 'Single', title: '', artist: '', releaseDate: '' };
@@ -157,14 +158,31 @@ describe('Workspace', () => {
     request('bands').flush([band]);
     if (id === 'gone') request('bands/personal').flush(personal);
     demoPage().flush(demos);
+    const releasesPath = 'bands/' + (id === 'gone' ? 'p' : id) + '/releases';
+    const release = {
+      _id: 'featured', type: 'Album', title: 'Recent album', artist: 'Quartet', revision: 1, crop: null, tracks: [],
+    };
+    request(releasesPath + '/latest').flush(release);
+    harness.detectChanges();
     expect(component.visibleDemos().map(d => d.title)).toEqual([title]);
+    const featuredLink = page().querySelector('.featured-release')!.getAttribute('href')!;
+    expect(featuredLink).toContain('?release=featured');
+    await harness.navigateByUrl(featuredLink);
+    request(releasesPath + '?mixes=selected').flush({ name: 'Quartet', releases: [release] });
+    harness.detectChanges();
+    expect(page().querySelector('[aria-label="Release preview"]')?.textContent).toContain('Recent album');
   });
 
   it('clears the previous band and cancels stale requests', async () => {
     const component = await harness.navigateByUrl('/bands/a', DemoList);
     request('bands').flush([band]);
+    request('bands/a/releases/summary').flush([{
+      _id: 'ep', type: 'EP', title: 'After hours', artist: 'Quartet', revision: 1, crop: null,
+    }]);
     demoPage().flush(demos);
+    harness.detectChanges();
     expect(component.visibleDemos()).toHaveLength(1);
+    expect(page().querySelector('.band-release')?.getAttribute('href')).toBe('/bands/a/releases?release=ep');
     await harness.navigateByUrl('/bands/b');
     expect(component.visibleDemos()).toEqual([]);
     const late = request('bands');
@@ -172,6 +190,7 @@ describe('Workspace', () => {
     expect(late.cancelled).toBe(true);
     request('bands/personal').flush(personal);
     demoPage().flush(demos);
+    request('bands/p/releases/latest').flush(null);
   });
 
   it('edits multiple instruments, retains failed drafts and cancels changes', async () => {
@@ -349,6 +368,7 @@ describe('Workspace', () => {
     await harness.navigateByUrl('/library');
     request('bands/personal').flush(personal);
     demoPage().flush([demos[0]]);
+    request('bands/p/releases/latest').flush(null);
     harness.detectChanges();
     expect(page().querySelector('h1')!.textContent).toBe('My demos');
     expect(page().textContent).toContain('No demos yet');
@@ -362,6 +382,7 @@ describe('Workspace', () => {
     expect(link.textContent).toBe('Quartet');
     await harness.navigateByUrl(link.getAttribute('href')!);
     request('bands').flush([band]);
+    request('bands/a/releases/summary').flush([]);
     demoPage().flush(demos);
     harness.detectChanges();
     expect(page().textContent).not.toContain('Solo');
@@ -443,7 +464,8 @@ describe('Workspace', () => {
     directory();
     const playback = TestBed.inject(Playback);
     const url = api + 'demos/1';
-    playback.track.set({ api: url, shared: false, url: 'blob:first', mix: { title: 'Song', versionNumber: 1 } });
+    playback.track.set({ api: url, shared: false, url: 'blob:first', bytes: new Blob(),
+      mix: { title: 'Song', versionNumber: 1 } });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     click('Leave band');
     confirm.mockRestore();
@@ -554,7 +576,7 @@ describe('Workspace', () => {
     directory();
   });
 
-  it('invites by account ID, cancels and removes a member', async () => {
+  it('creates a link through the invite icon, cancels an older invitation and removes a member', async () => {
     await harness.navigateByUrl('/bands');
     directory();
     const member = { _id: 'x', username: 'Bob' };
@@ -562,13 +584,12 @@ describe('Workspace', () => {
       request('bands/a/members').flush({ members: [member], invitations });
       harness.detectChanges();
     };
+    page().querySelector<HTMLElement>('[aria-label="Invite by link"]')!.click();
+    click('Create invite link');
+    request('bands/a/invite-link').flush({ path: '/join/example' });
+    harness.detectChanges();
+    expect(page().querySelector<HTMLInputElement>('app-band-invite-link input')?.value).toContain('/join/example');
     click('Manage members');
-    roster([]);
-    page().querySelector<HTMLInputElement>('section input')!.value = ' y ';
-    click('Invite member');
-    const invite = request('bands/a/invitations');
-    expect(invite.request.body).toEqual({ accountId: 'y' });
-    invite.flush(null);
     roster([{ _id: 'y', username: 'Charlie' }]);
     click('Cancel invitation');
     request('bands/a/invitations/y').flush(null);

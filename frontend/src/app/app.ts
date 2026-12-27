@@ -1,6 +1,6 @@
 import { Player } from './player';
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { afterRenderEffect, Component, computed, effect, ElementRef, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { shareState } from './guards/share-state';
 import { AuthService } from './services/auth';
@@ -15,6 +15,7 @@ export class App {
   private readonly document = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly pageContent = viewChild<ElementRef<HTMLElement>>('pageContent');
 
   protected readonly loginState = computed(() =>
     shareState(this.router.lastSuccessfulNavigation()?.extras.state?.['returnTo'])
@@ -31,6 +32,13 @@ export class App {
       this.document.documentElement.dataset['theme'] =
         this.darkMode() ? 'dark' : 'light';
     });
+    afterRenderEffect(() => {
+      const navigation = this.router.lastSuccessfulNavigation();
+      const previous = navigation?.previousNavigation?.finalUrl;
+      if (previous && navigation?.finalUrl?.toString().split(/[?#]/)[0] !== previous.toString().split(/[?#]/)[0]) {
+        this.pageContent()?.nativeElement.focus();
+      }
+    });
   }
 
   protected toggleDarkMode(): void {
@@ -38,7 +46,6 @@ export class App {
   }
 
   protected logOut(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/login');
+    void this.auth.logout().then(() => this.router.navigateByUrl('/login'));
   }
 }

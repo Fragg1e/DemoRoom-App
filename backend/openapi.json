@@ -4369,6 +4369,11 @@
             "maxLength": 256,
             "format": "password",
             "writeOnly": true
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "default": false,
+            "description": "Persist the browser refresh cookie for up to 30 days when X-DemoRoom-Session is browser."
           }
         },
         "required": [

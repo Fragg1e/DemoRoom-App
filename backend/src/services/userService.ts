@@ -14,18 +14,20 @@ export class UserService {
     //includes the password hash for credential verification
     async getUserForLogin(email: string) {
         return await UserModel.findOne({
-            email: email.trim().toLowerCase()
-        }).select("+passwordHash");
+            email: email.trim().toLowerCase(),
+            suspendedAt: { $exists: false }
+        }).select("+passwordHash +sessionVersion +emailVerifiedAt +pendingRegistrationExpiresAt");
     }
 
     //creates a new user with the given username, email, and password
-    async createUser(username: string, email: string, password: string) {
+    async createUser(username: string, email: string, password: string, pendingRegistrationExpiresAt?: Date) {
         const passwordHash = await passwordService.hashPassword(password);
 
         const user = await UserModel.create({
             username: username.trim(),
             email: email.trim().toLowerCase(),
-            passwordHash
+            passwordHash,
+            ...(pendingRegistrationExpiresAt && { pendingRegistrationExpiresAt })
         });
 
         return {

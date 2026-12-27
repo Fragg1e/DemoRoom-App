@@ -2,6 +2,7 @@ import type { Request, RequestHandler, Response } from "express";
 import { demoDetailsSchema } from "../models/demoModel.js";
 import { BandService } from "../services/bandService.js";
 import { BandModel } from "../models/bandModel.js";
+import { UserModel } from "../models/userModel.js";
 import { DemoService } from "../services/demoService.js";
 import { DemoVersionService } from "../services/demoVersionService.js";
 import { NotFoundError } from "../utils/apperrors.js";
@@ -85,7 +86,12 @@ export class DemoController {
             throw new NotFoundError("Demo not found");
         }
 
-        res.json(demo);
+        const band = res.locals.demoWorkspace as Awaited<ReturnType<BandService["findBandById"]>> | undefined;
+        if (!band) throw new NotFoundError("Demo not found");
+        const artist = band.personal
+            ? await UserModel.findById(demo.userId).select("username").lean().then(owner => owner && ({ name: owner.username }))
+            : { name: band.name, bandId: band._id.toString() };
+        res.json({ ...demo.toJSON(), artist });
     };
 
     updateDemo = async (req: Request<{ id: string }>, res: Response): Promise<void> => {

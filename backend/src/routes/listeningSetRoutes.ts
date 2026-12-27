@@ -5,7 +5,7 @@ import { z } from "zod";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { BandModel } from "../models/bandModel.js";
-import { DemoModel } from "../models/demoModel.js";
+import { availableDemo, DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { ConflictError, NotFoundError, ValidationError } from "../utils/apperrors.js";
 import { objectIdSchema } from "../validation/demoSchemas.js";
@@ -34,7 +34,7 @@ router.use((_req, res, next) => {
     next();
 }, authenticateJWT);
 
-const sharedBy = (userId: string) => ({ userId, shareToken: { $exists: true }, currentVersionId: { $ne: null } });
+const sharedBy = (userId: string) => ({ ...availableDemo, userId, shareToken: { $exists: true }, currentVersionId: { $ne: null } });
 
 async function validateTracks(ownerId: string, demoIds: string[], session: ClientSession) {
     // Conflict with revocation or departure between validation and saving the set.
@@ -105,6 +105,7 @@ async function accessibleTracks(link: string, viewer: string, demoId?: string) {
     if (demoId && !ids.includes(demoId)) throw new NotFoundError("Track unavailable");
     const memberBands = await BandModel.find({ memberIds: viewer }).distinct("_id");
     const demos = await DemoModel.find({
+        ...availableDemo,
         _id: { $in: demoId ? [demoId] : ids },
         userId: set.ownerId,
         shareToken: { $exists: true },
@@ -112,13 +113,13 @@ async function accessibleTracks(link: string, viewer: string, demoId?: string) {
         $or: [{ userId: viewer }, { listenerIds: viewer }, { bandId: { $in: memberBands } }]
     }).select("title currentVersionId").lean();
     const versions = await DemoVersionModel.find({ _id: { $in: demos.map(demo => demo.currentVersionId) } })
-        .select("demoId versionNumber").lean();
+        .select("demoId versionNumber audioAlternative").lean();
     const byId = new Map(versions.map(version => [String(version._id), version]));
     const tracks = new Map(demos.flatMap(demo => {
         const version = byId.get(String(demo.currentVersionId));
         return version?.demoId.equals(demo._id)
             ? [[String(demo._id), { id: String(demo._id), title: demo.title, versionNumber: version.versionNumber,
-                versionId: String(version._id) }] as const] : [];
+                audioAlternative: version.audioAlternative, versionId: String(version._id) }] as const] : [];
     }));
     if (!tracks.size) throw new NotFoundError("Listening set unavailable");
     return { title: set.title, tracks: ids.flatMap(id => tracks.get(id) ?? []) };
@@ -126,13 +127,14 @@ async function accessibleTracks(link: string, viewer: string, demoId?: string) {
 
 router.get("/shared/:token", validate(z.object({ params: sharedParams })), async (req: Request<{ token: string }>, res) => {
     const set = await accessibleTracks(req.params.token, req.user!.sub);
-    res.json({ title: set.title, tracks: set.tracks.map(({ id, title, versionNumber }) => ({ id, title, versionNumber })) });
+    res.json({ title: set.title, tracks: set.tracks.map(({ id, title, versionNumber, audioAlternative }) =>
+        ({ id, title, versionNumber, audioAlternative })) });
 });
 
 router.get("/shared/:token/tracks/:demoId", validate(z.object({ params: trackParams })), async (req: Request<{ token: string; demoId: string }>, res) => {
     const { tracks: [track] } = await accessibleTracks(req.params.token, req.user!.sub, req.params.demoId);
     if (!track) throw new NotFoundError("Track unavailable");
-    res.json({ title: track.title, versionNumber: track.versionNumber });
+    res.json({ title: track.title, versionNumber: track.versionNumber, audioAlternative: track.audioAlternative });
 });
 
 router.get("/shared/:token/tracks/:demoId/audio/:versionNumber", validate(z.object({
@@ -140,7 +142,10 @@ router.get("/shared/:token/tracks/:demoId/audio/:versionNumber", validate(z.obje
 })), async (req: Request<{ token: string; demoId: string; versionNumber: string }>, res, next) => {
     const { tracks: [track] } = await accessibleTracks(req.params.token, req.user!.sub, req.params.demoId);
     if (!track || String(track.versionNumber) !== req.params.versionNumber) throw new NotFoundError("Track unavailable");
-    await sendListeningCopy(track.versionId, res, next);
+    await sendListeningCopy(track.versionId, res, next, async () => {
+        const { tracks: [latest] } = await accessibleTracks(req.params.token, req.user!.sub, req.params.demoId);
+        if (latest?.versionId !== track.versionId) throw new NotFoundError("Track unavailable");
+    });
 });
 
 export default router;

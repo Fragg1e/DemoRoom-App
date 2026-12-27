@@ -41,6 +41,7 @@ describe('Listening set playback', () => {
 
   afterEach(() => {
     shell.destroy();
+    sessionStorage.removeItem('demoroom-playback');
     http.verify();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -84,6 +85,74 @@ describe('Listening set playback', () => {
     http.expectOne(second).flush(new Blob());
     shell.detectChanges();
     expect(shell.nativeElement.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('keeps playback settings open for clicks inside and dismisses them on an outside click', () => {
+    playAll();
+    const settings = shell.nativeElement.querySelector('details') as HTMLDetailsElement;
+    const summary = settings.querySelector('summary')!;
+    summary.click();
+    expect(settings.open).toBe(true);
+    settings.querySelector('select')!.click();
+    expect(settings.open).toBe(true);
+    const outside = harness.routeNativeElement!.querySelector('h1')!;
+    outside.addEventListener('click', event => event.stopPropagation(), { once: true });
+    outside.click();
+    expect(settings.open).toBe(false);
+    expect(playback.track()?.mix.title).toBe('First');
+  });
+
+  it('opens settings with mouse hover and leaves time to cross into the panel', () => {
+    playAll();
+    vi.useFakeTimers();
+    try {
+      const settings = shell.nativeElement.querySelector('details') as HTMLDetailsElement;
+      const mouse = { pointerType: 'mouse' };
+      settings.dispatchEvent(new PointerEvent('pointerenter', mouse));
+      expect(settings.open).toBe(true);
+      settings.dispatchEvent(new PointerEvent('pointerleave', mouse));
+      vi.advanceTimersByTime(100);
+      settings.dispatchEvent(new PointerEvent('pointerenter', mouse));
+      vi.advanceTimersByTime(200);
+      expect(settings.open).toBe(true);
+      settings.dispatchEvent(new PointerEvent('pointerleave', mouse));
+      vi.advanceTimersByTime(200);
+      expect(settings.open).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('reloads the exact authorized album mix at its saved position without autoplay', () => {
+    const bandId = 'a'.repeat(24), releaseId = 'b'.repeat(24), demoId = 'c'.repeat(24), versionId = 'd'.repeat(24);
+    const album = { bandId, id: releaseId, api: '/api/bands/' + bandId + '/releases/' + releaseId + '/preview',
+      type: 'Album' as const, canEdit: true, cover: null };
+    const albumTracks = [{ id: '0:' + versionId, demoId, versionId, index: 0, versionNumber: 3, title: 'Pinned mix' },
+      { id: '1:' + versionId, demoId, versionId, index: 1, versionNumber: 4, title: 'Next song' }];
+    const audio = '/api/demos/' + demoId + '/versions/';
+    playback.playRelease(album, albumTracks);
+    http.expectOne(audio + '3/audio').flush(new Blob());
+    playback.rememberPosition(27.5);
+    const saved = sessionStorage.getItem('demoroom-playback')!;
+    playback.stop();
+    expect(sessionStorage.getItem('demoroom-playback')).toBeNull();
+    sessionStorage.setItem('demoroom-playback', saved);
+    playback.restorePosition();
+    http.expectOne(audio + '3/audio').flush(new Blob());
+    expect(playback.track()?.mix.title).toBe('Pinned mix');
+    expect(playback.seekRequest()?.seconds).toBe(27.5);
+    expect(playback.playRequest()).toBeNull();
+    expect(playback.albumNavigation()?.next).toBe(true);
+    playback.skipAlbum(1);
+    http.expectOne(audio + '4/audio').flush(new Blob());
+  });
+
+  it('does not request the bookmarked recording from a different account', () => {
+    const source = '/api/demos/' + 'a'.repeat(24);
+    sessionStorage.setItem('demoroom-playback', JSON.stringify({
+      api: source, account: 'different-account', mix: { title: 'Private', versionNumber: 1 }, position: 2,
+    }));
+    playback.restorePosition();
+    http.expectNone(source + '/versions/1/audio');
+    expect(sessionStorage.getItem('demoroom-playback')).toBeNull();
   });
 
   it('cancels the next track on Stop', () => {

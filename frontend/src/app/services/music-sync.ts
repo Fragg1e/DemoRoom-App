@@ -13,7 +13,7 @@ type Picker = (options: {
 }) => Promise<FileSystemFileHandle>;
 
 interface Target {
-  token: string;
+  token: number;
   handle: FileSystemFileHandle;
   artist: string;
   stamp: number;
@@ -39,7 +39,7 @@ export class MusicSync {
 
   constructor() {
     effect(() => {
-      const token = this.auth.token();
+      const token = this.auth.session();
       for (const [id, target] of this.targets) {
         if (target.token !== token) this.stop(id);
       }
@@ -59,7 +59,7 @@ export class MusicSync {
   }
 
   async start(id: string, title: string, artist: string) {
-    const token = this.auth.token();
+    const token = this.auth.session();
     if (!token || !this.picker || this.choosing() || this.targets.has(id)) return;
     this.choosing.set(true);
     try {
@@ -76,7 +76,7 @@ export class MusicSync {
         }
       }
       const file = await handle.getFile();
-      if (token !== this.auth.token()) return;
+      if (token !== this.auth.session()) return;
       this.targets.set(id, { token, handle, artist: artist.trim(), stamp: file.lastModified,
         size: file.size, cancel: new Subject<void>() });
       this.message(id, 'Checking the latest mix…');
@@ -152,7 +152,7 @@ export class MusicSync {
   }
 
   private current(id: string, target: Target) {
-    return this.targets.get(id) === target && target.token === this.auth.token();
+    return this.targets.get(id) === target && target.token === this.auth.session();
   }
 
   private async unchanged(id: string, target: Target) {

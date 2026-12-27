@@ -1,3 +1,4 @@
+<a class="skip-link" href="#page-content" (click)="$event.preventDefault(); pageContent.focus()">Skip to main content</a>
 <header>
   <div class="toolbar-inner">
     <a routerLink="/" class="home-link" aria-label="DemoRoom"><img src="mark.svg" width="32" height="32" alt="" /><span>Demo<span class="wordmark-accent">Room</span></span></a>
@@ -40,5 +41,14 @@
     </div>
   </div>
 </header>
-<router-outlet />
+<div id="page-content" tabindex="-1" #pageContent>
+  <router-outlet />
+</div>
+<footer class="support-link">
+  <nav aria-label="Help and policies">
+    <a routerLink="/support">Help and reporting</a>
+    <a routerLink="/privacy">Privacy notice</a>
+    <a routerLink="/copyright">Copyright reports</a>
+  </nav>
+</footer>
 <app-player />

@@ -55,10 +55,6 @@ export class BandService {
     return this.http.put<void>(this.baseUrl + '/' + id + '/membership', membership);
   }
 
-  invite(id: string, accountId: string) {
-    return this.http.post<void>(this.baseUrl + '/' + id + '/invitations', { accountId });
-  }
-
   createInviteLink(id: string) {
     return this.http.post<{ path: string; expiresAt: string }>(this.baseUrl + '/' + id + '/invite-link', {});
   }

@@ -5,7 +5,7 @@ import { validate } from "../middleware/validate.middleware.js";
 import { BandModel, bandParamsSchema } from "../models/bandModel.js";
 import { metadata, Release } from "../models/release.js";
 import { lockBandMembership } from "../services/bandManagement.js";
-import { cropArtwork, maxUploadSize, normalizeArtwork } from "../services/releaseArtwork.js";
+import { combineSingleCovers, cropArtwork, maxUploadSize, normalizeArtwork } from "../services/releaseArtwork.js";
 import { releaseDemos, validateNewTracks } from "../services/releaseTracks.js";
 import { ConflictError, NotFoundError, ValidationError } from "../utils/apperrors.js";
 import { objectIdSchema } from "../validation/demoSchemas.js";
@@ -23,9 +23,35 @@ function revisionOf(row: ReleaseDocument): number {
     return row.get("__v") ?? 0;
 }
 
-function view(row: ReleaseDocument, account: string) {
+function view(row: ReleaseDocument, account: string, automaticCover = false) {
     const { _id, type, title, artist, releaseDate, tracks, crop, updatedAt } = row;
-    return { _id, type, title, artist, releaseDate, updatedAt, revision: revisionOf(row), tracks, crop: crop ?? null, canEdit: row.creatorId.equals(account) };
+    return { _id, type, title, artist, releaseDate, updatedAt, revision: revisionOf(row), tracks, crop: crop ?? null,
+        canEdit: row.creatorId.equals(account), ...(automaticCover && { automaticCover: true }) };
+}
+
+function albumTracks(row: ReleaseDocument) {
+    return row.type === "Album" && !row.crop ? row.tracks.flatMap(track => track.demoId ?? []) : [];
+}
+
+function singleCoverSources(rows: ReleaseDocument[]) {
+    const singles = new Map<string, string>();
+    for (const row of rows) {
+        if (row.type !== "Single" || !row.crop) continue;
+        for (const { demoId } of row.tracks) {
+            if (demoId && !singles.has(demoId)) singles.set(demoId, row.id);
+        }
+    }
+    return singles;
+}
+
+async function matchingSingles(row: ReleaseDocument) {
+    const demoIds = albumTracks(row);
+    if (!demoIds.length) return [];
+    const matches = await Release.find({
+        bandId: row.bandId, type: "Single", crop: { $exists: true }, "tracks.demoId": { $in: demoIds },
+    }).select("type crop tracks.demoId").sort({ updatedAt: -1 });
+    const singles = singleCoverSources(matches);
+    return [...new Set(demoIds.flatMap(id => singles.get(id) ?? []))].slice(0, 4);
 }
 
 async function workspace(_id: string, memberIds: string) {
@@ -46,8 +72,10 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
 
     const parsed = (row.isNew ? metadata : metadata.partial()).safeParse(body);
     if (!parsed.success) throw new ValidationError("Invalid release draft.", parsed.error.issues);
-    const { revision, tracks, crop, ...fields } = parsed.data;
-    if (!row.isNew && revision === undefined && (tracks !== undefined || crop !== undefined)) {
+    const { revision, tracks, crop, destinationBandId, ...fields } = parsed.data;
+    const sourceBand = row.bandId.toString();
+    const moving = !!destinationBandId && destinationBandId !== sourceBand;
+    if (!row.isNew && revision === undefined && (tracks !== undefined || crop !== undefined || moving)) {
         throw new ValidationError("Load the current draft before editing tracks or artwork.", []);
     }
     if (!row.isNew && revision !== undefined && revision !== revisionOf(row)) {
@@ -58,7 +86,12 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
     for (const [key, value] of Object.entries(fields)) {
         if (row.isNew || Object.hasOwn(submitted, key)) row.set(key, value);
     }
-    if (tracks) {
+    if (moving) {
+        await workspace(destinationBandId, req.user!.sub);
+        const selected = tracks ?? row.tracks;
+        await validateNewTracks(destinationBandId, selected, []);
+        row.set({ bandId: destinationBandId, tracks: selected });
+    } else if (tracks) {
         await validateNewTracks(req.params.id, tracks, row.tracks);
         row.set("tracks", tracks);
     }
@@ -72,10 +105,11 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
         if (req.file) row.set("coverSource", source);
         row.set({ crop, cover });
     }
+    const automaticCover = (await matchingSingles(row)).length > 0;
     try {
         await mongoose.connection.transaction(async session => {
-            if (!await lockBandMembership(row.bandId, req.user!.sub, session)) {
-                throw new NotFoundError("Workspace unavailable");
+            for (const id of [...new Set([sourceBand, row.bandId.toString()])].sort()) {
+                if (!await lockBandMembership(id, req.user!.sub, session)) throw new NotFoundError("Workspace unavailable");
             }
             await row.save({ session });
         });
@@ -85,7 +119,30 @@ async function applyDraft(req: Request<Params>, row: ReleaseDocument) {
         }
         throw error;
     }
+    return automaticCover;
 }
+
+router.get("/latest", validate(bandParamsSchema), async (req: Request<{ id: string }>, res) => {
+    await workspace(req.params.id, req.user!.sub);
+    const row = await Release.findOne({ bandId: req.params.id }).sort({ updatedAt: -1 })
+        .select("bandId type title artist crop tracks.demoId __v");
+    res.json(row ? {
+        _id: row.id, type: row.type, title: row.title, artist: row.artist,
+        crop: row.crop ?? null, revision: revisionOf(row),
+        ...((await matchingSingles(row)).length > 0 && { automaticCover: true }),
+    } : null);
+});
+
+router.get("/summary", validate(bandParamsSchema), async (req: Request<{ id: string }>, res) => {
+    await workspace(req.params.id, req.user!.sub);
+    const rows = await Release.find({ bandId: req.params.id }).sort({ updatedAt: -1 }).limit(12)
+        .select("bandId type title artist crop tracks.demoId __v");
+    res.json(await Promise.all(rows.map(async row => ({
+        _id: row.id, type: row.type, title: row.title, artist: row.artist,
+        crop: row.crop ?? null, revision: revisionOf(row),
+        ...((await matchingSingles(row)).length > 0 && { automaticCover: true }),
+    }))));
+});
 
 router.get("/", validate(bandParamsSchema), async (req: Request<{ id: string }>, res) => {
     const account = req.user!.sub;
@@ -95,7 +152,9 @@ router.get("/", validate(bandParamsSchema), async (req: Request<{ id: string }>,
         ? rows.flatMap(row => row.tracks.flatMap(track => track.versionId ? [track.versionId] : []))
         : undefined;
     const demos = await releaseDemos(req.params.id, selected);
-    res.json({ name, personal, releases: rows.map(row => view(row, account)), demos });
+    const singles = singleCoverSources(rows);
+    res.json({ name, personal,
+        releases: rows.map(row => view(row, account, albumTracks(row).some(id => singles.has(id)))), demos });
 });
 
 router.post("/", validate(bandParamsSchema), async (req: Request<Params>, res, next) => {
@@ -104,8 +163,8 @@ router.post("/", validate(bandParamsSchema), async (req: Request<Params>, res, n
 }, upload, async (req: Request<Params>, res) => {
     const creatorId = req.user!.sub;
     const row = new Release({ bandId: req.params.id, creatorId });
-    await applyDraft(req, row);
-    res.status(201).json(view(row, creatorId));
+    const automaticCover = await applyDraft(req, row);
+    res.status(201).json(view(row, creatorId, automaticCover));
 });
 
 router.put("/:releaseId", validate(item), async (req: Request<Params>, res, next) => {
@@ -118,8 +177,8 @@ router.put("/:releaseId", validate(item), async (req: Request<Params>, res, next
     next();
 }, upload, async (req: Request<Params>, res) => {
     const row: ReleaseDocument = res.locals.release;
-    await applyDraft(req, row);
-    res.json(view(row, req.user!.sub));
+    const automaticCover = await applyDraft(req, row);
+    res.json(view(row, req.user!.sub, automaticCover));
 });
 
 function readArtwork(field: "cover" | "coverSource") {
@@ -128,11 +187,20 @@ function readArtwork(field: "cover" | "coverSource") {
         await workspace(req.params.id, account);
         const filter = { _id: req.params.releaseId, bandId: req.params.id };
         const row = await Release.findOne(field === "coverSource" ? { ...filter, creatorId: account } : filter)
-            .select(field + " __v");
+            .select(field + " __v bandId type crop tracks.demoId");
         if (row && req.query.revision !== undefined && req.query.revision !== String(revisionOf(row))) {
             throw new ConflictError("This draft changed since you opened it.");
         }
-        const artwork = row?.[field];
+        let artwork = row?.[field];
+        if (row && field === "cover" && !artwork) {
+            const ids = await matchingSingles(row);
+            if (ids.length) {
+                const singles = await Release.find({ _id: { $in: ids }, bandId: row.bandId }).select("cover");
+                const byId = new Map(singles.map(single => [single.id as string, single.cover]));
+                const covers = ids.flatMap(id => byId.get(id) ?? []);
+                if (covers.length) artwork = await combineSingleCovers(covers);
+            }
+        }
         if (!artwork) throw new NotFoundError("Cover unavailable");
         res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" })
             .type("jpeg").send(artwork);

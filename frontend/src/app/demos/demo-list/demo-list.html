@@ -17,10 +17,39 @@
         </a>
         @if (band() && !band()?.personal) {
           <a [routerLink]="['/bands', band()?._id, 'lineup']">Lineup</a>
+          @if (band(); as workspace) {
+            @if (auth.currentUser()?.id === workspace.ownerId) { <app-band-invite-link [bandId]="workspace._id" /> }
+          }
         }
         @if (band()) { <a [routerLink]="['/bands', band()?._id, 'releases']">Releases</a> <a routerLink="/all">All demos</a> }
       </div>
     </header>
+    @if (bandReleases().length) {
+      <section class="band-releases" aria-labelledby="band-releases-title">
+        <h2 id="band-releases-title">Releases</h2>
+        <div class="band-release-grid">
+          @for (release of bandReleases(); track release._id) {
+            <a class="card band-release" [routerLink]="['/bands', band()?._id, 'releases']"
+              [queryParams]="{ release: release._id }">
+              <app-release-cover [type]="release.type" [url]="coverForRelease(release)" />
+              <div><strong>{{ release.title || 'Untitled' }}</strong><p class="muted">{{ release.type }}</p></div>
+            </a>
+          }
+        </div>
+      </section>
+    }
+    @if (featuredRelease(); as release) {
+      <a class="card featured-release" [routerLink]="['/bands', band()?._id, 'releases']"
+        [queryParams]="{ release: release._id }">
+        <app-release-cover [type]="release.type" [url]="featuredCover()" />
+        <div>
+          <p class="muted release-label">Latest release · {{ release.type }}</p>
+          <h2>{{ release.title || 'Untitled' }}</h2>
+          @if (release.artist) { <p class="muted">{{ release.artist }}</p> }
+        </div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </a>
+    }
     <div class="library-tools">
       <label>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>

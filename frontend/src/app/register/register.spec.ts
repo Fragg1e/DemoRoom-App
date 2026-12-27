@@ -63,6 +63,15 @@ describe('Register', () => {
     expect(component.errorMessage()).toContain('already uses that email');
   });
 
+  it('keeps sign-in pending while email verification is required', async () => {
+    const { component, http, registration, router } = await submit(sharedPath);
+    registration.flush({ verificationRequired: true }, { status: 202, statusText: 'Accepted' });
+    http.expectNone('/api/users/login');
+    expect(component.password).toBe('');
+    expect(TestBed.inject(AuthService).currentUser()).toBeNull();
+    expect(router.url).toBe('/register');
+  });
+
   it('explains how to continue if sign-in fails after account creation', async () => {
     const { component, http, registration, router } = await submit(sharedPath);
     registration.flush(user, { status: 201, statusText: 'Created' });

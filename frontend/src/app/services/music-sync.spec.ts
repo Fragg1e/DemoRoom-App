@@ -8,7 +8,7 @@ import { VersionService } from './version';
 import { MusicSync } from './music-sync';
 
 describe('Music sync', () => {
-  const token = signal<string | null>('session');
+  const session = signal<number | null>(1);
   let sync: MusicSync;
   let version: number;
   let title: string;
@@ -28,14 +28,14 @@ describe('Music sync', () => {
   beforeEach(() => {
     version = stamp = 1;
     title = 'Echo';
-    token.set('session');
+    session.set(1);
     vi.stubGlobal('showSaveFilePicker', async () => handle);
     download.mockReset().mockReturnValue(of(audio));
     close.mockReset().mockImplementation(async () => { stamp++; });
     abort.mockReset().mockResolvedValue(undefined);
     write.mockReset().mockResolvedValue(undefined);
     TestBed.configureTestingModule({ providers: [
-      { provide: AuthService, useValue: { token } },
+      { provide: AuthService, useValue: { session } },
       { provide: VersionService, useValue: { downloadOriginal: download } },
       { provide: DemoService, useValue: { syncStatus: vi.fn(() => of([{ _id: 'demo', title, currentVersionNumber: version }])) } },
     ] });
@@ -109,7 +109,7 @@ describe('Music sync', () => {
   it('discards an in-flight write on logout', async () => {
     await connect();
     version++;
-    write.mockImplementationOnce(async () => token.set(null));
+    write.mockImplementationOnce(async () => session.set(null));
     await sync.refresh();
     TestBed.tick();
     expect(sync.active('demo')).toBe(false);

@@ -29,7 +29,7 @@ const session = {} as ClientSession;
 const demo = new DemoModel({ _id: demoId });
 const saveDemo = vi.spyOn(DemoModel.prototype, "save");
 const saveVersion = vi.spyOn(DemoVersionModel.prototype, "save");
-const findDemo = vi.spyOn(DemoModel, "findById");
+const findDemo = vi.spyOn(DemoModel, "findOne");
 const transaction = vi.spyOn(mongoose.connection, "transaction");
 const latestLookup = vi.fn();
 
@@ -57,7 +57,9 @@ describe("Demo services", () => {
         expect(await demoService.getAllDemos(bandIds)).toEqual([
             { ...demo.toJSON(), approvalLink: false, listenOnlyLink: false, shared: false, currentVersionNumber: null }
         ]);
-        expect(DemoModel.find).toHaveBeenCalledWith({ bandId: { $in: bandIds } }, "+shareToken +listenToken");
+        expect(DemoModel.find).toHaveBeenCalledWith({
+            bandId: { $in: bandIds }, withdrawnAt: { $exists: false }
+        }, "+shareToken +listenToken");
     });
 
     it.each(["C:\\project\\uploads\\take.mp3", "/project/uploads/take.mp3"])(

@@ -44,6 +44,19 @@ describe('DemoDetail', () => {
     expect(component).toBeTruthy();
   });
 
+  it('loads the published mix from the library play action using the current version ID', async () => {
+    http.expectOne(`${demosUrl}/abc/versions`).flush([]);
+    await harness.navigateByUrl('/demos/def?action=play', DemoDetail);
+    http.expectOne(`${demosUrl}/def`).flush({ ...firstDemo, _id: 'def', currentVersionId: 'published' });
+    harness.detectChanges();
+    const url = `${demosUrl}/def/versions`;
+    http.expectOne(url).flush([
+      { _id: 'published', versionNumber: 1 },
+      { _id: 'later', versionNumber: 2 },
+    ]);
+    http.expectOne(url + '/1/audio').flush(new Blob(['fixture']));
+  });
+
   it('keeps the demo without sending a request when cancelled', () => {
     http.expectOne(`${demosUrl}/abc/versions`).flush([]);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

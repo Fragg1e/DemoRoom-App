@@ -6,7 +6,7 @@ import { applyCommentOperation, commentService, sendCommentResult, type CommentO
 import type { NextFunction, RequestHandler, Response } from "express";
 import { BandModel } from "../models/bandModel.js";
 import { lockBandMembership } from "../services/bandManagement.js";
-import { DemoModel } from "../models/demoModel.js";
+import { availableDemo, DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { ensureListeningCopy } from "../services/listeningCopy.js";
 import { ConflictError, NotFoundError } from "../utils/apperrors.js";
@@ -14,36 +14,67 @@ import { ConflictError, NotFoundError } from "../utils/apperrors.js";
 
 
 const unavailable = () => new NotFoundError("Link unavailable");
+const linkToken = /^[A-Za-z0-9_-]{43}$/;
+const demoId = /^[a-f0-9]{24}$/;
+const receivedShares = (viewerId: string) => ({
+    ...availableDemo, listenerIds: viewerId, userId: { $ne: viewerId }, shareToken: { $type: "string" as const }
+});
 
-export const listenOnly: RequestHandler<{ token: string; versionNumber?: string }> = async (req, res, next) => {
-    const { token, versionNumber } = req.params;
-    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
-    const demo = await DemoModel.findOne({ listenToken: token }).select("title userId bandId currentVersionId").lean();
+export const listReceivedShares: RequestHandler = async (req, res) => {
+    const demos = await DemoModel.find({ ...receivedShares(req.user!.sub), currentVersionId: { $ne: null } })
+        .select("title currentVersionId").sort({ updatedAt: -1, _id: -1 }).lean();
+    const versions = await DemoVersionModel.find({ _id: { $in: demos.map(demo => demo.currentVersionId) } })
+        .select("demoId versionNumber").lean();
+    const byId = new Map(versions.map(version => [String(version._id), version]));
+    res.json(demos.flatMap(demo => {
+        const version = byId.get(String(demo.currentVersionId));
+        return version?.demoId.equals(demo._id)
+            ? [{ id: String(demo._id), title: demo.title, versionNumber: version.versionNumber }]
+            : [];
+    }));
+};
+
+async function resolveListenOnly(token: string) {
+    if (!linkToken.test(token)) throw unavailable();
+    const demo = await DemoModel.findOne({ listenToken: token, ...availableDemo }).select("title userId bandId currentVersionId").lean();
     if (!demo?.currentVersionId || !await BandModel.exists({
         _id: demo.bandId, personal: true, ownerId: demo.userId, memberIds: demo.userId
     })) throw unavailable();
     const version = await DemoVersionModel.findOne({ _id: demo.currentVersionId, demoId: demo._id })
-        .select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
+        .select("versionNumber createdAt audioAlternative").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date; audioAlternative?: string }>();
     if (!version) throw unavailable();
+    return { title: demo.title, version };
+}
+
+export const listenOnly: RequestHandler<{ token: string; versionNumber?: string }> = async (req, res, next) => {
+    const { token, versionNumber } = req.params;
+    const { title, version } = await resolveListenOnly(token);
     if (versionNumber === undefined) {
-        return res.json({ title: demo.title, versionNumber: version.versionNumber, createdAt: version.createdAt });
+        return res.json({ title, versionNumber: version.versionNumber, createdAt: version.createdAt, audioAlternative: version.audioAlternative });
     }
     if (versionNumber !== String(version.versionNumber)) throw unavailable();
-    await sendListeningCopy(String(version._id), res, next);
+    await sendListeningCopy(String(version._id), res, next, async () => {
+        const latest = await resolveListenOnly(token);
+        if (!latest.version._id.equals(version._id)) throw unavailable();
+    });
 };
 
-export async function resolveShared(token: string, userId: string, session: ClientSession | null = null) {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unavailable();
-    const demo = await DemoModel.findOne({ shareToken: token }).session(session).select("+listenerIds +pendingIds");
-    if (!demo?.currentVersionId) throw unavailable();
+export async function resolveShared(reference: string, userId: string, session: ClientSession | null = null) {
+    // The inbox uses demo IDs so it doesn't have to disclose share tokens.
+    const filter = linkToken.test(reference) ? { shareToken: reference, ...availableDemo }
+        : demoId.test(reference) ? { _id: reference, ...receivedShares(userId) } : null;
+    if (!filter) throw unavailable();
+    const demo = await DemoModel.findOne(filter).session(session).select("+listenerIds +pendingIds +shareToken");
+    if (!demo?.shareToken || !demo.currentVersionId) throw unavailable();
 
     const version = await DemoVersionModel.findOne({ _id: demo.currentVersionId, demoId: demo._id })
-        .session(session).select("versionNumber createdAt").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date }>();
+        .session(session).select("versionNumber createdAt audioAlternative").lean<{ _id: typeof demo.currentVersionId; versionNumber: number; createdAt: Date; audioAlternative?: string }>();
     if (!version) throw unavailable();
 
     const direct = demo.userId.equals(userId) || demo.listenerIds?.some(id => id.equals(userId));
     if (direct || await BandModel.exists({ _id: demo.bandId, memberIds: userId }).session(session)) {
-        return { allowed: true as const, viaBand: !direct, demoId: demo._id, bandId: demo.bandId, title: demo.title, version };
+        return { allowed: true as const, viaBand: !direct, demoId: demo._id, bandId: demo.bandId,
+            title: demo.title, version, shareToken: demo.shareToken };
     }
     return { allowed: false as const, pending: demo.pendingIds?.some(id => id.equals(userId)) ?? false };
 }
@@ -51,8 +82,8 @@ export async function resolveShared(token: string, userId: string, session: Clie
 export const getShared: RequestHandler<{ token: string }> = async (req, res) => {
     const access = await resolveShared(req.params.token, req.user!.sub);
     if (!access.allowed) return res.status(403).json({ pending: access.pending });
-    const { versionNumber, createdAt } = access.version;
-    return res.json({ title: access.title, versionNumber, createdAt });
+    const { versionNumber, createdAt, audioAlternative } = access.version;
+    return res.json({ title: access.title, versionNumber, createdAt, audioAlternative });
 };
 
 export const getSharedAudio: RequestHandler<{ token: string; versionNumber: string }> = async (req, res, next) => {
@@ -60,17 +91,25 @@ export const getSharedAudio: RequestHandler<{ token: string; versionNumber: stri
     if (!access.allowed) return res.status(403).json({ pending: access.pending });
     if (req.params.versionNumber !== String(access.version.versionNumber)) throw unavailable();
 
-    await sendListeningCopy(access.version._id.toString(), res, next);
+    await sendListeningCopy(access.version._id.toString(), res, next, async () => {
+        const latest = await resolveShared(req.params.token, req.user!.sub);
+        if (!latest.allowed || latest.shareToken !== access.shareToken || !latest.version._id.equals(access.version._id)) {
+            throw unavailable();
+        }
+    });
 };
 
-export async function sendListeningCopy(versionId: string, res: Response, next: NextFunction) {
+export async function sendListeningCopy(versionId: string, res: Response, next: NextFunction, confirmAccess: () => Promise<void>) {
     let file: string;
     try {
         file = await ensureListeningCopy(versionId);
     } catch {
-        res.status(503).end();
+        res.set("Retry-After", "5").status(503).end();
         return;
     }
+    if (res.destroyed) return;
+    // A cold encode can outlast the share, current version or membership used to authorize it.
+    await confirmAccess();
     if (file.endsWith(".webm")) res.type("audio/webm");
     res.sendFile(file, { root: process.cwd() }, error => {
         if (!error) return;
@@ -91,6 +130,7 @@ export const requestAccess: RequestHandler<{ token: string }> = async (req, res)
     attempts.set(userId, count + 1);
 
     const shareToken = req.params.token;
+    if (!linkToken.test(shareToken)) throw unavailable();
     const access = await resolveShared(shareToken, userId);
     if (!access.allowed && !access.pending) {
         const result = await DemoModel.updateOne(
@@ -156,7 +196,7 @@ export function sharedAuthor(photo: boolean): RequestHandler<{
             return;
         }
         requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        await sendThreadAuthor(res, { ...listenerScope(access, viewerId), shareToken: req.params.token }, req.params.authorId, photo);
+        await sendThreadAuthor(res, { ...listenerScope(access, viewerId), shareToken: access.shareToken }, req.params.authorId, photo);
     };
 }
 
@@ -166,7 +206,7 @@ export const sharedReactors: RequestHandler<{ token: string; versionNumber: stri
         const access = await resolveShared(req.params.token, viewerId);
         if (!access.allowed) return res.status(403).json({ pending: access.pending });
         requireCurrent(req.params.versionNumber, access.version.versionNumber);
-        return res.json(await commentService.reactors({ ...listenerScope(access, viewerId), shareToken: req.params.token }, req.params.commentId));
+        return res.json(await commentService.reactors({ ...listenerScope(access, viewerId), shareToken: access.shareToken }, req.params.commentId));
     };
 
 export const sharedReaction: RequestHandler<{ token: string }> = async (req, res) => {

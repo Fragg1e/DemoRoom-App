@@ -70,7 +70,7 @@ pub fn workspace(ui: &mut Ui, bands: &Value, current: &mut String, all: bool) {
 }
 #[derive(Default)]
 pub struct Page {
-    pub origin: String,
+    pub public_origin: Option<String>,
     pub earlier_draft: Option<String>,
     pub mixes: [u64; 2],
     pub thread: String,
@@ -86,7 +86,7 @@ pub struct Page {
     pub confirm: String,
     pub section: usize,
     pub version: u64,
-    pub link: String,
+    pub member: String,
     pub target: String,
     pub reply: String,
     pub edit: String,
@@ -171,8 +171,8 @@ impl App {
                 || ui.button("Retry").clicked())
         {
             self.page.form.insert("loading".into(), path.into());
-            if self.user.is_empty() {
-                self.send(Command::Guest(self.host.clone(), path.into(), false));
+            if let Some(origin) = &self.page.public_origin {
+                self.send(Command::Guest(origin.clone(), path.into(), false));
             } else {
                 self.request(Method::GET, path, Value::Null, None);
             }
@@ -433,6 +433,7 @@ impl App {
                     for mix in items(&v) {
                         if mix["versionNumber"] == n {
                             ui.label(text(mix, "changeNote"));
+                            crate::community::recording_alternative(ui, mix);
                         }
                     }
                 }

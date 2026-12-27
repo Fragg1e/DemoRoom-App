@@ -34,7 +34,7 @@ pub enum Command {
     Download(String, PathBuf),
     Export(Row, PathBuf),
     Picture(String),
-    Recheck(String, String),
+    Recheck(Option<String>, String),
     Upload(String, PathBuf, String),
     Follow(Row, bool),
     Stop(String),
@@ -72,7 +72,7 @@ pub enum Event {
     Quit,
 }
 
-fn protect(data: &mut [u8], encrypt: bool) -> Result<Vec<u8>> {
+pub(crate) fn protect(data: &mut [u8], encrypt: bool) -> Result<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: data.len().try_into()?,
         pbData: data.as_mut_ptr(),
@@ -420,14 +420,13 @@ fn run(
         let result = (|| -> Result<()> {
             match command {
                 Command::Check => return background.check(&jobs),
-                Command::Recheck(host, path) => {
-                    let req = if let Some(s) = &session {
-                        s.api(&c, &path)
+                Command::Recheck(public_origin, path) => {
+                    let request = if let Some(host) = public_origin {
+                        guest_request(&c, &host, &path)?
                     } else {
-                        ensure!(path.starts_with("shared/listen/"), "Sign in again");
-                        c.get(format!("{}/api/{path}", origin(&host)?))
+                        session.as_ref().context("Sign in first")?.api(&c, &path)
                     };
-                    if let Ok(response) = req.send() {
+                    if let Ok(response) = request.send() {
                         if matches!(response.status().as_u16(), 401 | 403 | 404) {
                             tx.send(Event::Revoked(path))?;
                         } else if response.status().is_success() && path.starts_with("shared/") {
@@ -437,19 +436,14 @@ fn run(
                     return Ok(());
                 }
                 Command::Guest(host, path, audio) => {
-                    let host = origin(&host)?;
-                    ensure!(
-                        path.starts_with("shared/listen/") && !path.contains(".."),
-                        "Invalid listen-only link"
-                    );
-                    let request = c.get(format!("{host}/api/{path}"));
+                    let request = guest_request(&c, &host, &path)?;
                     if audio {
                         match fetch(request) {
                             Ok(bytes) => tx.send(Event::Sound(path, bytes))?,
                             Err(e) if matches!(http_status(&e), Some(403 | 404)) => {
                                 let base = crate::metadata_path(&path)
                                     .context("Invalid listening link")?;
-                                refresh_link(&tx, base, c.get(format!("{host}/api/{base}")))?;
+                                refresh_link(&tx, base, guest_request(&c, &host, base)?)?;
                             }
                             Err(e) => return Err(e),
                         }
@@ -460,11 +454,14 @@ fn run(
                 }
                 Command::Register(host, username, email, password) => {
                     let host = origin(&host)?;
-                    fetch(c.post(format!("{host}/api/users/register")).json(&json!({"username":username.trim(),"email":email.trim(),"password":password})))?;
+                    let data = json(c.post(format!("{host}/api/users/register")).json(&json!({"username":username.trim(),"email":email.trim(),"password":password})))?;
                     tx.send(Event::Registered)?;
-                    tx.send(Event::Message(
-                        "Account created. Sign in to continue.".into(),
-                    ))?;
+                    let message = if data["verificationRequired"] == true {
+                        "Check your inbox for a verification link. Use web login to resend it."
+                    } else {
+                        "Account created. Sign in to continue."
+                    };
+                    tx.send(Event::Message(message.into()))?;
                     return Ok(());
                 }
                 Command::Login(host, email, password) => {
@@ -472,7 +469,13 @@ fn run(
                     let data = json(
                         c.post(format!("{host}/api/users/login"))
                             .json(&json!({"email":email.trim(),"password":password})),
-                    )?;
+                    ).map_err(|error| {
+                        if http_status(&error) == Some(403) {
+                            anyhow::anyhow!("Check whether you need email verification on the web login page.")
+                        } else {
+                            error
+                        }
+                    })?;
                     let user = text(&data["user"], "id");
                     sync::validate_id(&user)?;
                     ensure!(
@@ -585,11 +588,7 @@ fn run(
                                 request = request.json(&body);
                             }
                             let shared = path.starts_with("shared/");
-                            if read
-                                && shared
-                                && (path.starts_with("shared/listen/")
-                                    || path.split('/').count() == 2)
-                            {
+                            if read && shared && path.split('/').count() == 2 {
                                 return refresh_link(&tx, &path, request);
                             }
                             let response = request.send()?;
@@ -745,6 +744,13 @@ fn run(
     background.shutdown();
     tx.send(Event::Quit)?;
     Ok(())
+}
+fn guest_request(c: &Client, host: &str, path: &str) -> Result<RequestBuilder> {
+    ensure!(
+        path.starts_with("shared/listen/") && !path.contains(".."),
+        "Invalid listen-only link"
+    );
+    Ok(c.get(format!("{}/api/{path}", origin(host)?)))
 }
 
 #[cfg(test)]

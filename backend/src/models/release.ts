@@ -21,6 +21,7 @@ export const metadata = z.strictObject({
     artist: z.string().trim().max(160).default(""),
     releaseDate: z.union([z.literal(""), z.iso.date()]).default(""),
     revision: z.number().int().nonnegative().optional(),
+    destinationBandId: trackId.optional(),
     tracks: z.array(track).max(100).optional(),
     crop: cropSchema.nullable().optional()
 });

@@ -10,7 +10,7 @@
     } @else {
       @let zip = needsZip(music);
       <form (submit)="$event.preventDefault(); prepare(music, artist.value, art.files?.[0])">
-        <p>{{ zip ? 'A ZIP with numbered MP3s in the saved track order.' : 'One tagged MP3.' }}
+        <p>{{ zip ? 'Numbered MP3s in the saved track order.' : 'One tagged MP3.' }}
           {{ music.coverUrl ? 'Includes the saved cover.' : '' }} This copy won’t update when mixes change.</p>
         <label>Artist (optional)
           <input #artist maxlength="160" [value]="music.artist" [disabled]="!!progress() || !!ready()">
@@ -24,6 +24,24 @@
         } @else {
           <button type="submit" [disabled]="!!progress()">Prepare {{ zip ? 'ZIP' : 'MP3' }}</button>
         }
+        @if (supportsMusicFolders && !ready()) {
+          <div class="folder-actions">
+            <button type="button" class="secondary" [disabled]="!!progress() || foldersLoading()"
+              (click)="prepare(music, artist.value, art.files?.[0], 'apple')">Save to Apple Music</button>
+            <button type="button" class="secondary" [disabled]="!!progress() || foldersLoading()"
+              (click)="prepare(music, artist.value, art.files?.[0], 'spotify')">Save to Spotify Local Files</button>
+            @if (folderNames().apple) {
+              <button type="button" class="secondary" [disabled]="!!progress()"
+                (click)="prepare(music, artist.value, art.files?.[0], 'apple', true)">Export to another Apple Music folder</button>
+            }
+            @if (folderNames().spotify) {
+              <button type="button" class="secondary" [disabled]="!!progress()"
+                (click)="prepare(music, artist.value, art.files?.[0], 'spotify', true)">Export to another Spotify folder</button>
+            }
+          </div>
+          <p class="muted">Choose your Apple Music folder or a folder enabled in Spotify’s Local Files settings. DemoRoom can remember it for next time.</p>
+        }
+        @if (directStatus()) { <p role="status">{{ directStatus() }}</p> }
         @if (progress()) { <p role="status">{{ progress() }}</p> }
         @if (error()) { <p role="alert">{{ error() }}</p> }
         <p class="muted">Saved files can’t be recalled. {{ zip ? 'Extract the ZIP before importing.' : '' }}</p>

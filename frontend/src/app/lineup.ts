@@ -1,4 +1,5 @@
 import { ActionMenu } from './shared/action-menu';
+import { BandInviteLink } from './shared/band-invite-link';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,7 +9,7 @@ import { BandService, Musician, Roster } from './services/band';
 import { AuthService } from './services/auth';
 
 @Component({
-  imports: [ActionMenu, InstrumentPicker, RouterLink],
+  imports: [ActionMenu, BandInviteLink, InstrumentPicker, RouterLink],
   templateUrl: './lineup.html',
   styles: `
     main { max-width: 48rem; margin: auto; overflow-wrap: anywhere }

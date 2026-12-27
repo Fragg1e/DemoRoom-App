@@ -19,12 +19,20 @@
       }
     </header>
 
+    @if (selectedDemo.artist; as artist) {
+      <section class="demo-artist" aria-label="Artist">
+        <h2>Artist</h2>
+        @if (artist.bandId) { <a [routerLink]="['/bands', artist.bandId]">{{ artist.name }}</a> }
+        @else { <span>{{ artist.name }}</span> }
+      </section>
+    }
+
     @if (canEditDemo() && sharing()) {
       <app-demo-share [demoId]="selectedDemo._id" />
     }
 
-    <app-demo-versions [title]="selectedDemo.title" [demoId]="selectedDemo._id"
-      [playVersion]="action === 'play' ? selectedDemo.currentVersionNumber ?? null : null"
+    <app-demo-versions [title]="selectedDemo.title" [demoId]="selectedDemo._id" [canEditAlternative]="canEditDemo()"
+      [playVersionId]="action === 'play' ? selectedDemo.currentVersionId ?? null : null"
       [showUpload]="canEditDemo() && action === 'upload'">
       @if (canEditDemo()) {
         <details class="edit-panel" [open]="action === 'edit'">

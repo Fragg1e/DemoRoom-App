@@ -16,6 +16,10 @@ impl Window {
                 .unwrap()
                 .starts_with("http://127.0.0.1:")
         );
+        Self::at(host)
+    }
+
+    fn at(host: String) -> Self {
         let (tx, rx) = mpsc::channel();
         let (events, replies) = mpsc::channel();
         thread::spawn(move || worker::live_worker(rx, events));
@@ -123,11 +127,10 @@ impl Window {
         self.sees(title);
     }
     fn open(&mut self, link: &str) {
-        if self.app.tab != 7 {
-            self.click("Open link");
-        }
-        self.app.page.link = link.into();
-        self.press("Open link", if self.app.user.is_empty() { 1 } else { 2 });
+        let url = format!("{}{link}", self.app.host);
+        self.app
+            .receive_link(deep_link::DemoLink::parse(&url).unwrap());
+        self.wait();
     }
     fn play(&mut self, label: &str) {
         self.click(label);
@@ -147,6 +150,22 @@ fn tag() -> String {
         .unwrap()
         .as_micros()
         .to_string()
+}
+
+#[test]
+fn private_link_requires_confirmation_before_switching_sign_in_servers() {
+    let mut window = Window::at("https://known.example.test".into());
+    window.app.email = "account@example.test".into();
+    window.app.password = "typed password".into();
+    let link = format!("https://other.example.test/s/{}", "a".repeat(43));
+    window.app.receive_link(deep_link::DemoLink::parse(&link).unwrap());
+    window.sees("Use this server");
+    assert_eq!(window.app.host, "https://known.example.test");
+    assert!(!window.app.busy);
+    window.click("Use this server");
+    assert_eq!(window.app.host, "https://other.example.test");
+    assert!(window.app.email.is_empty());
+    assert!(window.app.password.is_empty());
 }
 
 #[test]
@@ -175,7 +194,12 @@ fn creator_listener_guest() {
     listener.click("Request access");
     listener.sees("Approval pending");
     listener.sees(&listener.app.uid.clone());
+    other.click("Menu");
+    other.click("Sign out");
     other.open(&approval);
+    other.sees("Sign in to open the demo");
+    other.app.password = format!("c7!Xv2_Ly5^Pq8!{tag}b");
+    other.press("Sign in", 1);
     other.click("Request access");
     owner.click("Refresh");
     owner.sees(&listener.app.uid.clone());
@@ -186,7 +210,8 @@ fn creator_listener_guest() {
         .position(|v| v["id"] == listener.app.uid)
         .unwrap();
     owner.press("Approve", pos);
-    listener.click("Refresh");
+    listener.click("Back to Shared");
+    listener.click("Late Train");
     listener.play("Play");
     listener
         .app
@@ -211,13 +236,8 @@ fn creator_listener_guest() {
     owner.click("Late Train");
     owner.click("Save set");
     owner.sees("Evening");
-    let set = text(&owner.app.page.data["listening-sets"]["sets"][0], "path").to_owned();
-    other.open(&set);
-    assert!(other.app.status.contains("404"), "{}", other.app.status);
-    listener.open(&set);
-    listener.play("Play all");
-    listener.open(&approval);
-    listener.play("Play");
+    owner.click("Play set");
+    owner.play("Play all");
     owner.app.send(Command::Upload(
         id.clone(),
         tone("stereo"),
@@ -245,8 +265,10 @@ fn creator_listener_guest() {
     owner.press("Remove", pos);
     owner.click("Confirm Remove");
     listener.click("Fire  1");
-    listener.sees("Request access");
+    listener.sees("This demo is no longer available.");
     assert!(listener.app.sound.is_none());
+    listener.click("Back to Shared");
+    listener.sees("No demos have been shared with you yet.");
     guest.click("Refresh");
     guest.sees("Version 2");
     owner.press("Disable link", 1);

@@ -10,6 +10,8 @@ import { AuthService } from "../src/services/auth.js";
 import { BandModel } from "../src/models/bandModel.js";
 import { DemoModel } from "../src/models/demoModel.js";
 import { DemoVersionModel } from "../src/models/demoVersionModel.js";
+import { UserModel } from "../src/models/userModel.js";
+import { makeTestRecording, removeTestRecording } from "./recordingFixture.js";
 
 vi.mock("../src/config/env.js", () => ({
     env: { jwtSecret: "demoroom-test-secret-for-signed-tokens", jwtExpiresIn: "15m" }
@@ -27,13 +29,19 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
     let path: string;
     let bandId: string;
     let dbName: string;
+    let recording: string;
 
     beforeAll(async () => {
+        recording = await makeTestRecording();
         dbName = "releases_test_" + randomUUID();
         await mongoose.connect(uri!, { dbName });
+        await UserModel.insertMany([owner, member, stranger].map(_id => ({
+            _id, username: "Release fixture", email: _id + "@example.test", passwordHash: "fixture"
+        })));
     });
 
     afterAll(async () => {
+        await removeTestRecording(recording);
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
     });
@@ -62,6 +70,26 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
     async function catalogue() {
         return (await api.get(path).set(auth, token(owner)).expect(200)).body;
     }
+
+    it("moves a release only to an authorized band with recordings from that workspace", async () => {
+        const destination = await BandModel.create({ name: "Other project", ownerId: owner, memberIds: [owner, member] });
+        const closed = await BandModel.create({ name: "Closed", ownerId: stranger, memberIds: [stranger] });
+        const original = await demoWithMix();
+        const target = await demoWithMix(destination.id);
+        const release = (await api.post(path).set(auth, token(owner))
+            .send({ title: "New EP", type: "EP", tracks: [original.track] }).expect(201)).body;
+        const changes = { revision: release.revision, destinationBandId: destination.id };
+        await save(release._id).send({ ...changes, destinationBandId: closed.id }).expect(404);
+        await save(release._id).send(changes).expect(400);
+        await save(release._id).send({ ...changes, tracks: [target.track] }).expect(200);
+        expect((await catalogue()).releases).toEqual([]);
+        const next = "/api/bands/" + destination.id + "/releases";
+        const summary = await api.get(next + "/summary").set(auth, token(member)).expect(200);
+        expect(summary.body).toEqual([expect.objectContaining({ _id: release._id, title: "New EP", type: "EP" })]);
+        await api.get(next + "/summary").set(auth, token(stranger)).expect(404);
+        await api.get("/api/demos/" + target.demo.id).set(auth, token(member)).expect(200)
+            .expect(result => expect(result.body.artist).toEqual({ name: "Other project", bandId: destination.id }));
+    });
 
     it("pages only authorized demos and scopes polling to the requested membership", async () => {
         const {demo} = await demoWithMix();
@@ -97,7 +125,7 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
 
     it("rotates desktop credentials, scopes downloads, follows only opted-in mixes, and rechecks membership", async () => {
         const { demo, mix, track } = await demoWithMix();
-        await mix.updateOne({ audioPath: "recordings/sample.mp3" });
+        await mix.updateOne({ audioPath: recording });
         const release = await draft();
         await save(release._id).send({ revision: release.revision, title: "Test", type: "EP", tracks: [track] }).expect(200);
         const url = "/api/sync/release/" + release._id;
@@ -110,7 +138,7 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         const pinned = await connect(url, false);
         await read(pinned, "audio/" + mix.id).set("Range", "bytes=0-9").expect(206);
         await api.get(path).set(auth, pinned).expect(401);
-        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "new", audioPath: "recordings/sample.mp3" });
+        const next = await DemoVersionModel.create({ demoId: demo.id, versionNumber: 2, changeNote: "new", audioPath: recording });
         await demo.updateOne({ currentVersionId: next.id });
         expect((await read(pinned).expect(200)).body.tracks[0].id).toBe(mix.id);
         await read(pinned, "audio/" + next.id).expect(404);
@@ -266,6 +294,43 @@ describe.skipIf(!uri)("Release tracklists and cover art", () => {
         expect(replacement.g).toBeGreaterThan(replacement.r);
         await save(release._id).send({ revision: release.revision, crop: null }).expect(200);
         await api.get(cover).set(auth, token(owner)).expect(404);
+    });
+
+    it("features the latest album and builds its private default artwork in track order", async () => {
+        const { default: sharp } = await import("sharp");
+        const art = (background: string) => sharp({ create: { width: 256, height: 256, channels: 3, background } })
+            .png().toBuffer();
+        const tracks = [];
+        for (const colour of ["red", "blue", "green"]) {
+            const { track } = await demoWithMix();
+            tracks.push(track);
+            const single = (await api.post(path).set(auth, token(owner)).send({ title: colour, tracks: [track] }).expect(201)).body;
+            await artwork(single, await art(colour)).expect(200);
+        }
+        const album = (await api.post(path).set(auth, token(owner))
+            .send({ title: "Featured", type: "Album", tracks }).expect(201)).body;
+        expect(album.automaticCover).toBe(true);
+        await api.get(path + "/latest").set(auth, token(member)).expect(200).expect(response => {
+            expect(response.body).toMatchObject({ _id: album._id, title: "Featured", automaticCover: true });
+        });
+        await api.get(path + "/latest").set(auth, token(stranger)).expect(404);
+        const cover = path + "/" + album._id + "/cover";
+        const { body } = await api.get(cover + "?revision=" + album.revision).set(auth, token(member)).expect(200);
+        await api.get(cover).set(auth, token(stranger)).expect(404);
+        await api.get(cover + "/source").set(auth, token(owner)).expect(404);
+        const readTile = async (left: number, top: number) => {
+            const raw = await sharp(body).extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
+            return [...raw].indexOf(Math.max(...raw));
+        };
+        expect(await readTile(192, 384)).toBe(0);
+        expect(await readTile(576, 192)).toBe(2);
+        expect(await readTile(576, 576)).toBe(1);
+        const custom = (await artwork(album, await art("yellow")).expect(200)).body;
+        expect(custom.automaticCover).toBeUndefined();
+        const manual = await api.get(cover).set(auth, token(member)).expect(200);
+        const { dominant } = await sharp(manual.body).stats();
+        expect(dominant.r).toBeGreaterThan(230);
+        expect(dominant.g).toBeGreaterThan(230);
     });
 
     it("preserves the cover when a replacement has an unsupported type, invalid dimensions or exceeds the file limit", async () => {

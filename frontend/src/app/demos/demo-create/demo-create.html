@@ -22,7 +22,8 @@
       </select>
 
       <label for="audio">MP3 recording</label>
-      <input id="audio" type="file" accept=".mp3" (change)="onFileSelected($event)" />
+      <input id="audio" type="file" accept=".mp3" aria-describedby="recording-permission" (change)="onFileSelected($event)" />
+      <p id="recording-permission">Upload recordings you have permission to share, including the music and performances they contain.</p>
 
       <button type="submit" [disabled]="creating() || !bands().length">Upload demo</button>
       <p role="status">{{ createMessage() }}</p>

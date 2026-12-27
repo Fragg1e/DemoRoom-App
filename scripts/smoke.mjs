@@ -77,8 +77,12 @@ async function restart() {
 
 await checkRoutes('/s/' + 'a'.repeat(43));
 const openApi = await request('/openapi.json');
-assert.equal(openApi.status, 200);
-assert.match((await openApi.json()).openapi, /^3\./);
+assert.equal(openApi.status, 404, 'production does not expose the API specification');
+await openApi.body?.cancel();
+const privateApi = await request('/api/users/me');
+assert.equal(privateApi.status, 401);
+assert.match(privateApi.headers.get('cache-control'), /no-store/);
+await privateApi.body?.cancel();
 assert.match(container ?? '', /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/, 'set SMOKE_CONTAINER to the disposable app container');
 const originalV1 = tone(440);
 const originalV2 = tone(660);

@@ -46,19 +46,12 @@ impl App {
                     ui.close_menu();
                 }
                 for (i, t) in [
-                    "My demos",
-                    "Releases",
-                    "Sync",
-                    "Reviews",
-                    "Sets",
-                    "Bands",
-                    "Account",
-                    "Open link",
+                    "My demos", "Releases", "Sync", "Reviews", "Sets", "Bands", "Account", "Shared",
                 ]
                 .iter()
                 .enumerate()
                 {
-                    if app.user.is_empty() && !matches!(i, 0 | 2 | 7) {
+                    if app.user.is_empty() && !matches!(i, 0 | 2) {
                         continue;
                     }
                     let t = if app.user.is_empty() && i == 0 {
@@ -121,6 +114,11 @@ impl App {
                     if !self.user.is_empty() && ui.button("Sign out").clicked() {
                         ui.close_menu();
                         self.send(Command::Logout);
+                    }
+                    if let Ok(origin) = worker::origin(self.page.public_origin.as_deref().unwrap_or(&self.host))
+                        && ui.hyperlink_to("Help and reporting", format!("{origin}/support")).clicked()
+                    {
+                        ui.close_menu();
                     }
                     if ui.add(Button::new("Quit").frame(false)).clicked() {
                         self.quit(ui.ctx());
@@ -259,12 +257,13 @@ impl App {
                             ui.add_enabled_ui(!self.busy && !self.quitting, |ui| {
                                 match self.tab {
                                     2 => self.sync_panel(ui),
-                                    7 => self.links(ui),
+                                    7 if self.page.public_origin.is_some() => self.shared(ui),
                                     _ if self.user.is_empty() => self.login(ui),
                                     0 | 1 => self.library(ui),
                                     3 => self.reviews(ui),
                                     4 => self.sets(ui),
                                     5 => self.bands_page(ui),
+                                    7 => self.shared(ui),
                                     _ => self.account(ui),
                                 }
                                 ui.add_space(24.);

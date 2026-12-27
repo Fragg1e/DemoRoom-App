@@ -43,20 +43,26 @@ final class RoomApi {
         }
     }
 
-    record Track(String id, String title, int version, String audioPath) {}
+    record Track(String id, String title, int version, String audioPath, String audioAlternative) {}
     record Room(String title, List<Track> tracks, boolean accessRequired, boolean pending) {}
 
     static final class HttpError extends IOException {
         final int status;
         final boolean pending;
+        final boolean verificationRequired;
 
         HttpError(int status) {
             this(status, false);
         }
 
         HttpError(int status, boolean pending) {
+            this(status, pending, false);
+        }
+
+        HttpError(int status, boolean pending, boolean verificationRequired) {
             this.status = status;
             this.pending = pending;
+            this.verificationRequired = verificationRequired;
         }
     }
 
@@ -76,9 +82,9 @@ final class RoomApi {
         return new Link(path);
     }
 
-    void register(String username, String email, String password) throws Exception {
+    boolean register(String username, String email, String password) throws Exception {
         JSONObject data = new JSONObject().put("username", username).put("email", email).put("password", password);
-        json("/api/users/register", "POST", null, data);
+        return json("/api/users/register", "POST", null, data).optBoolean("verificationRequired");
     }
 
     String login(String email, String password) throws Exception {
@@ -158,7 +164,8 @@ final class RoomApi {
     private Track track(JSONObject item, String path, String id) throws Exception {
         int version = item.getInt("versionNumber");
         if (version < 1) throw new IOException("Invalid version");
-        return new Track(id, item.getString("title"), version, path + "/audio/" + version);
+        return new Track(id, item.getString("title"), version, path + "/audio/" + version,
+                item.optString("audioAlternative", ""));
     }
 
     private JSONObject json(String path, String method, String token, JSONObject body) throws Exception {
@@ -176,8 +183,14 @@ final class RoomApi {
             if (status == 403 && path.startsWith("/api/shared/") && method.equals("GET")) {
                 throw new HttpError(status, readJson(connection.getErrorStream()).optBoolean("pending"));
             }
+            if (status == 403 && path.equals("/api/users/login")) {
+                InputStream error = connection.getErrorStream();
+                boolean verificationRequired = error != null &&
+                        "EMAIL_VERIFICATION_REQUIRED".equals(readJson(error).optString("code"));
+                throw new HttpError(status, false, verificationRequired);
+            }
             if (status < 200 || status >= 300) throw new HttpError(status);
-            if (status == 202 || status == 204) return new JSONObject();
+            if (status == 204 || (status == 202 && !path.equals("/api/users/register"))) return new JSONObject();
             return readJson(connection.getInputStream());
         } finally {
             connection.disconnect();

@@ -11,13 +11,16 @@ cargo test --locked --manifest-path desktop/Cargo.toml
 cargo build --locked --release --manifest-path desktop/Cargo.toml
 ```
 
-Sign in or create an account. Enter the HTTPS origin of your server or `http://localhost:3000` for local development. Leave off the `/api` path. Use **Open link** to paste a link for that server. Listen-only links work while signed out. Sign in for approval links, band invitations and listening sets.
+Sign in or create an account. Enter the HTTPS origin of your server or `http://localhost:3000` for local development. Leave off the `/api` path.
+
+Run the app once to register DemoRoom links with Windows. Open a shared demo link in your browser and choose **Open in Windows app**. Private demos open after you sign in to the link's server. If the link points to a different server, Windows app sign-in requires you to select **Use this server** first. Confirm the displayed address before entering your credentials. Listen-only demos open directly. Open received listening set links and band invitation links in your browser.
 
 ## Library and collaboration
 
 - **Home** opens your favourite band or personal library. **My demos** opens your personal workspace. Choose **All workspaces** to search across bands. The smaller window layout puts navigation in **Menu**.
 - **Upload demo** accepts a title, description, destination and MP3. Select a row title or its **•••** button to play a version, download an original, restore a mix, post feedback or upload another MP3 with a change note. Use **Refresh** for changes made elsewhere.
 - **Sharing** lets the creator manage approval links and listeners. Personal demos can also have a separate listen-only link. Anyone who receives that link can listen. Disabling an approval link removes its approvals and pending requests.
+- **Shared** lists demos you've been approved to listen to. Select a demo to play its current mix, see comments and leave feedback.
 - **Reviews** shows requests and listener comments by version. **Sets** lets you order demos with approval links. Recipients can play only tracks they already have access to.
 - **Bands** manages invitations, membership and profile visibility. **Account** lets you edit your bio, instruments and photo.
 - **Releases** lets you choose recordings, edit the track order and crop artwork. **Export to Music** saves a tagged MP3 or ZIP. Pick a new filename to keep existing files intact.

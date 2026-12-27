@@ -2,9 +2,8 @@ import { reactionSchema } from "../models/reactionModel.js";
 import { validate } from "../middleware/validate.middleware.js";
 import { createCommentSchema, editCommentSchema, commentReactionSchema } from "../models/commentModel.js";
 import { Router } from "express";
-import { listenOnly } from "../controllers/shared.js";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
-import { sharedAuthor, sharedReaction, sharedComments, sharedCommentOperation, sharedReactors, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
+import { listenOnly, listReceivedShares, sharedAuthor, sharedReaction, sharedComments, sharedCommentOperation, sharedReactors, getShared, getSharedAudio, requestAccess } from "../controllers/shared.js";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -15,6 +14,7 @@ router.get("/listen/:token", listenOnly);
 router.get("/listen/:token/audio/:versionNumber", listenOnly);
 router.use(authenticateJWT);
 
+router.get("/", listReceivedShares);
 router.get("/:token", getShared);
 router.route("/:token/reaction")
     .get(sharedReaction)

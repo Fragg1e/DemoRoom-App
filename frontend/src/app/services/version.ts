@@ -33,6 +33,12 @@ export class VersionService {
         return this.http.post<Version>(`${this.baseUrl}/${demoId}/versions/${version}/restore`, { currentVersionId });
     }
 
+    saveAudioAlternative(demoId: string, version: number, audioAlternative: string) {
+        return this.http.put<{ audioAlternative: string }>(
+            `${this.baseUrl}/${demoId}/versions/${version}/audio-alternative`, { audioAlternative },
+        );
+    }
+
     addVersion(demoId: string, audio: File, changeNote: string) {
         const formData = new FormData();
         formData.append('audio', audio);

@@ -57,6 +57,7 @@ const demoSchema = new Schema<IDemo>({
     },
     shareToken: { type: String, select: false, unique: true, sparse: true },
     listenToken: { type: String, select: false, unique: true, sparse: true },
+    withdrawnAt: { type: Date, select: false },
     pendingIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     listenerIds: { type: [Schema.Types.ObjectId], ref: "User", select: false },
     reviewVersionId: { type: Schema.Types.ObjectId, select: false },
@@ -80,6 +81,7 @@ const demoSchema = new Schema<IDemo>({
 });
 
 export interface IDemo {
+    withdrawnAt?: Date;
     updatedAt?: Date;
     title: string;
     description: string;
@@ -95,5 +97,8 @@ export interface IDemo {
     currentVersionId: Types.ObjectId | null;
 }
 
+export const availableDemo = { withdrawnAt: { $exists: false } };
+
 demoSchema.index({ bandId: 1, updatedAt: -1, _id: -1 });
+demoSchema.index({ listenerIds: 1, updatedAt: -1, _id: -1 });
 export const DemoModel = model<IDemo>("Demo", demoSchema);

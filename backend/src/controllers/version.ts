@@ -95,6 +95,7 @@ export class VersionController {
             return;
         }
 
+        res.locals.demoWorkspace = band;
         next();
     };
 

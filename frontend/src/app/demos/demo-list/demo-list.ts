@@ -1,9 +1,12 @@
 import { ActionMenu } from '../../shared/action-menu';
+import { BandInviteLink } from '../../shared/band-invite-link';
 import { DatePipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, expand, forkJoin, map, Observable, of, Subject, switchMap, take } from 'rxjs';
+import { catchError, EMPTY, expand, forkJoin, ignoreElements, map, merge, Observable, of, Subject, switchMap, take, tap } from 'rxjs';
+import { ReleaseCover, ReleaseSummary, releaseCoverUrl } from '../../shared/release-cover';
 import { DemoService } from '../../services/demo';
 import { BandService } from '../../services/band';
 import { Band } from '../../models/band';
@@ -12,7 +15,7 @@ import { Demo } from '../../models/demo';
 import { AuthService } from '../../services/auth';
 
 @Component({
-  imports: [ActionMenu, RouterLink, DatePipe],
+  imports: [ActionMenu, BandInviteLink, RouterLink, DatePipe, ReleaseCover],
   selector: 'app-demo-list',
   styleUrl: './demo-list.css',
   templateUrl: './demo-list.html',
@@ -21,8 +24,19 @@ export class DemoList {
   private bands = inject(BandService);
   private demos = inject(DemoService);
   private route = inject(ActivatedRoute);
+  private readonly http = inject(HttpClient);
   private rows = signal<Demo[]>([]);
   band = signal<Band | null>(null);
+  protected readonly featuredRelease = signal<ReleaseSummary | null>(null);
+  protected readonly bandReleases = signal<ReleaseSummary[]>([]);
+  protected coverForRelease(release: ReleaseSummary) {
+    return releaseCoverUrl('/api/bands/' + this.band()?._id + '/releases', release);
+  }
+  protected readonly featuredCover = computed(() => {
+    const release = this.featuredRelease();
+    const band = this.band();
+    return release && band ? releaseCoverUrl('/api/bands/' + band._id + '/releases', release) : null;
+  });
   loading = signal(true);
   fetchingMore = signal(false);
   hasMore = signal(false);
@@ -75,13 +89,15 @@ export class DemoList {
         this.hasMore.set(false);
         this.limit.set(100);
         this.band.set(null);
+        this.featuredRelease.set(null);
+        this.bandReleases.set([]);
         this.query.set('');
         this.loading.set(true);
         this.errorMessage.set('');
         return this.workspace(params.get('id')).pipe(
           switchMap(band => {
             this.band.set(band);
-            return this.demos.getDemos(band?._id).pipe(
+            const demos = this.demos.getDemos(band?._id).pipe(
               expand(({ before }) => {
                 this.fetchingMore.set(false);
                 this.hasMore.set(!!before);
@@ -97,6 +113,21 @@ export class DemoList {
               }),
               map(({ items }) => band ? items.filter(d => d.bandId === band._id) : items),
             );
+            const route = this.route.snapshot.routeConfig?.path;
+            if (!band) return demos;
+            if (route === 'bands/:id') {
+              const releases = this.http.get<ReleaseSummary[]>('/api/bands/' + band._id + '/releases/summary').pipe(
+                tap(rows => this.bandReleases.set(rows)), catchError(() => EMPTY), ignoreElements(),
+              );
+              return merge(demos, releases);
+            }
+            if (route !== '' && route !== 'library') return demos;
+            const featured = this.http.get<ReleaseSummary | null>('/api/bands/' + band._id + '/releases/latest').pipe(
+              tap(release => this.featuredRelease.set(release)),
+              catchError(() => EMPTY),
+              ignoreElements(),
+            );
+            return merge(demos, featured);
           }),
           catchError(() => {
             this.errorMessage.set('Could not open this library. Check your membership and try again.');

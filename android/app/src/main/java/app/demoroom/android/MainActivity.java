@@ -1,6 +1,7 @@
 package app.demoroom.android;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -10,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
@@ -178,6 +180,26 @@ public final class MainActivity extends Activity {
         content.removeAllViews();
         drawToolbar();
         drawPlayer();
+        drawContent();
+        if (!BuildConfig.API_ORIGIN.isEmpty()) {
+            button(content, "Help and reporting", false, false, this::openSupport);
+        }
+    }
+
+    private void openSupport() {
+        openWeb("/support");
+    }
+
+    private void openWeb(String path) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_ORIGIN + path)));
+        } catch (ActivityNotFoundException error) {
+            message = "A web browser is needed to open DemoRoom.";
+            draw();
+        }
+    }
+
+    private void drawContent() {
         if (BuildConfig.API_ORIGIN.isEmpty()) {
             text("This build needs a DemoRoom server.");
             return;
@@ -192,6 +214,7 @@ public final class MainActivity extends Activity {
             form.setPadding(dp(22), dp(20), dp(22), dp(22));
             auth.addView(form);
             heading(form, registering ? "Create account" : "Log in");
+            if (registering) button(form, "Privacy notice", false, false, () -> openWeb("/privacy"));
             if (link != null) label(form, "Your listening link will open after sign-in.", 15, getColor(R.color.muted));
             EditText username = registering ? field(form, "Username", usernameText, InputType.TYPE_CLASS_TEXT) : null;
             EditText email = field(form, "Email", emailText, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
@@ -204,28 +227,31 @@ public final class MainActivity extends Activity {
                 emailText = email.getText().toString().trim();
                 String secret = password.getText().toString();
                 if (username != null) usernameText = username.getText().toString().trim();
-                if (emailText.isEmpty() || secret.isEmpty()) {
-                    message = "Enter your email and password.";
-                    draw();
+                if (emailText.isEmpty()) {
+                    email.setError("Enter your email address.");
+                    email.requestFocus();
+                    return;
+                }
+                if (secret.isEmpty()) {
+                    password.setError("Enter your password.");
+                    password.requestFocus();
                     return;
                 }
                 if (!registering) {
                     signIn(emailText, secret, false);
                     return;
                 }
-                if (usernameText.isEmpty() || usernameText.length() > 100) {
-                    message = "Enter a username of up to 100 characters.";
-                    draw();
+                if (username != null && (usernameText.isEmpty() || usernameText.length() > 100)) {
+                    username.setError("Enter a username of up to 100 characters.");
+                    username.requestFocus();
                     return;
                 }
                 String name = usernameText;
                 String address = emailText;
-                run("Creating account…", () -> {
-                    api.register(name, address, secret);
-                    return address;
-                }, registered -> {
+                run("Creating account…", () -> api.register(name, address, secret), verificationRequired -> {
                     registering = false;
-                    signIn(registered, secret, true);
+                    if (verificationRequired) message = "Check your inbox for a verification link. Use web login to resend it.";
+                    else signIn(address, secret, true);
                 }, "Could not create an account. Check your email and choose a strong password.");
             });
             button(form, registering ? "Back to log in" : "Create account", false, true, () -> {
@@ -240,6 +266,7 @@ public final class MainActivity extends Activity {
                 message = "";
                 draw();
             });
+            if (!registering) button(form, "Open web login", false, true, () -> openWeb("/login"));
             return;
         }
 
@@ -316,6 +343,7 @@ public final class MainActivity extends Activity {
         if (!link.isSet() && !room.tracks().isEmpty()) {
             RoomApi.Track track = room.tracks().get(0);
             if (activeTrack == null) button(content, "Play recording", true, true, () -> play(track, false));
+            showAudioAlternative(content, track);
             return;
         }
         if (room.tracks().size() > 1) {
@@ -346,7 +374,15 @@ public final class MainActivity extends Activity {
             label(info, "Version " + track.version(), 14, getColor(R.color.muted)).setTypeface(Typeface.MONOSPACE);
             Button play = button(line, "Play", false, false, () -> play(track, false));
             play.setContentDescription("Play " + track.title());
+            showAudioAlternative(info, track);
         }
+    }
+
+    private void showAudioAlternative(LinearLayout parent, RoomApi.Track track) {
+        if (track.audioAlternative().isBlank()) return;
+        TextView title = label(parent, "Audio text alternative", 16, getColor(R.color.text));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) title.setAccessibilityHeading(true);
+        label(parent, track.audioAlternative(), 16, getColor(R.color.text)).setTextIsSelectable(true);
     }
 
     private void signIn(String email, String secret, boolean created) {
@@ -505,6 +541,8 @@ public final class MainActivity extends Activity {
                         return;
                     } else if (registering && error instanceof RoomApi.HttpError response && response.status == 409) {
                         message = "This email is already registered. Log in to continue.";
+                    } else if (error instanceof RoomApi.HttpError response && response.verificationRequired) {
+                        message = "Verify your email address, then log in. Use web login to resend the link.";
                     } else {
                         message = errorMessage;
                     }
@@ -711,8 +749,14 @@ public final class MainActivity extends Activity {
         button.setMinimumWidth(dp(48));
         button.setMinWidth(dp(48));
         button.setPadding(dp(13), dp(6), dp(13), dp(6));
-        GradientDrawable shape = box(primary ? ACTION : getColor(R.color.surface), primary ? ACTION : getColor(R.color.border), 10);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x26000000), shape, null));
+        int fill = primary ? ACTION : getColor(R.color.surface);
+        GradientDrawable shape = box(fill, primary ? ACTION : getColor(R.color.border), 10);
+        GradientDrawable focused = box(fill, primary ? ACTION_TEXT : getColor(R.color.accent), 10);
+        focused.setStroke(dp(3), primary ? ACTION_TEXT : getColor(R.color.accent));
+        android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, focused);
+        background.addState(new int[]{}, shape);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x26000000), background, null));
         button.setEnabled(!busy);
         if (busy) button.setAlpha(0.65f);
         button.setOnClickListener(view -> action.run());

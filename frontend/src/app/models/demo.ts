@@ -10,6 +10,7 @@ export interface Demo {
   bandId: string;
   userId: string;
   currentVersionId: string | null;
+  artist?: { name: string; bandId?: string } | null;
   tempo?: number;
   key?: string;
 }

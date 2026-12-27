@@ -1,10 +1,10 @@
-import { DemoModel } from "../models/demoModel.js";
+import { availableDemo, DemoModel } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import type { ReleaseTrack } from "../models/release.js";
 import { ValidationError } from "../utils/apperrors.js";
 
 export async function releaseDemos(bandId: string, selected?: string[]) {
-    const demos = await DemoModel.find({ bandId }).select("title currentVersionId").sort({ title: 1 }).lean();
+    const demos = await DemoModel.find({ ...availableDemo, bandId }).select("title currentVersionId").sort({ title: 1 }).lean();
     const versions = await DemoVersionModel.find({
         demoId: { $in: demos.map(demo => demo._id) },
         ...(selected && { _id: { $in: [...new Set([...selected, ...demos.map(d => d.currentVersionId)])] } })
@@ -45,7 +45,7 @@ export async function validateNewTracks(bandId: string, tracks: ReleaseTrack[], 
     });
     if (!candidates.length) return;
 
-    const demos = await DemoModel.find({ bandId, _id: { $in: candidates.map(track => track.demoId) } })
+    const demos = await DemoModel.find({ ...availableDemo, bandId, _id: { $in: candidates.map(track => track.demoId) } })
         .select("_id").lean();
     const demoIds = new Set(demos.map(demo => String(demo._id)));
     if (candidates.some(track => !demoIds.has(track.demoId!))) {

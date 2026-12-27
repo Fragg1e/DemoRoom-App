@@ -10,6 +10,32 @@ import { AuthService } from './auth';
 class TestPage {}
 
 describe('AuthService', () => {
+  it('restores a browser session, renews the token without replacing playback, and revokes it on logout', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting(), provideRouter([])] });
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpTestingController);
+    const playback = TestBed.inject(Playback);
+    const user = { id: 'abc', username: 'Alex', email: 'alex@example.com' };
+    const url = '/api/users/session';
+    auth.restore().subscribe();
+    const refresh = http.expectOne({ method: 'POST', url });
+    expect(refresh.request.headers.get('X-DemoRoom-Session')).toBe('browser');
+    refresh.flush({ user, token: 'first', refreshable: true });
+    const session = auth.session();
+    playback.select('/api/demos/example', { title: 'Example', versionNumber: 1 }, false, new Blob());
+    auth.renew().subscribe();
+    auth.renew().subscribe();
+    http.expectOne({ method: 'POST', url }).flush({ user, token: 'second', refreshable: true });
+    TestBed.tick();
+    expect(auth.token()).toBe('second');
+    expect(auth.session()).toBe(session);
+    expect(playback.track()?.mix.title).toBe('Example');
+    auth.logout();
+    http.expectOne({ method: 'DELETE', url }).flush(null);
+    expect(auth.token()).toBeNull();
+    http.verify();
+  });
+
   it('stores the signed-in user and clears the session on logout', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
     const service = TestBed.inject(AuthService);

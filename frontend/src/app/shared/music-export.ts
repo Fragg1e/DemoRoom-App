@@ -27,7 +27,7 @@ export function filename(value: string) {
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? '_' + clean : clean;
 }
 
-export async function buildMusicExport(item: MusicExport, cover: ArrayBuffer | undefined,
+export async function* musicFiles(item: MusicExport, cover: ArrayBuffer | undefined,
   load: (track: MusicTrack, index: number) => Promise<ArrayBuffer>) {
   async function tagged(track: MusicTrack, index: number) {
     const source = await load(track, index);
@@ -42,19 +42,21 @@ export async function buildMusicExport(item: MusicExport, cover: ArrayBuffer | u
     return writer.addTag();
   }
 
-  async function* entries() {
-    const width = Math.max(2, String(item.tracks.length).length);
-    for (const [index, track] of item.tracks.entries()) {
-      const prefix = String(index + 1).padStart(width, '0');
-      yield { name: prefix + ' - ' + filename(track.title) + '.mp3', input: await tagged(track, index) };
-    }
+  const width = Math.max(2, String(item.tracks.length).length);
+  for (const [index, track] of item.tracks.entries()) {
+    const prefix = needsZip(item) ? String(index + 1).padStart(width, '0') + ' - ' : '';
+    const suffix = item.type === 'Demo' ? ' - v' + track.version : '';
+    yield { name: prefix + filename(track.title) + suffix + '.mp3', input: await tagged(track, index) };
   }
+}
 
+export async function buildMusicExport(item: MusicExport, cover: ArrayBuffer | undefined,
+  load: (track: MusicTrack, index: number) => Promise<ArrayBuffer>) {
+  const files = musicFiles(item, cover, load);
   if (needsZip(item)) {
-    return { name: filename(item.title) + '.zip', blob: await downloadZip(entries()).blob() };
+    return { name: filename(item.title) + '.zip', blob: await downloadZip(files).blob() };
   }
-  const track = item.tracks[0];
-  const suffix = item.type === 'Demo' ? ' - v' + track.version : '';
-  return { name: filename(track.title) + suffix + '.mp3',
-    blob: new Blob([await tagged(track, 0)], { type: 'audio/mpeg' }) };
+  const { value: file } = await files.next();
+  if (!file) throw new Error('Empty tracklist');
+  return { name: file.name, blob: new Blob([file.input], { type: 'audio/mpeg' }) };
 }

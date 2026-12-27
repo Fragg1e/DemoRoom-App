@@ -299,7 +299,7 @@ describe('DemoVersions', () => {
     fixture.detectChanges();
     const player = audio();
     expect(player?.getAttribute('src')).toBe('blob:mix2');
-    expect(player?.controls).toBe(true);
+    expect(shell.nativeElement.querySelector('[aria-label="Play"]')).toBeTruthy();
     expect(createObjectURL).toHaveBeenCalledWith(recording);
   });
 
@@ -335,7 +335,8 @@ describe('DemoVersions', () => {
     latest.flush(recording);
     fixture.detectChanges();
     expect(loadButton(1).disabled).toBe(false);
-    expect(audio()?.getAttribute('aria-label')).toContain('version 2');
+    audio();
+    expect(shell.nativeElement.querySelector('aside').getAttribute('aria-label')).toContain('version 2');
   });
 
   it('re-enables the load button after a failed request', () => {

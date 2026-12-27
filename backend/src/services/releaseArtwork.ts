@@ -33,3 +33,18 @@ export async function cropArtwork(source: Buffer, crop: CoverCrop) {
         width: size, height: size
     }).resize(cropEdge, cropEdge).jpeg().toBuffer();
 }
+
+export async function combineSingleCovers(covers: Buffer[]) {
+    if (covers.length === 1) return covers[0];
+    const half = cropEdge / 2;
+    const tiles = await Promise.all(covers.map(async (cover, index) => {
+        const leftColumn = covers.length === 4 ? index % 2 === 0 : index === 0;
+        const tall = covers.length === 2 || (covers.length === 3 && index === 0);
+        const left = leftColumn ? 0 : half;
+        const top = !tall && index >= 2 ? half : 0;
+        const input = await sharp(cover).resize(half, tall ? cropEdge : half, { fit: "cover" }).toBuffer();
+        return { input, left, top };
+    }));
+    return sharp({ create: { width: cropEdge, height: cropEdge, channels: 3, background: "#201f22" } })
+        .composite(tiles).jpeg().toBuffer();
+}

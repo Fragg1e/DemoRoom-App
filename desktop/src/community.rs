@@ -1,5 +1,13 @@
 use super::*;
 use reqwest::Method;
+pub(crate) fn recording_alternative(ui: &mut Ui, recording: &Value) {
+    let alternative = text(recording, "audioAlternative");
+    if !alternative.is_empty() {
+        ui.collapsing("Audio text alternative", |ui| {
+            ui.label(alternative);
+        });
+    }
+}
 fn thread_audio(path: &str) -> String {
     let base = path.rsplit_once('/').map_or(path, |(base, _)| base);
     if base.starts_with("shared/") {
@@ -20,26 +28,6 @@ fn instruments(v: &Value) -> String {
         .filter_map(Value::as_str)
         .collect::<Vec<_>>()
         .join(", ")
-}
-fn token_path(host: &str, input: &str, guest: bool) -> Option<String> {
-    let origin = worker::origin(host).ok()?;
-    let route = input.trim().strip_prefix(&origin).unwrap_or(input.trim());
-    let (prefix, token) = route.strip_prefix('/')?.split_once('/')?;
-    if token.len() != 43
-        || !token
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    {
-        return None;
-    }
-    let base = match prefix {
-        "listen" => "shared/listen",
-        "s" if !guest => "shared",
-        "sets" if !guest => "listening-sets/shared",
-        "join" if !guest => "bands/invite-links",
-        _ => return None,
-    };
-    Some(format!("{base}/{token}"))
 }
 impl App {
     fn header(&mut self, ui: &mut Ui, name: &str) {
@@ -113,6 +101,14 @@ impl App {
     }
     pub fn sets(&mut self, ui: &mut Ui) {
         self.header(ui, "Listening sets");
+        if !self.page.target.is_empty() {
+            if ui.button("Back to listening sets").clicked() {
+                self.page = Page::default();
+                return;
+            }
+            self.play_set(ui);
+            return;
+        }
         let Some(v) = self.get(ui, "listening-sets") else {
             return;
         };
@@ -127,13 +123,12 @@ impl App {
                     ui.label(mono(format!("{} tracks", items(&set["demoIds"]).len())));
                     self.copy(ui, text(set, "path"), "Copy link");
                     if ui.button("Play set").clicked() {
-                        self.tab = 7;
-                        self.page = Page {
-                            link: text(set, "path").into(),
-                            target: token_path(&self.host, text(set, "path"), false)
-                                .unwrap_or_default(),
-                            ..Default::default()
-                        };
+                        if let Some(token) = text(set, "path").strip_prefix("/sets/") {
+                            self.page = Page {
+                                target: format!("listening-sets/shared/{token}"),
+                                ..Default::default()
+                            };
+                        }
                     }
                     if ui.button("Edit").clicked() {
                         self.page.creating = true;
@@ -326,7 +321,7 @@ impl App {
                             "Invited".into()
                         });
                         if group == "members" && ui.button("Profile").clicked() {
-                            self.page.link = account.into();
+                            self.page.member = account.into();
                         }
                         if owner && account != self.uid && self.page.confirm(ui, "Remove", account)
                         {
@@ -337,7 +332,7 @@ impl App {
                             );
                         }
                     });
-                    if self.page.link == account
+                    if self.page.member == account
                         && let Some(p) = self.get(ui, &format!("{base}/members/{account}"))
                     {
                         ui.label(text(&p, "bio"));
@@ -402,152 +397,164 @@ impl App {
     }
 }
 impl App {
-    pub fn links(&mut self, ui: &mut Ui) {
-        let guest = self.user.is_empty();
-        self.header(ui, if guest { "Listen only" } else { "Open link" });
-        if guest {
-            field(ui, "DemoRoom server", &mut self.host);
-        }
-        field(
-            ui,
-            if guest {
-                "Listen-only link"
-            } else {
-                "Demo, set or band invitation link"
-            },
-            &mut self.page.link,
-        );
-        let target = token_path(&self.host, &self.page.link, guest);
-        if ui.add(action("Open link")).clicked() {
-            self.queue.clear();
-            self.sound = None;
-            self.page = Page {
-                link: self.page.link.clone(),
-                origin: self.host.clone(),
-                target: target.clone().unwrap_or_default(),
-                ..Default::default()
-            };
-            if target.is_none() {
-                self.status =
-                    "Enter a valid link for this server. Sign in for private links.".into();
-            }
-        }
-        if guest && self.page.origin != self.host {
-            return;
-        }
-        let Some(path) = target.filter(|p| p == &self.page.target) else {
-            return;
-        };
+    fn play_set(&mut self, ui: &mut Ui) {
+        let path = self.page.target.clone();
         let Some(v) = self.get(ui, &path) else { return };
-        if path.starts_with("bands/") {
-            ui.heading(text(&v, "name"));
-            let inst = self
-                .page
-                .input(ui, "Your instruments (comma separated)", "");
-            if ui.button("Join band").clicked() {
-                self.write(Method::POST, &path, json!({"instruments":parts(&inst)}));
-            }
-        } else if path.starts_with("listening-sets/") {
-            ui.heading(text(&v, "title"));
-            let tracks = items(&v["tracks"]);
-            let track = |v: &Value| {
-                (
-                    format!("{} · Version {}", text(v, "title"), v["versionNumber"]),
-                    format!(
-                        "{path}/tracks/{}/audio/{}",
-                        text(v, "id"),
-                        v["versionNumber"]
-                    ),
-                )
+        ui.heading(text(&v, "title"));
+        let tracks = items(&v["tracks"]);
+        let track = |v: &Value| {
+            (
+                format!("{} · Version {}", text(v, "title"), v["versionNumber"]),
+                format!(
+                    "{path}/tracks/{}/audio/{}",
+                    text(v, "id"),
+                    v["versionNumber"]
+                ),
+            )
+        };
+        if ui.add(action("Play all")).clicked() {
+            self.queue = tracks.iter().map(track).collect();
+            self.next_track();
+        }
+        for t in tracks {
+            ui.horizontal_wrapped(|ui| {
+                self.art.sleeve(ui, text(t, "id"), 54.);
+                let (name, api) = track(t);
+                if ui.button("Play").clicked() {
+                    self.queue.clear();
+                    self.pending = name.clone();
+                    self.send(Command::Stream(api));
+                }
+                ui.label(bold(name, 20.));
+            });
+            ui.push_id(text(t, "id"), |ui| recording_alternative(ui, t));
+            ui.separator();
+        }
+    }
+
+    pub fn shared(&mut self, ui: &mut Ui) {
+        let public = self.page.public_origin.is_some();
+        self.header(
+            ui,
+            if public {
+                "Listen only"
+            } else {
+                "Shared with you"
+            },
+        );
+        if self.page.target.is_empty() {
+            let Some(demos) = self.get(ui, "shared") else {
+                return;
             };
-            if ui.add(action("Play all")).clicked() {
-                self.queue = tracks.iter().map(track).collect();
-                self.next_track();
+            if items(&demos).is_empty() {
+                ui.label("No demos have been shared with you yet.");
             }
-            for t in tracks {
-                ui.horizontal_wrapped(|ui| {
-                    self.art.sleeve(ui, text(t, "id"), 54.);
-                    let (name, api) = track(t);
-                    if ui.button("Play").clicked() {
-                        self.queue.clear();
-                        self.pending = name.clone();
-                        self.send(Command::Stream(api));
-                    }
-                    ui.label(bold(name, 20.));
+            for demo in items(&demos) {
+                let id = text(demo, "id");
+                ui.push_id(id, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        self.art.sleeve(ui, id, 54.);
+                        if ui.button(bold(text(demo, "title"), 20.)).clicked() {
+                            self.page = Page {
+                                target: format!("shared/{id}"),
+                                ..Default::default()
+                            };
+                        }
+                        ui.label(mono(format!("Version {}", demo["versionNumber"])));
+                    });
                 });
                 ui.separator();
             }
-        } else if v["denied"] == true {
-            ui.label("Confirm your account ID privately with the creator.");
-            ui.label(mono(&self.uid));
+            return;
+        }
+        if ui
+            .button(if self.user.is_empty() {
+                "Back to sign in"
+            } else {
+                "Back to Shared"
+            })
+            .clicked()
+        {
+            if self.user.is_empty() {
+                self.tab = 0;
+            }
+            self.page = Page::default();
+            return;
+        }
+        let path = self.page.target.clone();
+        let Some(v) = self.get(ui, &path) else { return };
+        if v["denied"] == true {
             if v["pending"] == true {
                 ui.label("Approval pending. Refresh to check access.");
             } else if ui.button("Request access").clicked() {
                 self.write(Method::POST, &format!("{path}/request"), Value::Null);
             }
-        } else {
-            let n = v["versionNumber"].as_u64().unwrap_or_default();
-            let title = text(&v, "title");
-            ui.heading(title);
-            ui.label(mono(format!("Version {n}")));
-            let newer = self.sound.is_some()
-                && metadata_path(&self.audio_path) == Some(&path)
-                && self.audio_path != format!("{path}/audio/{n}");
-            if newer {
-                ui.label(format!(
-                    "Version {n} is ready. Switch recordings to see its comments."
-                ));
-            }
-            if ui
-                .add(action(if newer { "Play new version" } else { "Play" }))
-                .clicked()
-            {
-                self.pending = format!("{title} · Version {n}");
-                self.queue.clear();
-                let api = format!("{path}/audio/{n}");
-                self.send(if guest {
-                    Command::Guest(self.host.clone(), api, true)
-                } else {
-                    Command::Stream(api)
-                });
-            }
-            if newer || path.starts_with("shared/listen/") {
-                return;
-            }
-            let reactions = format!("{path}/reaction");
-            if let Some(r) = self.get(ui, &reactions) {
-                ui.horizontal_wrapped(|ui| {
-                    for (kind, label) in [
-                        ("like", "Like"),
-                        ("fire", "Fire"),
-                        ("applause", "Applause"),
-                        ("mindBlown", "Mind blown"),
-                    ] {
-                        let mine = r["mine"] == kind;
-                        if ui
-                            .selectable_label(
-                                mine,
-                                format!(
-                                    "{label}  {}",
-                                    r["counts"][kind].as_u64().unwrap_or_default()
-                                ),
-                            )
-                            .clicked()
-                        {
-                            self.write(
-                                if mine { Method::DELETE } else { Method::PUT },
-                                &reactions,
-                                if mine {
-                                    Value::Null
-                                } else {
-                                    json!({"kind":kind})
-                                },
-                            );
-                        }
+            ui.label("Confirm your account ID privately with the creator.");
+            ui.label(mono(&self.uid));
+            return;
+        }
+        let n = v["versionNumber"].as_u64().unwrap_or_default();
+        let title = text(&v, "title");
+        ui.heading(title);
+        ui.label(mono(format!("Version {n}")));
+        recording_alternative(ui, &v);
+        let newer = self.sound.is_some()
+            && metadata_path(&self.audio_path) == Some(&path)
+            && self.audio_path != format!("{path}/audio/{n}");
+        if newer {
+            ui.label(format!(
+                "Version {n} is ready. Switch recordings to see its comments."
+            ));
+        }
+        if ui
+            .add(action(if newer { "Play new version" } else { "Play" }))
+            .clicked()
+        {
+            self.pending = format!("{title} · Version {n}");
+            self.queue.clear();
+            let api = format!("{path}/audio/{n}");
+            self.send(if let Some(origin) = &self.page.public_origin {
+                Command::Guest(origin.clone(), api, true)
+            } else {
+                Command::Stream(api)
+            });
+        }
+        if newer || public {
+            return;
+        }
+        let reactions = format!("{path}/reaction");
+        if let Some(r) = self.get(ui, &reactions) {
+            ui.horizontal_wrapped(|ui| {
+                for (kind, label) in [
+                    ("like", "Like"),
+                    ("fire", "Fire"),
+                    ("applause", "Applause"),
+                    ("mindBlown", "Mind blown"),
+                ] {
+                    let mine = r["mine"] == kind;
+                    if ui
+                        .selectable_label(
+                            mine,
+                            format!(
+                                "{label}  {}",
+                                r["counts"][kind].as_u64().unwrap_or_default()
+                            ),
+                        )
+                        .clicked()
+                    {
+                        self.write(
+                            if mine { Method::DELETE } else { Method::PUT },
+                            &reactions,
+                            if mine {
+                                Value::Null
+                            } else {
+                                json!({"kind":kind})
+                            },
+                        );
                     }
-                });
-                self.thread(ui, &format!("{path}/versions/{n}/comments"), false);
-            }
+                }
+            });
+            self.thread(ui, &format!("{path}/versions/{n}/comments"), false);
         }
     }
     pub fn thread(&mut self, ui: &mut Ui, path: &str, readonly: bool) {
@@ -809,23 +816,5 @@ mod tests {
             metadata_path("listening-sets/shared/token/tracks/id/audio/4"),
             Some("listening-sets/shared/token/tracks/id")
         );
-    }
-    #[test]
-    fn links_are_bound_to_origin_and_access_mode() {
-        let token = "A".repeat(43);
-        let host = "https://room.test";
-        assert_eq!(
-            token_path(host, &format!("{host}/listen/{token}"), true),
-            Some(format!("shared/listen/{token}"))
-        );
-        for path in [
-            format!("https://other.test/listen/{token}"),
-            format!("/s/{token}"),
-            format!("/listen/{token}?next"),
-            format!("/join/{token}"),
-        ] {
-            assert!(token_path(host, &path, true).is_none());
-        }
-        assert!(token_path(host, &format!("/sets/{token}"), false).is_some());
     }
 }

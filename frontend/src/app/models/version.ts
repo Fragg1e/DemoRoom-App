@@ -2,5 +2,6 @@ export interface Version {
     _id: string,
     versionNumber: number,
     audioPath: string,
-    changeNote: string
+    changeNote: string,
+    audioAlternative?: string
 }

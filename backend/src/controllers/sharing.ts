@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import mongoose, { type ClientSession } from "mongoose";
 import { lockBandMembership } from "../services/bandManagement.js";
-import { DemoModel } from "../models/demoModel.js";
+import { availableDemo, DemoModel } from "../models/demoModel.js";
 import { BandModel } from "../models/bandModel.js";
 import { UserModel } from "../models/userModel.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
@@ -15,7 +15,7 @@ type ListenerHandler = RequestHandler<{ id: string; userId: string }>;
 async function updateSharing(id: string, userId: string, write: (session: ClientSession) => PromiseLike<{ matchedCount: number }>) {
     return mongoose.connection.transaction(async session => {
         const result = await write(session);
-        const demo = await DemoModel.findOne({ _id: id, userId }).select("bandId").session(session);
+        const demo = await DemoModel.findOne({ _id: id, userId, ...availableDemo }).select("bandId").session(session);
         if (!demo) throw new NotFoundError("Demo not found");
         if (!await lockBandMembership(demo.bandId, userId, session)) {
             throw new ForbiddenError("You must be a member of this band");
@@ -45,7 +45,8 @@ export const enableListening: ShareHandler = async (req, res) => {
     const userId = req.user!.sub;
     const candidate = randomBytes(32).toString("base64url");
     const token = await mongoose.connection.transaction(async session => {
-        const demo = await DemoModel.findOne({ _id: req.params.id, userId }).select("bandId +listenToken").session(session);
+        const demo = await DemoModel.findOne({ _id: req.params.id, userId, ...availableDemo })
+            .select("bandId +listenToken").session(session);
         if (!demo) throw new NotFoundError("Demo not found");
         const locked = await BandModel.updateOne(
             { _id: demo.bandId, personal: true, ownerId: userId, memberIds: userId },

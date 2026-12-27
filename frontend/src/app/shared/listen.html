@@ -13,6 +13,15 @@
       }
     }
   </header>
+  @if (mix()?.audioAlternative; as alternative) {
+    <details>
+      <summary>Audio text alternative</summary>
+      <p class="audio-alternative">{{ alternative }}</p>
+    </details>
+  }
+  @if (desktopLink(); as link) {
+    <a [href]="link">Open in Windows app</a>
+  }
   @if (access() === 'request' || access() === 'pending') {
     <section class="card">
       @if (access() === 'request') {

@@ -38,8 +38,11 @@ export class DemoVersions {
 
   demoId = input.required<string>();
 
-  readonly playVersion = input<number | null>(null);
+  readonly playVersionId = input<string | null>(null);
   readonly showUpload = input(false);
+  readonly canEditAlternative = input(false);
+  protected readonly alternativeSaving = signal(false);
+  protected readonly alternativeNotice = signal<{ version: number; text: string; error?: true } | null>(null);
 
   uploading = signal(false);
   protected readonly restoring = signal<number | null>(null);
@@ -58,14 +61,14 @@ export class DemoVersions {
   protected readonly downloadStatus = signal<Partial<Record<number, 'pending' | 'denied' | 'failed'>>>({});
   private audioRequest?: Subscription;
   protected readonly historyRetry = signal(0);
-  private session?: { demoId: string; token: string; requests: Subscription };
+  private session?: { demoId: string; token: number; requests: Subscription };
 
   constructor() {
     effect((onCleanup) => {
       const demoId = this.demoId();
       this.historyRetry();
-      const token = this.auth.token();
-      const playVersion = this.playVersion();
+      const token = this.auth.session();
+      const playVersionId = this.playVersionId();
       if (!token) return;
 
       const requests = new Subscription();
@@ -83,6 +86,8 @@ export class DemoVersions {
         this.restoreError.set(null);
         this.restored.set(null);
         this.uploadError.set(null);
+        this.alternativeSaving.set(false);
+        this.alternativeNotice.set(null);
       });
 
       requests.add(this.versionService.getVersions(demoId).subscribe({
@@ -91,7 +96,10 @@ export class DemoVersions {
           this.mixA.set(data.at(-1)?.versionNumber ?? 0);
           this.mixB.set(data.at(-2)?.versionNumber ?? 0);
           this.loading.set(false);
-          if (playVersion && data.some(version => version.versionNumber === playVersion)) this.loadAudio(playVersion, true);
+          const current = playVersionId && data.find(version => version._id === playVersionId);
+          if (current && this.playback.restoringApi() !== this.api() && this.playback.track()?.api !== this.api()) {
+            this.loadAudio(current.versionNumber, true);
+          }
         },
         error: error => {
           if ([401, 403, 404].includes(error.status)) this.playback.stop(this.api());
@@ -104,10 +112,29 @@ export class DemoVersions {
 
   private activeSession() {
     const session = this.session;
-    if (session?.demoId === this.demoId() && session.token === this.auth.token()) {
+    if (session?.demoId === this.demoId() && session.token === this.auth.session()) {
       return session;
     }
     return undefined;
+  }
+
+  protected saveAlternative(version: number, text: string) {
+    const session = this.activeSession();
+    if (!session || this.alternativeSaving()) return;
+    this.alternativeSaving.set(true);
+    this.alternativeNotice.set(null);
+    session.requests.add(this.versionService.saveAudioAlternative(session.demoId, version, text).subscribe({
+      next: ({ audioAlternative }) => {
+        this.versions.update(versions => versions.map(mix =>
+          mix.versionNumber === version ? { ...mix, audioAlternative } : mix));
+        this.alternativeSaving.set(false);
+        this.alternativeNotice.set({ version, text: audioAlternative ? 'Text alternative saved.' : 'Text alternative removed.' });
+      },
+      error: () => {
+        this.alternativeSaving.set(false);
+        this.alternativeNotice.set({ version, text: 'Could not save the text alternative.', error: true });
+      },
+    }));
   }
 
   protected downloadOriginal(version: number) {
@@ -136,6 +163,7 @@ export class DemoVersions {
   protected loadAudio(versionNumber: number, play = false, seek?: number, compare = false) {
     const session = this.activeSession();
     if (!session) return;
+    this.playback.cancelRestore();
     if (this.selected() === versionNumber) {
       this.audioRequest?.unsubscribe();
       this.audioStatus.set({});
@@ -165,6 +193,11 @@ export class DemoVersions {
       },
     });
     session.requests.add(this.audioRequest);
+  }
+
+  protected visualize(versionNumber: number) {
+    this.playback.visualizeTrack(this.api(), versionNumber);
+    this.loadAudio(versionNumber, true);
   }
 
   private published(version: Version) {

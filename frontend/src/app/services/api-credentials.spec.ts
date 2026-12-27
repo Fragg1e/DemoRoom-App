@@ -10,7 +10,7 @@ describe('authInterceptor', () => {
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { token: () => 'test-token' } },
+        { provide: AuthService, useValue: { token: () => 'test-token', session: () => 1 } },
       ],
     });
   });

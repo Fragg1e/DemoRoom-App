@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import mongoose from "mongoose";
 import multer from "multer";
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "../utils/apperrors.js";
+import { ConflictError, EmailVerificationRequiredError, ForbiddenError, NotFoundError, ServiceBusyError, UnauthorizedError, ValidationError } from "../utils/apperrors.js";
 
 //gets the error and returns a HTTP status code and response message based on the type of error
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
@@ -30,8 +30,23 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
         return;
     }
 
+    if (error instanceof EmailVerificationRequiredError) {
+        res.status(403).json({ code: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address to log in." });
+        return;
+    }
+
     if (error instanceof ConflictError) {
         res.status(409).json({ message: error.message });
+        return;
+    }
+
+    if (error instanceof ServiceBusyError) {
+        res.set("Retry-After", "5").status(503).json({ message: error.message });
+        return;
+    }
+
+    if (error?.type === "entity.too.large") {
+        res.status(413).json({ message: "Request body is too large" });
         return;
     }
 

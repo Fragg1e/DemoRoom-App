@@ -97,6 +97,7 @@ let demo: any;
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(AuthService.prototype, "requireSession").mockResolvedValue(undefined);
 
     demo = {
         _id: demoId,
@@ -239,10 +240,13 @@ describe("Demo CRUD", () => {
     });
 
     it("gets one demo", async () => {
+        services.getDemoById.mockResolvedValue({ ...demo, toJSON: () => demo });
+        services.getBandById.mockResolvedValue({ _id: bandId, name: "Duo", memberIds: [userId] });
         const response = await request(app).get(`/api/demos/${demoId}`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body.title).toBe("Guitar idea");
+        expect(response.body.artist).toEqual({ name: "Duo", bandId });
     });
 
     it("returns 404 when deleting a missing demo", async () => {

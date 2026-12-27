@@ -1,6 +1,26 @@
 .library-header { margin-bottom: 1.5rem }
 .library-header h1 { font-size: clamp(2.5rem, 7vw, 5.5rem); line-height: 1; font-weight: 900 }
 .library-header a:not(.button-link) { color: #fff5ea }
+.band-releases { margin-bottom: 1.5rem }
+.band-release-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-top: .75rem }
+.band-release { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem;
+  color: inherit; text-decoration: none }
+.band-release:hover { border-color: var(--field-border) }
+.band-release app-release-cover { --release-cover-size: 3.5rem }
+.featured-release {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.65rem, 3vw, 1.25rem);
+  margin-bottom: 1.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+.featured-release:hover { border-color: var(--field-border) }
+.featured-release:hover h2 { color: var(--link) }
+.featured-release app-release-cover { --release-cover-size: clamp(4rem, 12vw, 7rem) }
+.featured-release h2 { font-size: clamp(1.25rem, 4vw, 2rem); margin: .2rem 0 }
+.release-label { font: .78rem var(--mono) }
 .button-link { font-size: 1.05rem; padding: .8rem 1.25rem }
 .actions, .library-tools, .details, .sharing {
   display: flex;

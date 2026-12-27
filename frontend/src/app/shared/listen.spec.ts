@@ -61,7 +61,8 @@ describe('Shared demo', () => {
     http.expectOne(r => r.url.endsWith('/comments')).flush([]);
     expect(host.querySelector('a[download]')).toBeNull();
     expect(host.textContent).not.toMatch(/download/i);
-    expect(audio()?.getAttribute('controlslist')).toBe('nodownload');
+    expect(audio()?.controls).toBe(false);
+    expect(shell.nativeElement.querySelector('[aria-label="Play"]')).toBeTruthy();
     return audio()!;
   }
 
@@ -69,6 +70,8 @@ describe('Shared demo', () => {
     http.expectOne(api).flush({}, missing);
     auth.logout();
     await harness.navigateByUrl('/listen/' + token);
+    expect(harness.routeNativeElement!.querySelector('a[href^="demoroom:"]')?.getAttribute('href'))
+      .toBe('demoroom://open?url=' + encodeURIComponent(window.location.origin + '/listen/' + token));
     const url = '/api/shared/listen/' + token;
     http.expectOne(url).flush(mix);
     const bytes = http.expectOne(url + '/audio/1');
@@ -82,6 +85,16 @@ describe('Shared demo', () => {
     harness.detectChanges();
     expect(audio()).toBeNull();
     expect(harness.routeNativeElement!.textContent).toContain('Demo unavailable');
+  });
+
+  it('offers the Windows handoff on the sign-in screen for private demos', async () => {
+    http.expectOne(api).flush({}, missing);
+    auth.logout();
+    const path = '/s/' + 'b'.repeat(43);
+    await harness.navigateByUrl(path, Login);
+    expect(harness.routeNativeElement!.querySelector('a[href^="demoroom:"]')?.getAttribute('href'))
+      .toBe('demoroom://open?url=' + encodeURIComponent(window.location.origin + path));
+    http.expectNone('/api/shared/' + 'b'.repeat(43));
   });
 
   it('keeps the active mix when opening another link and returning', async () => {
@@ -121,7 +134,7 @@ describe('Shared demo', () => {
     const draft = host.querySelector('textarea')!;
     draft.value = 'Leave the intro';
     draft.dispatchEvent(new Event('input'));
-    shell.nativeElement.querySelector('button').click();
+    shell.nativeElement.querySelector('[aria-label="Stop"]').click();
     expect(audio()).toBeNull();
     expect(revoke).toHaveBeenCalledWith('blob:first');
     window.dispatchEvent(new Event('focus'));

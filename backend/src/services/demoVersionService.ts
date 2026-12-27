@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { publishOriginal, restoreOriginal } from "./originalStorage.js";
 import mongoose, { type HydratedDocument } from "mongoose";
-import { DemoModel, type IDemo } from "../models/demoModel.js";
+import { availableDemo, DemoModel, type IDemo } from "../models/demoModel.js";
 import { DemoVersionModel } from "../models/demoVersionModel.js";
 import { relativeAudioPath } from "../utils/audioPaths.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../utils/apperrors.js";
@@ -53,7 +53,7 @@ export class DemoVersionService {
             throw error;
         }
         const result = await this.publishVersion(demoId, destination, `Restored from version ${versionNumber}`,
-            actorId, { currentVersionId });
+            actorId, { currentVersionId, audioAlternative: version.audioAlternative });
         return result.firstVersion;
     }
 
@@ -62,7 +62,9 @@ export class DemoVersionService {
         audioPath: string,
         changeNote: string,
         actorId: string,
-        { newDemo, currentVersionId }: { newDemo?: HydratedDocument<IDemo>; currentVersionId?: string } = {}
+        { newDemo, currentVersionId, audioAlternative }: {
+            newDemo?: HydratedDocument<IDemo>; currentVersionId?: string; audioAlternative?: string | undefined;
+        } = {}
     ) {
         const storedPath = relativeAudioPath(audioPath);
         if (!storedPath) throw new Error("Invalid recording path");
@@ -74,7 +76,7 @@ export class DemoVersionService {
             const durationSeconds = await validateRecording(storedPath);
             return await publishOriginal(storedPath, audioHash => mongoose.connection.transaction(async session => {
                 commitMayHaveStarted = false;
-                const demo = newDemo ?? await DemoModel.findById(demoId).session(session);
+                const demo = newDemo ?? await DemoModel.findOne({ _id: demoId, ...availableDemo }).session(session);
                 if (!demo) throw new NotFoundError("Demo not found");
                 if (currentVersionId && !demo.currentVersionId?.equals(currentVersionId)) {
                     throw new ConflictError("The current mix changed during restore");
@@ -92,6 +94,7 @@ export class DemoVersionService {
                     audioPath: storedPath,
                     audioHash,
                     durationSeconds,
+                    audioAlternative,
                     changeNote
                 });
 

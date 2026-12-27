@@ -10,7 +10,7 @@ import { NavigationStart, Router } from '@angular/router';
   host: { class: 'item-actions' },
   template: `
     <button #trigger type="button" class="secondary menu-trigger" aria-haspopup="menu"
-      [attr.aria-label]="'Actions for ' + label()" [attr.aria-expanded]="opened()" (click)="toggle($event)">⋯</button>
+      [attr.aria-label]="'Actions for ' + label()" [attr.aria-expanded]="opened()" [hidden]="contextOnly()" (click)="toggle($event)">⋯</button>
     <div #panel role="menu" [attr.aria-label]="'Actions for ' + label()" tabindex="-1"
       popover="manual" [hidden]="!opened()" (keydown)="navigate($event)" (click)="$event.stopPropagation()">
       <ng-content />
@@ -18,7 +18,10 @@ import { NavigationStart, Router } from '@angular/router';
   `,
   styles: `
     :host { display: inline-flex; align-items: center; }
-    .menu-trigger { min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0 .6rem; font-size: 1.3rem; }
+    .menu-trigger { min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0 .6rem; font-size: 1.3rem;
+      color: var(--action-trigger-color, var(--text)); border-color: var(--action-trigger-border, var(--border)); }
+    .menu-trigger:hover:enabled { background: var(--action-trigger-hover, var(--background)); }
+    .menu-trigger[hidden] { display: none; }
     [role=menu] { position: fixed; inset: auto; margin: 0; z-index: 20; overflow: auto;
       max-inline-size: calc(100vw - 16px); max-block-size: calc(100dvh - 16px);
       border: 1px solid var(--border); border-radius: .6rem; padding: .3rem;
@@ -33,6 +36,7 @@ import { NavigationStart, Router } from '@angular/router';
 })
 export class ActionMenu implements AfterViewInit {
   readonly label = input.required<string>();
+  readonly contextOnly = input(false);
   protected readonly opened = signal(false);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
@@ -174,7 +178,7 @@ export class ActionMenu implements AfterViewInit {
   }
 
   private openFromButton(origin: HTMLElement) {
-    const rect = this.trigger().nativeElement.getBoundingClientRect();
+    const rect = (this.contextOnly() ? origin : this.trigger().nativeElement).getBoundingClientRect();
     this.open(rect.left, rect.bottom + 4, origin);
   }
 

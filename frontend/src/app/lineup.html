@@ -18,6 +18,7 @@
     }
   } @else if (roster(); as people) {
     <h1>{{ people.name }}</h1>
+    @if (auth.currentUser()?.id === people.ownerId) { <app-band-invite-link [bandId]="id" /> }
     <h2>Lineup</h2>
     @for (member of people.members; track member._id) {
       <div class="member-row" tabindex="0">

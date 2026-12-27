@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -7,7 +8,7 @@ import { PhotoAvatar } from './shared/photo-avatar';
 import { MusicianProfile, AuthService } from './services/auth';
 
 @Component({
-  imports: [RouterLink, InstrumentPicker, PhotoAvatar],
+  imports: [RouterLink, InstrumentPicker, PhotoAvatar, DatePipe],
   template: `
     @if (auth.currentUser(); as account) {
       <main class="account-page">
@@ -68,6 +69,70 @@ import { MusicianProfile, AuthService } from './services/auth';
           </label>
           <button (click)="copy(identifier)">Copy account ID</button>
           <p role="status">{{ message() }}</p>
+          <section class="profile">
+            <h2>Sign-in and security</h2>
+            <details>
+              <summary>Change password</summary>
+              <form (submit)="$event.preventDefault(); changePassword(currentPassword, newPassword)">
+                <label>Current password
+                  <input #currentPassword required type="password" autocomplete="current-password" maxlength="256" />
+                </label>
+                <label>New password
+                  <input #newPassword required type="password" autocomplete="new-password" minlength="12" maxlength="256"
+                    aria-describedby="new-password-hint" />
+                </label>
+                <p id="new-password-hint">Use at least 12 characters. Changing your password ends all sessions, disconnects Windows sync, and invalidates your saved recovery code.</p>
+                <button type="submit" [disabled]="securityBusy()">Change password and sign out</button>
+              </form>
+            </details>
+            <details>
+              <summary>Sign out everywhere</summary>
+              <p>This ends your web, Android and Windows sessions and disconnects Windows sync. Files already downloaded stay on those devices.</p>
+              <button type="button" class="secondary" [disabled]="securityBusy()" (click)="endSessions()">End all sessions</button>
+            </details>
+            <details>
+              <summary>Saved recovery code</summary>
+              <form (submit)="$event.preventDefault(); issueCode(recoveryPassword)">
+                <p>Save a one-time code somewhere safe so you can regain access if you forget your password. Generating a code replaces the previous one.</p>
+                <label>Current password
+                  <input #recoveryPassword required type="password" maxlength="256" autocomplete="current-password" />
+                </label>
+                <button type="submit" [disabled]="securityBusy()">Generate recovery code</button>
+              </form>
+              @if (recoveryCode(); as code) {
+                <p role="status">Recovery code ready. Save it before leaving this page.</p>
+                <label>One-time recovery code
+                  <input [value]="code" readonly />
+                </label>
+              }
+            </details>
+            @if (securityError()) { <p role="alert">{{ securityError() }}</p> }
+            <h2>Account records</h2>
+            <p>Download a JSON file with your profile, memberships, authored comments, demo reactions, and demo and release listings.</p>
+            <button type="button" class="secondary" [disabled]="exporting()" (click)="exportRecords()">Download account records</button>
+            @if (exportError()) { <p role="alert">{{ exportError() }}</p> }
+            <details #deletionPanel (toggle)="deletionPanel.open && loadDeletion()">
+              <summary>Account deletion</summary>
+              @if (requestedAt(); as requested) {
+                <p role="status">Request pending since {{ requested | date:'medium' }}.</p>
+                <button type="button" class="secondary" [disabled]="deletionBusy()" (click)="cancelDeletion()">Cancel deletion request</button>
+              } @else if (requestedAt() === null) {
+                <p>The operator will review this request and any recordings or bands you manage. You can cancel the request while it is pending.</p>
+                <form (submit)="$event.preventDefault(); requestDeletion(deletionPassword)">
+                  <label>Password for deletion request
+                    <input #deletionPassword required type="password" maxlength="256" autocomplete="current-password" />
+                  </label>
+                  <button type="submit" class="secondary" [disabled]="deletionBusy()">Request account deletion</button>
+                </form>
+              } @else if (deletionBusy()) {
+                <p role="status">Loading deletion request…</p>
+              } @else {
+                <button type="button" class="secondary" (click)="loadDeletion()">Retry loading deletion request</button>
+              }
+              @if (deletionError()) { <p role="alert">{{ deletionError() }}</p> }
+            </details>
+            <p><a routerLink="/support">Help with account access, data or deletion</a></p>
+          </section>
           <footer>
             <a routerLink="/bands">Manage bands</a>
             <button class="secondary" (click)="logout()">Log out</button>
@@ -107,6 +172,14 @@ export class AccountPage {
   readonly savingPhoto = signal(false);
   readonly photoError = signal('');
   readonly photoStatus = signal('');
+  protected readonly securityBusy = signal(false);
+  protected readonly securityError = signal('');
+  protected readonly exporting = signal(false);
+  protected readonly exportError = signal('');
+  protected readonly recoveryCode = signal('');
+  protected readonly requestedAt = signal<string | null | undefined>(undefined);
+  protected readonly deletionBusy = signal(false);
+  protected readonly deletionError = signal('');
 
   profile = signal<MusicianProfile | null>(null);
   instruments = signal<string[]>([]);
@@ -189,8 +262,123 @@ export class AccountPage {
     }
   }
 
+  protected changePassword(current: HTMLInputElement, next: HTMLInputElement) {
+    if (this.securityBusy()) return;
+    this.securityBusy.set(true);
+    this.securityError.set('');
+    this.auth.changePassword(current.value, next.value).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => this.logout(),
+      error: (error: HttpErrorResponse) => {
+        this.securityBusy.set(false);
+        this.securityError.set(error.status === 400 ? (error.error?.message ?? 'Check your passwords.') :
+          'Could not change your password. Try again shortly.');
+      },
+    });
+  }
+
+  protected endSessions() {
+    if (this.securityBusy()) return;
+    this.securityBusy.set(true);
+    this.securityError.set('');
+    this.auth.endSessions().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => this.logout(),
+      error: () => {
+        this.securityBusy.set(false);
+        this.securityError.set('Could not end sessions. Try again shortly.');
+      },
+    });
+  }
+
+  protected issueCode(current: HTMLInputElement) {
+    if (this.securityBusy()) return;
+    this.securityBusy.set(true);
+    this.securityError.set('');
+    this.recoveryCode.set('');
+    const secret = current.value;
+    current.value = '';
+    this.auth.issueRecoveryCode(secret).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ code }) => {
+        this.recoveryCode.set(code);
+        this.securityBusy.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.securityBusy.set(false);
+        this.securityError.set(error.status === 400 ? (error.error?.message ?? 'Check your password.') :
+          'Could not generate a recovery code. Try again shortly.');
+      },
+    });
+  }
+
+  protected exportRecords() {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    this.exportError.set('');
+    this.auth.exportAccount().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'demoroom-account.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+        this.exporting.set(false);
+      },
+      error: () => {
+        this.exporting.set(false);
+        this.exportError.set('Could not download account records. Contact your DemoRoom operator if this keeps happening.');
+      },
+    });
+  }
+
+  protected loadDeletion() {
+    if (this.deletionBusy()) return;
+    this.deletionBusy.set(true);
+    this.deletionError.set('');
+    this.auth.deletionStatus().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ requestedAt }) => {
+        this.requestedAt.set(requestedAt);
+        this.deletionBusy.set(false);
+      },
+      error: () => this.failDeletion('Could not load your deletion request.'),
+    });
+  }
+
+  protected requestDeletion(password: HTMLInputElement) {
+    if (this.deletionBusy()) return;
+    this.deletionBusy.set(true);
+    this.deletionError.set('');
+    const secret = password.value;
+    password.value = '';
+    this.auth.requestDeletion(secret).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ requestedAt }) => {
+        this.requestedAt.set(requestedAt);
+        this.deletionBusy.set(false);
+      },
+      error: (error: HttpErrorResponse) => this.failDeletion(error.status === 400
+        ? (error.error?.message ?? 'Check your password.')
+        : 'Could not submit your deletion request.'),
+    });
+  }
+
+  protected cancelDeletion() {
+    if (this.deletionBusy()) return;
+    this.deletionBusy.set(true);
+    this.deletionError.set('');
+    this.auth.cancelDeletion().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.requestedAt.set(null);
+        this.deletionBusy.set(false);
+      },
+      error: () => this.failDeletion('Could not cancel your deletion request.'),
+    });
+  }
+
+  private failDeletion(message: string) {
+    this.deletionBusy.set(false);
+    this.deletionError.set(message);
+  }
+
   logout() {
-    this.auth.logout();
-    void this.router.navigateByUrl('/login');
+    void this.auth.logout().then(() => this.router.navigateByUrl('/login'));
   }
 }
