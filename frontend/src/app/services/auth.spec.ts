@@ -10,6 +10,8 @@ import { AuthService } from './auth';
 class TestPage {}
 
 describe('AuthService', () => {
+  beforeEach(() => sessionStorage.removeItem('demoroom-signed-out'));
+
   it('restores a browser session, renews the token without replacing playback, and revokes it on logout', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClientTesting(), provideRouter([])] });
     const auth = TestBed.inject(AuthService);
@@ -31,8 +33,31 @@ describe('AuthService', () => {
     expect(auth.session()).toBe(session);
     expect(playback.track()?.mix.title).toBe('Example');
     auth.logout();
-    http.expectOne({ method: 'DELETE', url }).flush(null);
+    const logout = http.expectOne({ method: 'DELETE', url });
+    expect(logout.request.headers.get('Authorization')).toBe('Bearer second');
+    logout.flush(null);
     expect(auth.token()).toBeNull();
+    http.verify();
+  });
+
+  it('clears local credentials and reports an unconfirmed server logout', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpTestingController);
+    auth.login('alex@example.com', 'example password').subscribe();
+    http.expectOne('/api/users/login').flush({
+      user: { id: 'abc', username: 'Alex', email: 'alex@example.com' }, token: 'access', refreshable: true,
+    });
+
+    const logout = auth.logout();
+    http.expectOne({ method: 'DELETE', url: '/api/users/session' }).flush(null, {
+      status: 503, statusText: 'Unavailable',
+    });
+    await logout;
+
+    expect(auth.token()).toBeNull();
+    expect(auth.logoutFailed()).toBe(true);
+    expect(await firstValueFrom(auth.restore())).toBeNull();
     http.verify();
   });
 

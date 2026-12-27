@@ -28,8 +28,10 @@ export class AuthService {
     private generation = 0;
     private refreshable = false;
     private refreshing?: Observable<string | null>;
+    private readonly logoutFailure = signal(false);
 
     readonly currentUser = this.account.asReadonly();
+    readonly logoutFailed = this.logoutFailure.asReadonly();
     readonly token = this.accessToken.asReadonly();
     readonly session = this.sessionId.asReadonly();
 
@@ -66,6 +68,7 @@ export class AuthService {
             { email, password, ...(rememberMe && { rememberMe }) }, { headers: browserHeaders }
         )).pipe(
             tap(response => {
+                this.logoutFailure.set(false);
                 try { sessionStorage.removeItem(signedOutKey); } catch { /* Storage can be disabled. */ }
                 this.sessionId.set(++this.generation);
                 this.acceptSession(response);
@@ -214,13 +217,16 @@ export class AuthService {
     }
 
     async logout() {
-        const revoke = this.refreshable;
+        const token = this.refreshable ? this.token() : null;
         this.clearSession();
-        if (revoke) {
+        const generation = this.generation;
+        if (token) {
             try { sessionStorage.setItem(signedOutKey, '1'); } catch { /* Storage can be disabled. */ }
             await firstValueFrom(this.withBrowserLock(() => this.http.delete<void>(this.baseUrl + '/session', {
-                headers: browserHeaders, keepalive: true,
-            }).pipe(timeout(10_000)))).catch(() => undefined);
+                headers: { ...browserHeaders, Authorization: `Bearer ${token}` }, keepalive: true,
+            }).pipe(timeout(10_000)))).catch(() => {
+                if (this.generation === generation) this.logoutFailure.set(true);
+            });
         }
     }
 

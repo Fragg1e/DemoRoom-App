@@ -20,7 +20,7 @@ import { desktopDemoLink } from '../shared/desktop-link';
   `,
 })
 export class Login {
-  private auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private router = inject(Router);
   private readonly destroy = inject(DestroyRef);
 

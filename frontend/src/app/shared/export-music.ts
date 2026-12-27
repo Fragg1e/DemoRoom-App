@@ -122,10 +122,8 @@ export class ExportMusic {
       };
       const details = { ...item, artist: artist.trim() };
       if (folder && destination) {
-        const files = [];
-        for await (const file of musicFiles(details, cover, load)) files.push(file);
-        for (const file of files) {
-          this.progress.set('Saving track ' + (written + 1) + ' of ' + files.length + '…');
+        for await (const file of musicFiles(details, cover, load)) {
+          this.progress.set('Saving track ' + (written + 1) + ' of ' + details.tracks.length + '…');
           await writeMusicFile(folder, file.name, file.input, check);
           written++;
         }

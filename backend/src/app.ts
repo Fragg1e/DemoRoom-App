@@ -43,7 +43,7 @@ const credentialAttempts = [
     "/api/users/email-verification/decline"
 ];
 app.post([...credentialAttempts, "/api/users/register"], authRequestBudget);
-app.use("/api/users/session", authRequestBudget);
+app.post("/api/users/session", authRequestBudget);
 app.post(credentialAttempts, loginAttempts);
 app.post("/api/users/register", (_req, res, next) => {
     if (env.registrationEnabled) return next();

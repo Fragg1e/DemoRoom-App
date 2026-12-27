@@ -134,6 +134,21 @@ export class AuthService {
         await RefreshSession.deleteOne({ digest: recoveryDigest(refreshToken) });
     }
 
+    async revokeBrowserSession(accessToken: string) {
+        let payload: TokenPayload;
+        try {
+            // An expired access token can only revoke the browser session it was issued for.
+            payload = this.verifyToken(accessToken, { ignoreExpiration: true });
+        } catch {
+            throw new UnauthorizedError("A browser session is required.");
+        }
+        const { sub, browserSessionId, sessionVersion } = payload;
+        if (!browserSessionId || sessionVersion === undefined) {
+            throw new UnauthorizedError("A browser session is required.");
+        }
+        await RefreshSession.deleteOne({ _id: browserSessionId, userId: sub, sessionVersion });
+    }
+
     async getCurrentUser(id: string) {
         const user = await userService.getUserById(id);
 
@@ -152,9 +167,9 @@ export class AuthService {
         });
     }
 
-    verifyToken(token: string): TokenPayload {
+    verifyToken(token: string, { ignoreExpiration = false } = {}): TokenPayload {
         const payload = jwt.verify(token, env.jwtSecret, {
-            algorithms: ["HS256"]
+            algorithms: ["HS256"], ignoreExpiration
         });
 
         if (

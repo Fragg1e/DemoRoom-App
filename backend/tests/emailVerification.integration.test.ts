@@ -120,12 +120,15 @@ describe.skipIf(!uri)("Email verification with loopback SMTP", () => {
         await post("session").set("Cookie", cookie(original)).expect(401);
         const race = await Promise.all([refresh(original), refresh(original)]);
         expect(race.map(response => response.status).sort()).toEqual([200, 401]);
-        const rotated = getCookie(race.find(response => response.status === 200)!);
+        const winner = race.find(response => response.status === 200)!;
+        const rotated = getCookie(winner);
         expect(cookie(rotated)).not.toBe(cookie(original));
         expect(rotated).toContain("Expires=" + expires);
-        await api.delete("/api/users/session").set(headers).set("Cookie", cookie(rotated)).expect(204);
+        // The logout request may already carry the old cookie when refresh wins.
+        await api.delete("/api/users/session").set(headers).set("Cookie", cookie(original))
+            .set("Authorization", "Bearer " + browser.body.token).expect(204);
         await refresh(rotated).expect(401);
-        await api.get("/api/users/me").set("Authorization", "Bearer " + browser.body.token).expect(401);
+        await api.get("/api/users/me").set("Authorization", "Bearer " + winner.body.token).expect(401);
 
         const next = await logIn(email).set(headers).expect(200);
         expect(getCookie(next)).not.toMatch(/; (Expires|Max-Age)=/i);
@@ -213,4 +216,26 @@ describe.skipIf(!uri)("Email verification with loopback SMTP", () => {
         await resend(email).expect(204);
         await verify(codeFrom(messages(email)[0]!.text)).expect(204);
     });
+
+    it("revokes the browser session before a refresh even when the account budget is exhausted", async () => {
+        const email = "logout-budget@example.test";
+        await register(email).expect(202);
+        await verify(codeFrom(messages(email)[0]!.text)).expect(204);
+        const headers = { "X-DemoRoom-Session": "browser" };
+        const browser = await logIn(email).set(headers).expect(200);
+        const cookie = (browser.headers["set-cookie"]![0] as string).split(";")[0]!;
+        const bearer = "Bearer " + browser.body.token;
+        // Exhaust the shared budget using requests that stop before any credential work.
+        let limited = false;
+        for (let attempt = 0; attempt <= 300 && !limited; attempt++) {
+            limited = (await post("session").set(headers)).status === 429;
+        }
+        expect(limited).toBe(true);
+        const logout = await api.delete("/api/users/session").set(headers)
+            .set("Cookie", cookie).set("Authorization", bearer).expect(204);
+        expect(logout.headers["set-cookie"]![0]).toContain("demoroom_refresh=;");
+        await api.get("/api/users/me").set("Authorization", bearer).expect(401);
+        // The endpoint is still rate-limited, so check the refresh credential directly.
+        await expect(auth.refreshBrowserSession(cookie.slice("demoroom_refresh=".length))).rejects.toThrow("session has ended");
+    }, 20_000);
 });

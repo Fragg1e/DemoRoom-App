@@ -2,6 +2,9 @@
   <section>
     <h1>Log in</h1>
 
+    @if (auth.logoutFailed()) {
+      <p role="alert">You signed out of this tab. The server session could still be active. On a shared device, clear this site's cookies before leaving.</p>
+    }
     <form #loginForm="ngForm" (ngSubmit)="errorMessage.set(''); loginForm.valid && submit()">
       <mat-form-field appearance="outline">
         <mat-label>Email</mat-label>

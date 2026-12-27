@@ -57,8 +57,9 @@ export class AuthController {
 
     logout = async (req: Request, res: Response): Promise<void> => {
         if (!isBrowserSession(req)) throw new UnauthorizedError("A browser session is required.");
-        const previous = readRefreshCookie(req);
-        if (previous) await authService.endBrowserSession(previous);
+        const token = req.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+        if (!token) throw new UnauthorizedError("A browser session is required.");
+        await authService.revokeBrowserSession(token);
         res.clearCookie(refreshCookie, cookieOptions(req)).sendStatus(204);
     };
 
